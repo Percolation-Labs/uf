@@ -6,9 +6,18 @@ app. Add the bank example for live grants per user.
 
 ## Start with one function
 
-With `uf` on PATH and an active opam switch (tested on OCaml 5.4.1), run
-`uf setup` once. The Homebrew package provides the Python build driver.
-The generated server runs as a native OCaml executable.
+Install the CLI from this repository with Homebrew.
+
+```sh
+brew tap percolation-labs/uf https://github.com/Percolation-Labs/uf.git
+brew install percolation-labs/uf/uf
+```
+
+Alternatively, clone the repository and put its root on PATH. The build
+driver uses Python 3.13 and opam. The server runs as a native OCaml executable.
+With an active opam switch (tested on OCaml 5.4.1), run `uf setup` once.
+If you are new to opam, run `opam init --bare` and
+`opam switch create uf-demo 5.4.1` first.
 
 ```sh
 uf init hello
@@ -82,8 +91,22 @@ uf build
 uf serve
 ```
 
-[uf.json](examples/bank/uf.json) selects the RPCs to expose. The example
-combines native `double` with the database function `get_account`.
+Try these examples in the playground using a fresh `uf token sam` from the
+bank directory. The [OCaml functions](examples/bank/functions.ml) and
+[PostgreSQL functions](examples/bank/init.sql) share one [OpenAPI document](examples/bank/openapi.json).
+Open the [offline reference](examples/bank/reference.html) locally to explore all five.
+
+| Function | Example input | Expected result |
+| --- | --- | --- |
+| `double` | `{"amount":4}` | 8 credits |
+| `savings_timeline` | `{"target":1000,"saved":225,"monthly":100}` | 775 remaining, 8 deposits |
+| `format_money` | `{"minor_units":-7,"currency":"gbp"}` | `GBP -0.07` |
+| `get_account` | `{"account_id":1}` | Sam's 100 GBP balance |
+| `preview_debit` | `{"account_id":1,"amount":120}` | Shortfall of 20, no balance change |
+
+The preview uses whole credits. Its separate `payments:preview` scope allows
+the caller to see the projected balance. Grant it only to users who may see
+the balance. [uf.json](examples/bank/uf.json) selects the RPCs to expose.
 
 ```json
 {
@@ -92,6 +115,10 @@ combines native `double` with the database function `get_account`.
     "get_account": {
       "scope": "accounts:read",
       "output": {"owner": "string", "balance": "integer", "currency": "string"}
+    },
+    "preview_debit": {
+      "scope": "payments:preview",
+      "output": {"outcome": "string", "projected_balance": "integer"}
     }
   }
 }
@@ -163,7 +190,8 @@ authorization rules give these results.
 
 | Caller | HTTP routes and MCP tools |
 | --- | --- |
-| Sam with both scopes and seeded grants | `double`, `get_account` |
+| Sam with default scopes and seeded grants | All five bank functions |
+| Sam with only `planning:read` | `savings_timeline` |
 | Sam with only `quote:read` | `double` |
 | A new subject with no grant rows | Empty list |
 | Missing, expired or invalid token | HTTP 401 |

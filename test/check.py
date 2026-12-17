@@ -52,8 +52,47 @@ def sql(query):
     )
 
 
+BANK = {
+    "double": ({"amount": 4}, {"doubled": 8}),
+    "get_account": ({"account_id": 1}, {"owner": "sam", "balance": 100, "currency": "GBP"}),
+    "format_money": ({"minor_units": -7, "currency": "gbp"}, {"formatted": "GBP -0.07"}),
+    "savings_timeline": (
+        {"target": 1000, "saved": 225, "monthly": 100},
+        {"remaining": 775, "months": 8},
+    ),
+    "preview_debit": (
+        {"account_id": 1, "amount": 120},
+        {"outcome": "shortfall", "projected_balance": -20},
+    ),
+}
+
+
+async def boundaries(http):
+    for name, body in [
+        ("savings_timeline", {"target": 1, "saved": 0, "monthly": 0}),
+        ("format_money", {"minor_units": 100, "currency": "XXX"}),
+        ("preview_debit", {"account_id": 1, "amount": 0}),
+    ]:
+        assert (await http.post(BASE + "/" + name, json=body)).status_code == 422
+    preview = BASE + "/preview_debit"
+    assert (await http.post(preview, json={"account_id": 1, "amount": 100})).json() == {
+        "outcome": "covered",
+        "projected_balance": 0,
+    }
+    assert (await http.post(preview, json={"account_id": 99, "amount": 1})).status_code == 404
+    assert (await http.post(BASE + "/get_account", json={"account_id": 1})).json()["balance"] == 100
+    limited = header("sam", "--scopes", "accounts:read")
+    for base in (BASE, "http://127.0.0.1:3391/rpc"):
+        assert (
+            await http.post(
+                base + "/preview_debit", headers=limited, json={"account_id": 1, "amount": 1}
+            )
+        ).status_code == 403
+
+
 async def check(bank):
-    expected = {"double", "get_account"} if bank else {"split"}
+    cases = BANK if bank else {"split": ({"total": 100, "people": 3}, {"each": 33, "remainder": 1})}
+    expected = set(cases)
     headers = header()
     async with httpx.AsyncClient() as anon:
         assert (await anon.get(BASE + "/openapi.json")).status_code == 401
@@ -68,28 +107,22 @@ async def check(bank):
     ):
         await session.initialize()
         assert {t.name for t in (await session.list_tools()).tools} == expected
-        inputs = {
-            "split": {"total": 100, "people": 3},
-            "double": {"amount": 4},
-            "get_account": {"account_id": 1},
-        }
-        for name in sorted(expected):
-            result = await session.call_tool(name, inputs[name])
-            response = await http.post(BASE + "/" + name, json=inputs[name])
-            assert response.status_code == 200 and response.json() == result.structuredContent
+        for name, (args, want) in cases.items():
+            result = await session.call_tool(name, args)
+            response = await http.post(BASE + "/" + name, json=args)
+            assert response.status_code == 200 and response.json() == result.structuredContent == want
             assert (await http.post(BASE + "/" + name, json={})).status_code == 422
         if bank:
-            assert response.json() == {"owner": "sam", "balance": 100, "currency": "GBP"}
+            await boundaries(http)
             await revoke(http, session)
         else:
-            assert response.json() == {"each": 33, "remainder": 1}
             assert (await http.post(BASE + "/split", json={"total": 1, "people": 0})).status_code == 422
 
 
 async def revoke(http, session):
     sql("delete from uf.grants where subject='sam' and fn='get_account'")
     try:
-        assert {t.name for t in (await session.list_tools()).tools} == {"double"}
+        assert {t.name for t in (await session.list_tools()).tools} == set(BANK) - {"get_account"}
         for base in [BASE, "http://127.0.0.1:3391/rpc"]:
             assert (await http.post(base + "/get_account", json={"account_id": 1})).status_code == 403
         try:
@@ -113,7 +146,11 @@ def check_contracts():
     for f in catalog:
         name = f["name"]
         post, tool = paths["/" + name]["post"], tools[name]
-        assert post["tags"] == [f["source"]] == (["PostgreSQL"] if name == "get_account" else ["OCaml"])
+        assert (
+            post["tags"]
+            == [f["source"]]
+            == (["PostgreSQL"] if name in {"get_account", "preview_debit"} else ["OCaml"])
+        )
         assert post["summary"] == tool["description"] == f["description"]
         assert post["operationId"] == name and post["x-scope"] == f["scope"]
         for key, node in [("input", post["requestBody"]), ("output", post["responses"]["200"])]:

@@ -35,7 +35,7 @@ let openapi entries =
   `Assoc
     [
       ("openapi", `String "3.1.0");
-      ("info", `Assoc [ ("title", `String "Universal Functions"); ("version", `String "0.2.0") ]);
+      ("info", `Assoc [ ("title", `String "Universal Functions"); ("version", `String "0.2.1") ]);
       ( "components",
         `Assoc
           [

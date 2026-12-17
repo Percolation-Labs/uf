@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Function reference · uf</title>
+<style>
+:root{--ink:#172e35;--muted:#536871;--teal:#006b58;--line:#dce4e4;--wash:#f5f8f8;--mono:ui-monospace,SFMono-Regular,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+a{color:var(--teal);text-decoration:none}a:hover{text-decoration:underline}
+button,input,.link{font:inherit;border:1px solid #cddada;background:white;border-radius:8px;padding:9px 13px;min-width:0;color:inherit}
+button,.link{cursor:pointer;font-size:14px;font-weight:550}
+button:hover,.link:hover{border-color:var(--teal)}
+button:disabled{opacity:.65;cursor:wait}
+:focus-visible{outline:3px solid #64cbb3;outline-offset:2px}
+header{border-bottom:1px solid var(--line);background:white}
+.bar,.layout{max-width:1430px;margin:auto;padding:0 4vw}
+.bar,.brand,.row,form,.tabs{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.bar{justify-content:space-between;min-height:72px;padding-block:12px}
+.brand{font-weight:650;letter-spacing:-.03em;font-size:18px}
+.logo{font:bold 22px/38px var(--mono);background:#123e38;color:#c1faaf;width:40px;text-align:center;border-radius:12px;letter-spacing:-.08em}
+.layout{display:grid;grid-template-columns:218px minmax(0,1fr);gap:4vw}
+aside{align-self:start;position:sticky;top:0;padding:46px 0;max-height:100vh;overflow:auto}
+aside input{width:100%;margin:0 0 18px}
+nav a{display:block;padding:7px 8px;font:13px/1.6 var(--mono);color:#334c54;overflow-wrap:anywhere;border-radius:6px}
+nav a:hover,nav a.active{background:#e8f5f1;color:var(--teal);text-decoration:none}
+small,.eyebrow{display:block;color:var(--muted);font:600 11px/1.5 var(--mono);text-transform:uppercase;letter-spacing:.095em}
+nav small{margin:22px 0 6px 8px}
+main{min-width:0;padding:44px 0 100px}
+h1{font-size:clamp(34px,4vw,54px);letter-spacing:-.055em;line-height:1.12;margin:7px 0 12px}
+p{margin:8px 0 18px;color:var(--muted)}
+#auth{padding:18px;background:var(--wash);border-radius:12px;margin:22px 0}
+#auth p{flex-basis:100%;margin:0}
+#token{flex:1;min-width:130px}
+.primary{background:var(--teal);border-color:var(--teal);color:white}
+.primary:hover{background:#004f41}
+#filters{gap:5px;margin:24px 0 10px}
+#filters button{background:transparent;color:var(--muted);border-color:transparent;border-radius:20px;padding:6px 12px}
+#filters button[aria-pressed=true]{background:#def3eb;color:#065944}
+#filters button:hover{border-color:var(--line)}
+section{scroll-margin-top:16px;border-top:1px solid var(--line);margin-top:24px;padding:32px 0 14px}
+.tag,.method{font:600 12px/1.6 var(--mono);border-radius:6px;padding:3px 8px;background:#e0f4eb;color:#006451}
+.tag{color:#53459c;background:#efecff}
+.pg{background:#e6efff;color:#285599}
+h2{font:600 clamp(19px,2.4vw,26px)/1.4 var(--mono);letter-spacing:-.055em;margin:0;overflow-wrap:anywhere}
+h2 a{color:inherit}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:30px;align-items:start}
+.scope,code{font:13px/1.6 var(--mono);overflow-wrap:anywhere}
+.scope{display:inline-block;color:#77531d;background:#fff6de;padding:3px 8px;border-radius:5px;margin-bottom:8px}
+.fields{margin:18px 0}
+.field{display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--line);padding:9px 0;font:14px/1.5 var(--mono);overflow-wrap:anywhere}
+.field span{color:var(--muted);font-size:12px;margin-left:auto}
+details{font-size:14px;color:var(--muted)}summary{cursor:pointer;font-weight:550}details p{margin:6px 0}
+.panel{background:#142c34;border-radius:14px;color:#f2fbfa;overflow:hidden}
+.tabs{border-bottom:1px solid #375059;gap:4px;padding:8px}
+.tabs button{color:#bed1d5;background:none;border:0;padding:6px 9px;font:13px/1.6 var(--mono)}
+.tabs button[aria-pressed=true],.tabs button:hover{background:#32515a;color:white}
+.tabs .copy{margin-left:auto;color:#a6edd2}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;padding:18px;margin:0;min-height:138px;color:#bcf6d5;font:14px/1.75 var(--mono)}
+.caption{padding:10px 18px;background:#203941;font:12px/1.6 var(--mono);color:#d3e6e7}
+.run{align-items:flex-end;margin:16px 0}
+.run label{display:grid;gap:5px;flex:1;min-width:110px;font:13px/1.5 var(--mono);overflow-wrap:anywhere}
+.run input{font-size:15px}
+#message{color:var(--teal)}
+[hidden]{display:none!important}
+@media(max-width:1050px){.layout{grid-template-columns:175px minmax(0,1fr);gap:3vw}.grid{gap:17px}.tabs button{padding:5px;font-size:12px}}
+@media(max-width:900px){.layout{display:block}aside{position:static;padding:22px 0 0}aside input{margin:0}nav{display:none}main{padding-top:24px}}
+@media(max-width:680px){.grid{grid-template-columns:1fr}.brand{font-size:16px}.bar{gap:8px}.link{font-size:12px;padding:6px}.row{gap:8px}.tag{font-size:11px}section{padding-top:22px}.bar .version{display:none}}
+</style>
+<header><div class="bar">
+<div class="brand"><span class="logo">uf</span> Universal Functions</div>
+<div class="row"><small class="version">OpenAPI 3.1</small><a class="link" id="download" download="openapi.json" hidden>Download JSON ↓</a></div>
+</div></header>
+<div class="layout">
+<aside><input type="search" id="search" aria-label="Search functions" placeholder="Search functions…" hidden><nav></nav></aside>
+<main><small id="edition">Developer API</small><h1>Function reference</h1>
+<p id="intro">Load your authorized functions to inspect their schemas and try requests.</p>
+<form id="auth" hidden><p>Run <code>uf token</code> in your project directory. Paste the one-hour token below.</p>
+<input type="password" aria-label="Bearer token" required placeholder="Bearer token" autocomplete="off" id="token">
+<button class="primary" id="load">Load functions</button></form>
+<div id="filters" class="row"></div><div id="message" role="status"></div><div id="list"></div>
+</main></div>
+<script type="application/json" id="catalog">{"openapi":"3.1.0","info":{"title":"Universal Functions","version":"0.2.1"},"components":{"securitySchemes":{"bearer":{"type":"http","scheme":"bearer","bearerFormat":"JWT"}}},"paths":{"/double":{"post":{"tags":["OCaml"],"x-scope":"quote:read","security":[{"bearer":[]}],"operationId":"double","summary":"Double a whole number of credits.","requestBody":{"required":true,"content":{"application/json":{"schema":{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"amount":{"type":"integer"}},"required":["amount"],"additionalProperties":false}}}},"responses":{"200":{"description":"Success","content":{"application/json":{"schema":{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"doubled":{"type":"integer"}},"required":["doubled"],"additionalProperties":false}}}},"401":{"description":"Unauthorized"},"403":{"description":"Forbidden"},"404":{"description":"Missing"},"502":{"description":"RPC error"},"400":{"description":"Malformed JSON"},"422":{"description":"Invalid arguments"},"500":{"description":"Contract failure"}}}},"/savings_timeline":{"post":{"tags":["OCaml"],"x-scope":"planning:read","security":[{"bearer":[]}],"operationId":"savings_timeline","summary":"Count monthly deposits needed to reach a savings goal, without interest.","requestBody":{"required":true,"content":{"application/json":{"schema":{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"monthly":{"type":"integer"},"saved":{"type":"integer"},"target":{"type":"integer"}},"required":["monthly","saved","target"],"additionalProperties":false}}}},"responses":{"200":{"description":"Success","content":{"application/json":{"schema":{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"months":{"type":"integer"},"remaining":{"type":"integer"}},"required":["months","remaining"],"additionalProperties":false}}}},"401":{"description":"Unauthorized"},"403":{"description":"Forbidden"},"404":{"description":"Missing"},"502":{"description":"RPC error"},"400":{"description":"Malformed JSON"},"422":{"description":"Invalid arguments"},"500":{"description":"Contract failure"}}}},"/format_money":{"post":{"tags":["OCaml"],"x-scope":"display:read","security":[{"bearer":[]}],"operationId":"format_money","summary":"Format signed pennies or cents as a GBP, EUR or USD amount.","requestBody":{"required":true,"content":{"application/json":{"schema":{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"currency":{"type":"string"},"minor_units":{"type":"integer"}},"required":["currency","minor_units"],"additionalProperties":false}}}},"responses":{"200":{"description":"Success","content":{"application/json":{"schema":{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"formatted":{"type":"string"}},"required":["formatted"],"additionalProperties":false}}}},"401":{"description":"Unauthorized"},"403":{"description":"Forbidden"},"404":{"description":"Missing"},"502":{"description":"RPC error"},"400":{"description":"Malformed JSON"},"422":{"description":"Invalid arguments"},"500":{"description":"Contract failure"}}}},"/get_account":{"post":{"tags":["PostgreSQL"],"x-scope":"accounts:read","security":[{"bearer":[]}],"operationId":"get_account","summary":"Read your balance in the configured currency.","requestBody":{"required":true,"content":{"application/json":{"schema":{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"account_id":{"type":"integer"}},"required":["account_id"],"additionalProperties":false}}}},"responses":{"200":{"description":"Success","content":{"application/json":{"schema":{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"currency":{"type":"string"},"balance":{"type":"integer"},"owner":{"type":"string"}},"required":["currency","balance","owner"],"additionalProperties":false}}}},"401":{"description":"Unauthorized"},"403":{"description":"Forbidden"},"404":{"description":"Missing"},"502":{"description":"RPC error"},"400":{"description":"Malformed JSON"},"422":{"description":"Invalid arguments"},"500":{"description":"Contract failure"}}}},"/preview_debit":{"post":{"tags":["PostgreSQL"],"x-scope":"payments:preview","security":[{"bearer":[]}],"operationId":"preview_debit","summary":"Preview a debit in whole credits against your balance without moving funds.","requestBody":{"required":true,"content":{"application/json":{"schema":{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"amount":{"type":"integer"},"account_id":{"type":"integer"}},"required":["amount","account_id"],"additionalProperties":false}}}},"responses":{"200":{"description":"Success","content":{"application/json":{"schema":{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"projected_balance":{"type":"integer"},"outcome":{"type":"string"}},"required":["projected_balance","outcome"],"additionalProperties":false}}}},"401":{"description":"Unauthorized"},"403":{"description":"Forbidden"},"404":{"description":"Missing"},"502":{"description":"RPC error"},"400":{"description":"Malformed JSON"},"422":{"description":"Invalid arguments"},"500":{"description":"Contract failure"}}}}}}</script>
+<script>
+const $=s=>document.querySelector(s),list=$('#list'),search=$('#search'),nav=$('nav'),link=$('#download');
+const data=$('#catalog').textContent, offline=data.startsWith('{');
+let group='All',version=0,entries=[];
+function add(parent,tag,text='',cls=''){
+ const el=document.createElement(tag);el.textContent=text;el.className=cls;parent.append(el);return el
+}
+function button(parent,title,action){
+ const b=add(parent,'button',title);b.type='button';b.onclick=action;return b
+}
+function example(schema){
+ return Object.fromEntries(Object.entries(schema.properties).map(([k,v])=>[k,v.example??(v.type==='integer'?1:'string')]))
+}
+function fields(parent,title,schema){
+ const box=add(parent,'div','','fields');add(box,'small',title);
+ for(const [key,v] of Object.entries(schema.properties)){
+  const row=add(box,'div',key,'field');add(row,'span',v.type+(schema.required.includes(key)?' · required':''))
+ }
+}
+function panel(parent,path,input,output,headers){
+ const wrap=add(parent,'div'),box=add(wrap,'div','','panel'),tabs=add(box,'div','','tabs');
+ const pre=add(box,'pre'),caption=add(box,'div','','caption');
+ const body=example(input),json=obj=>JSON.stringify(obj,null,2);
+ const actions=[];
+ function show(active,text,note){
+  pre.textContent=text;caption.textContent=note;
+  for(const b of actions)b.setAttribute('aria-pressed',b.textContent===active)
+ }
+ const base=offline?'http://127.0.0.1:8787':location.origin;
+ actions.push(button(tabs,'Request',()=>show('Request',json(body),'Example · application/json')));
+ actions.push(button(tabs,'Response',()=>show('Response',json(example(output)),'200 · Illustrative values')));
+ actions.push(button(tabs,'cURL',()=>show('cURL','curl '+base+path+' \\\n  -H "Authorization: Bearer $TOKEN" \\\n  -H "Content-Type: application/json" \\\n  -d \''+JSON.stringify(body).replaceAll("'","'\\''")+"'","Set TOKEN with uf token")));
+ const copy=button(tabs,'Copy',async()=>{
+  try{await navigator.clipboard.writeText(pre.textContent);copy.textContent='Copied'}
+  catch{const range=document.createRange();range.selectNodeContents(pre);window.getSelection().removeAllRanges();window.getSelection().addRange(range);copy.textContent='Selected'}
+  setTimeout(()=>copy.textContent='Copy',1400)
+ });copy.className='copy';actions[0].click();
+ if(offline)return;
+ const form=add(wrap,'form','','run');
+ for(const [name,v] of Object.entries(input.properties)){
+  const el=add(add(form,'label',name),'input');el.name=name;el.type=v.type==='integer'?'number':'text';
+  el.required=true;el.value=body[name];el.oninput=()=>{body[name]=el.type==='number'?el.valueAsNumber:el.value;actions[0].click()}
+ }
+ const run=add(form,'button','Run request','primary');
+ form.onsubmit=async e=>{
+  e.preventDefault();run.disabled=true;
+  try{
+   const r=await fetch(path,{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify(body)});
+   show('',json(await r.json()),r.status+' · Live response')
+  }catch{show('','Check the local service.','Request failed')}finally{run.disabled=false}
+ }
+}
+function section(path,op,headers){
+ const section=add(list,'section');section.id="fn-"+op.operationId;
+ const title=add(section,'div','','row');add(title,'span','POST','method');
+ const a=add(add(title,'h2'),'a',path);a.href='#'+section.id;
+ add(title,'span',op.tags[0],'tag'+(op.tags[0]==='PostgreSQL'?' pg':''));
+ add(section,'p',op.summary);
+ const grid=add(section,'div','','grid'),meta=add(grid,'div');
+ add(meta,'span','Scope · '+op['x-scope'],'scope');
+ const input=op.requestBody.content['application/json'].schema,output=op.responses[200].content['application/json'].schema;
+ fields(meta,'Request body',input);fields(meta,'Response · 200',output);
+ const details=add(meta,'details');add(details,'summary','Error responses');
+ for(const [code,r] of Object.entries(op.responses))if(code!=='200')add(details,'p',code+' · '+r.description);
+ panel(grid,path,input,output,headers);return section
+}
+function filter(){
+ const q=search.value.trim().toLowerCase();nav.replaceChildren();let count=0;
+ for(const source of new Set(entries.map(e=>e.source))){
+  let label=false;
+  for(const e of entries.filter(e=>e.source===source)){
+   e.section.hidden=!(group==='All'||group===source)||!e.text.includes(q);
+   if(e.section.hidden)continue;
+   if(!label){add(nav,'small',source);label=true}
+   const a=add(nav,'a',e.name);a.href='#'+e.section.id;count++;
+   if(location.hash===a.hash)a.className='active'
+  }
+ }
+ $('#message').textContent=count?'':entries.length?'No matching functions.':'No granted functions.'
+}
+function reset(){
+ version++;entries=[];group='All';search.value='';search.hidden=true;
+ list.replaceChildren();nav.replaceChildren();$('#filters').replaceChildren();$('#message').textContent='';
+ if(!link.hidden)URL.revokeObjectURL(link.href);link.hidden=true;
+ $('#edition').textContent='Developer API';$('#intro').textContent='Load your authorized functions to inspect their schemas and try requests.'
+}
+function render(api,headers){
+ link.href=URL.createObjectURL(new Blob([JSON.stringify(api,null,2)],{type:'application/json'}));link.hidden=false;
+ entries=Object.entries(api.paths).map(([path,{post:op}])=>({name:op.operationId,source:op.tags[0],
+  text:[path,op.summary,op.tags[0],op['x-scope']].join(' ').toLowerCase(),section:section(path,op,headers)}));
+ $('#edition').textContent='OpenAPI '+api.openapi+'   /   v'+api.info.version;
+ $('#intro').textContent=entries.length+' function'+(entries.length===1?'':'s')+(offline?' in this build. Use the live server to run requests.':' available with this token.');
+ search.hidden=false;
+ for(const source of new Set(['All',...entries.map(e=>e.source)])){
+  const total=entries.filter(e=>source==='All'||source===e.source).length;
+  const b=button($('#filters'),source+'  '+total,()=>{
+   group=source;for(const el of $('#filters').children)el.setAttribute('aria-pressed',el===b);filter()
+  });b.setAttribute('aria-pressed',source===group)
+ }
+ filter();if(location.hash)document.getElementById(location.hash.slice(1))?.scrollIntoView()
+}
+search.oninput=filter;window.onhashchange=filter;
+if(offline)render(JSON.parse(data),{});
+else{
+ $('#auth').hidden=false;$('#token').oninput=reset;
+ $('#auth').onsubmit=async e=>{
+  e.preventDefault();reset();const stamp=version,headers={Authorization:'Bearer '+$('#token').value.trim()};
+  try{
+   const r=await fetch('/openapi.json',{headers});if(!r.ok)throw Error();
+   const api=await r.json();if(version===stamp)render(api,headers)
+  }catch{if(version===stamp)$('#message').textContent='Access unavailable. Check the token and service.'}
+ }
+}
+</script></html>

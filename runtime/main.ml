@@ -24,7 +24,7 @@ let export () =
 
 let mcp entries msg =
   let pending = ref None in
-  let server = Server.create ~name:"uf" ~version:"0.2.0" () in
+  let server = Server.create ~name:"uf" ~version:"0.2.1" () in
   let server = Result.get_ok (Server.add_tools server (List.map (Adapter.tool pending) entries)) in
   let frame = Server.dispatch_http_json server msg in
   match (!pending, frame) with

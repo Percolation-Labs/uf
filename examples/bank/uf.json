@@ -4,6 +4,10 @@
     "get_account": {
       "scope": "accounts:read",
       "output": {"owner": "string", "balance": "integer", "currency": "string"}
+    },
+    "preview_debit": {
+      "scope": "payments:preview",
+      "output": {"outcome": "string", "projected_balance": "integer"}
     }
   }
 }

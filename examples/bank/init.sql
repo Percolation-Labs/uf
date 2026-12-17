@@ -40,3 +40,25 @@ begin
 end $$;
 comment on function api.get_account(integer) is 'Read your balance in the configured currency.';
 grant execute on function api.get_account(integer) to member_user;
+
+insert into uf.grants values
+ ('sam','savings_timeline','planning:read'),
+ ('sam','format_money','display:read'),
+ ('sam','preview_debit','payments:preview');
+
+create function api.preview_debit(account_id integer, amount integer) returns jsonb
+language plpgsql stable security definer set search_path=pg_catalog as $$
+declare available integer;
+begin
+ if api.capabilities()->>'preview_debit' is distinct from 'payments:preview' then
+   raise insufficient_privilege;
+ end if;
+ if amount is null or amount <= 0 then raise sqlstate 'PT422' using message='invalid amount'; end if;
+ select a.balance into available from bank.accounts a
+ where a.id=account_id and a.owner=current_setting('request.jwt.claims',true)::jsonb->>'sub';
+ if not found then raise sqlstate 'PT404' using message='missing'; end if;
+ return jsonb_build_object('outcome',case when available>=amount then 'covered' else 'shortfall' end,
+                           'projected_balance',available-amount);
+end $$;
+comment on function api.preview_debit(integer,integer) is 'Preview a debit in whole credits against your balance without moving funds.';
+grant execute on function api.preview_debit(integer,integer) to member_user;

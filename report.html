@@ -11,15 +11,21 @@ a{color:#086358;text-underline-offset:4px}code{font-size:.9em}li{margin:8px 0}
 nav{display:flex;flex-wrap:wrap;gap:8px 18px;font:600 15px system-ui;margin:24px 0}h2{font-size:17px;letter-spacing:.03em;scroll-margin:16px}
 td,th{padding:10px;text-align:left;border-bottom:1px solid #cad3cd}table{width:100%;border-collapse:collapse;font-size:16px}
 body{overflow-wrap:anywhere}pre code{font-size:15px}li{margin-bottom:14px}th{background:#e3ebe3}p code,li code,td code{background:#e5ece4;padding:2px 4px;border-radius:4px}
-</style><small id="top">uf / 0.2.0 &nbsp; · &nbsp; Developer guide</small>
+</style><small id="top">uf / 0.2.1 &nbsp; · &nbsp; Developer guide</small>
 <nav><a href="#start-with-one-function">Start</a><a href="#configure-a-native-function">Native</a><a href="#mount-postgrest">PostgREST</a><a href="#how-authentication-works">JWT</a><a href="#compare-http-and-mcp-access">HTTP & MCP</a><a href="#grant-and-revoke-without-rebuilding">Grants</a><a href="#build-outputs-and-troubleshooting">Troubleshooting</a></nav><h1 id="configure-universal-functions">Configure Universal Functions</h1>
 <p>Write a typed function, describe what it does and declare who can use it.
 Run <code>uf build</code> to generate its interfaces. Start with one file for a standalone
 app. Add the bank example for live grants per user.</p>
 <h2 id="start-with-one-function">Start with one function</h2>
-<p>With <code>uf</code> on PATH and an active opam switch (tested on OCaml 5.4.1), run
-<code>uf setup</code> once. The Homebrew package provides the Python build driver.
-The generated server runs as a native OCaml executable.</p>
+<p>Install the CLI from this repository with Homebrew.</p>
+<pre><code class="language-sh">brew tap percolation-labs/uf https://github.com/Percolation-Labs/uf.git
+brew install percolation-labs/uf/uf
+</code></pre>
+<p>Alternatively, clone the repository and put its root on PATH. The build
+driver uses Python 3.13 and opam. The server runs as a native OCaml executable.
+With an active opam switch (tested on OCaml 5.4.1), run <code>uf setup</code> once.
+If you are new to opam, run <code>opam init --bare</code> and
+<code>opam switch create uf-demo 5.4.1</code> first.</p>
 <pre><code class="language-sh">uf init hello
 cd hello
 uf build
@@ -96,14 +102,59 @@ docker compose -p uf-bank up -d --wait
 uf build
 uf serve
 </code></pre>
-<p><a href="examples/bank/uf.json">uf.json</a> selects the RPCs to expose. The example
-combines native <code>double</code> with the database function <code>get_account</code>.</p>
+<p>Try these examples in the playground using a fresh <code>uf token sam</code> from the
+bank directory. The <a href="examples/bank/functions.ml">OCaml functions</a> and
+<a href="examples/bank/init.sql">PostgreSQL functions</a> share one <a href="examples/bank/openapi.json">OpenAPI document</a>.
+Open the <a href="examples/bank/reference.html">offline reference</a> locally to explore all five.</p>
+<table>
+<thead>
+<tr>
+<th>Function</th>
+<th>Example input</th>
+<th>Expected result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>double</code></td>
+<td><code>{"amount":4}</code></td>
+<td>8 credits</td>
+</tr>
+<tr>
+<td><code>savings_timeline</code></td>
+<td><code>{"target":1000,"saved":225,"monthly":100}</code></td>
+<td>775 remaining, 8 deposits</td>
+</tr>
+<tr>
+<td><code>format_money</code></td>
+<td><code>{"minor_units":-7,"currency":"gbp"}</code></td>
+<td><code>GBP -0.07</code></td>
+</tr>
+<tr>
+<td><code>get_account</code></td>
+<td><code>{"account_id":1}</code></td>
+<td>Sam's 100 GBP balance</td>
+</tr>
+<tr>
+<td><code>preview_debit</code></td>
+<td><code>{"account_id":1,"amount":120}</code></td>
+<td>Shortfall of 20, no balance change</td>
+</tr>
+</tbody>
+</table>
+<p>The preview uses whole credits. Its separate <code>payments:preview</code> scope allows
+the caller to see the projected balance. Grant it only to users who may see
+the balance. <a href="examples/bank/uf.json">uf.json</a> selects the RPCs to expose.</p>
 <pre><code class="language-json">{
   &quot;postgrest&quot;: &quot;http://127.0.0.1:3391&quot;,
   &quot;mount&quot;: {
     &quot;get_account&quot;: {
       &quot;scope&quot;: &quot;accounts:read&quot;,
       &quot;output&quot;: {&quot;owner&quot;: &quot;string&quot;, &quot;balance&quot;: &quot;integer&quot;, &quot;currency&quot;: &quot;string&quot;}
+    },
+    &quot;preview_debit&quot;: {
+      &quot;scope&quot;: &quot;payments:preview&quot;,
+      &quot;output&quot;: {&quot;outcome&quot;: &quot;string&quot;, &quot;projected_balance&quot;: &quot;integer&quot;}
     }
   }
 }
@@ -174,8 +225,12 @@ authorization rules give these results.</p>
 </thead>
 <tbody>
 <tr>
-<td>Sam with both scopes and seeded grants</td>
-<td><code>double</code>, <code>get_account</code></td>
+<td>Sam with default scopes and seeded grants</td>
+<td>All five bank functions</td>
+</tr>
+<tr>
+<td>Sam with only <code>planning:read</code></td>
+<td><code>savings_timeline</code></td>
 </tr>
 <tr>
 <td>Sam with only <code>quote:read</code></td>
@@ -257,14 +312,9 @@ the disposable bank containers. For tests, run <code>uv run test/check.py</code>
 source checkout. Add <code>--bank</code> only against this checkout's seeded test
 database. It temporarily removes and restores a grant.</p>
 <h2>Inside the banking build</h2>
-<p><a href="examples/bank/functions.ml">double</a> runs in OCaml.
-<a href="examples/bank/init.sql">get_account</a> runs in PostgreSQL via PostgREST.
-Both appear in one registry. The build imports the RPC arguments and checks them against a lockfile. The developer supplies the result fields.</p>
-<p><a href="examples/bank/.uf/functions.json">Function catalog</a> · <a href="examples/bank/.uf/openapi.json">OpenAPI</a> ·
-<a href="examples/bank/.uf/mcp.json">MCP tools</a> ·
-<a href="examples/bank/.uf/client.ml">Typed client</a> ·
-<a href="examples/bank/.uf/index.html">Reference</a></p>
+<p>Three native functions and two PostgREST RPCs share one catalog.
+<a href="examples/bank/reference.html">Browse all five</a> · <a href="examples/bank/openapi.json">OpenAPI JSON</a></p>
 <h2>What passed</h2>
-<ul><li>HTTP and an independent MCP client returned identical results for all three example functions.</li>
+<ul><li>HTTP and an independent MCP client returned identical results for all six example functions.</li>
 <li>Revoking the account grant removed the tool and blocked calls. Restoring it re-enabled the same JWT.</li>
 <li>A changed RPC contract stopped the build. The reviewed lock also supported an offline build.</li></ul><p><a href="#top">Back to top ↑</a></p></html>

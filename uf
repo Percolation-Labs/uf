@@ -173,7 +173,7 @@ def build(config, offline):
 def main():
     os.umask(0o077)
     parser = argparse.ArgumentParser(prog="uf", description=__doc__)
-    parser.add_argument("--version", action="version", version="uf 0.2.0")
+    parser.add_argument("--version", action="version", version="uf 0.2.1")
     commands = parser.add_subparsers(dest="cmd", required=True)
     init = commands.add_parser("init")
     init.add_argument("directory", type=Path)
