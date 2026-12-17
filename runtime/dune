@@ -1,5 +1,13 @@
+(library
+ (name ppx_uf)
+ (modules ppx_uf)
+ (kind ppx_rewriter)
+ (libraries ppxlib)
+ (preprocess (pps ppxlib.metaquot)))
+
 (executable
  (name main)
+ (modules (:standard \ ppx_uf))
  (libraries
   dream
   cohttp
@@ -16,4 +24,4 @@
   ppx_deriving_jsonschema.runtime
   ppx_deriving_yojson.runtime)
  (preprocess
-  (pps ppx_deriving_jsonschema ppx_deriving_yojson mcp-kit-ppx)))
+  (pps ppx_deriving_jsonschema ppx_deriving_yojson ppx_uf)))

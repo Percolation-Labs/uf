@@ -4,24 +4,28 @@ open Yojson.Safe.Util
 
 let json code body = Dream.json ~code (Yojson.Safe.to_string body)
 let error code message = json code (`Assoc [ ("error", `String message) ])
-let registry token pending = Functions.functions @ Mounted.functions token pending
-let tools entries = List.map snd entries
+let registry token = Functions.uf_exports @ Mounted.functions token
 
 let export () =
-  let entries = registry "" (ref None) in
-  let names = List.map (fun (_, t) -> Tool.name t) entries in
+  let open Operation in
+  let entries = registry "" in
+  let names = List.map (fun t -> t.name) entries in
   if names = [] || List.sort_uniq compare names <> List.sort compare names then
     failwith "Empty or duplicate function";
   List.iter
-    (fun (scope, _) -> if scope = "" || String.contains scope ' ' then failwith "Invalid scope")
+    (fun t ->
+      if String.trim t.description = "" || t.scope = "" || String.contains t.scope ' ' then
+        failwith "Expected a description and one scope")
     entries;
+  let emit doc = print_endline (Yojson.Safe.to_string doc) in
+  emit (`List (List.map describe entries));
   print_endline (Reference.openapi entries);
-  print_endline (Yojson.Safe.to_string (`List (List.map Tool.to_yojson (tools entries))));
-  print_endline (Yojson.Safe.to_string (`String Reference.docs))
+  emit (`List (Adapter.describe entries))
 
-let mcp pending entries msg =
-  let server = Server.create ~name:"uf" ~version:"0.1.0" () in
-  let server = Result.get_ok (Server.add_tools server (tools entries)) in
+let mcp entries msg =
+  let pending = ref None in
+  let server = Server.create ~name:"uf" ~version:"0.2.0" () in
+  let server = Result.get_ok (Server.add_tools server (List.map (Adapter.tool pending) entries)) in
   let frame = Server.dispatch_http_json server msg in
   match (!pending, frame) with
   | Some run, Some _ ->
@@ -36,24 +40,14 @@ let mcp pending entries msg =
   | _, Some result -> json 200 result
   | _, None -> Dream.empty `Accepted
 
-let invoke pending entries name args =
-  match List.find_opt (fun (_, t) -> Tool.name t = name) entries with
+let invoke entries name args =
+  match List.find_opt (fun t -> t.Operation.name = name) entries with
   | None -> error 403 "Forbidden"
-  | Some (_, tool) -> (
-      let checked = Tool.call_checked tool args in
-      let* result =
-        match !pending with
-        | None -> Lwt.return checked
-        | Some run ->
-            let+ result = run () in
-            Ok result
-      in
-      match result with
-      | Ok { is_error = false; structured_content = Some value; _ } -> json 200 value
-      | Ok { is_error = true; content = Text message :: _; _ } -> error 422 message
-      | _ -> error 422 "Invalid arguments")
+  | Some t -> (
+      let* result = Operation.invoke t args in
+      match result with Ok value -> json 200 value | Error message -> error 422 message)
 
-let visible token scopes pending =
+let visible token scopes =
   let* grants =
     match Mounted.base with
     | "" -> Lwt.return_none
@@ -61,23 +55,23 @@ let visible token scopes pending =
         let+ doc = Remote.call url token "capabilities" (`Assoc []) in
         Some doc
   in
-  let allowed (scope, t) =
+  let allowed (t : Operation.t) =
+    let scope = t.scope in
     List.mem scope scopes
-    && match grants with None -> true | Some doc -> member (Tool.name t) doc = `String scope
+    && match grants with None -> true | Some doc -> member t.name doc = `String scope
   in
-  Lwt.return (List.filter allowed (registry token pending))
+  Lwt.return (List.filter allowed (registry token))
 
 let dispatch token scopes req =
-  let pending = ref None in
-  let* entries = visible token scopes pending in
+  let* entries = visible token scopes in
   match (Dream.method_ req, Dream.target req) with
   | `GET, "/openapi.json" -> Dream.json (Reference.openapi entries)
   | `POST, path -> (
       let* raw = Dream.body req in
       match Yojson.Safe.from_string raw with
       | exception Yojson.Json_error _ -> error 400 "Malformed JSON"
-      | `Assoc _ as args when path = "/mcp" -> mcp pending entries args
-      | `Assoc _ as args -> invoke pending entries (Dream.param req "name") args
+      | `Assoc _ as args when path = "/mcp" -> mcp entries args
+      | `Assoc _ as args -> invoke entries (Dream.param req "name") args
       | _ -> error 422 "Expected an object")
   | _ -> error 404 "Unknown route"
 
@@ -108,7 +102,7 @@ let serve port =
   Dream.run ~interface:"127.0.0.1" ~port
   @@ Dream.router
        [
-         Dream.get "/docs" (fun _ -> Dream.html Reference.docs);
+         Dream.get "/docs" (fun _ -> Dream.html Page.html);
          Dream.get "/openapi.json" secure;
          Dream.post "/:name" secure;
        ]

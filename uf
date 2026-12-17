@@ -95,7 +95,7 @@ def schema(config, offline, update):
 
 def mounted(config, offline, update=False):
     if not config:
-        return 'let base = ""\nlet functions _ _ = []\n'
+        return 'let base = ""\nlet functions _ = []\n'
     rpc = schema(config, offline, update)
     code = ["let base = " + json.dumps(config["postgrest"])]
     registrations = []
@@ -111,21 +111,22 @@ type {out} = {record(settings["output"])}
 let {name} token q =
   let open Lwt.Syntax in
   let+ raw = Remote.call base token "{name}" ({inp}_to_yojson q) in
-  match {out}_of_yojson raw with Ok x -> x | Error _ -> raise (Remote.Rpc 502)""")
-        registrations.append(f"""({json.dumps(settings["scope"])}, Remote.tool pending "{name}" {json.dumps(desc.get("summary", name), ensure_ascii=False)}
- (Ppx_deriving_jsonschema_runtime.json_schema {inp}_jsonschema)
- (Ppx_deriving_jsonschema_runtime.json_schema {out}_jsonschema)
- {inp}_of_yojson {out}_to_yojson ({name} token))""")
-    return "\n".join(code + ["let functions token pending = [" + ";\n".join(registrations) + "]\n"])
+  match {out}_of_yojson raw with Ok x -> Ok x | Error _ -> raise (Remote.Rpc 502)""")
+        registrations.append(f"""Operation.make ~source:Operation.Postgres ~scope:{json.dumps(settings["scope"])} ~name:"{name}"
+ ~description:{json.dumps(desc.get("summary", name), ensure_ascii=False)}
+ ~input:(Ppx_deriving_jsonschema_runtime.json_schema {inp}_jsonschema)
+ ~output:(Ppx_deriving_jsonschema_runtime.json_schema {out}_jsonschema)
+ {inp}_of_yojson {out}_to_yojson ({name} token)""")
+    return "\n".join(code + ["let functions token = [" + ";\n".join(registrations) + "]\n"])
 
 
-def client(tools):
-    for t in tools:
+def client(entries):
+    for t in entries:
         name = ident(t["name"])
         if name == "mcp":
             raise SystemExit("mcp is a reserved route")
         for kind in ("input", "output"):
-            obj = t[kind + "Schema"]
+            obj = t[kind]
             if set(obj["properties"]) != set(obj["required"]):
                 raise SystemExit("Optional fields are unsupported")
             yield f"type {name}_{kind} = " + record({k: v["type"] for k, v in obj["properties"].items()})
@@ -141,21 +142,23 @@ def build(config, offline):
     for p in (ROOT / "runtime").iterdir():
         if p.is_file():
             shutil.copy(p, APP / p.name)
+    docs = (APP / "docs.html").read_text()
+    (APP / "page.ml").write_text("let html = {ufpage|" + docs + "|ufpage}\n")
     (APP / "client.ml").unlink(missing_ok=True)
     shutil.copy("functions.ml", APP)
     (APP / "mounted.ml").write_text(code)
     run = ["opam", "exec", "--", "dune", "build", "--root", "."]
     subprocess.run(run + ["main.exe"], cwd=APP, check=True)
     binary = APP / "_build/default/main.exe"
-    api, tools, docs = subprocess.check_output([binary, "build"], text=True).splitlines()
+    catalog, api, tools = subprocess.check_output([binary, "build"], text=True).splitlines()
 
-    entries = json.loads(tools)
+    entries = json.loads(catalog)
     (APP / "client.ml").write_text("\n".join(client(entries)) + "\n")
     subprocess.run(run + ["main.exe"], cwd=APP, check=True)
-    for name, data in [("openapi", json.loads(api)), ("mcp", entries)]:
+    for name, data in [("openapi", json.loads(api)), ("mcp", json.loads(tools)), ("functions", entries)]:
         (OUT / (name + ".json")).write_text(json.dumps(data, indent=2) + "\n")
     embedded = api.replace("<", r"\u003c")
-    page = json.loads(docs).replace("/*offline*/", f"window.spec={embedded};")
+    page = docs.replace("<!--catalog-->", embedded)
     (OUT / "index.html").write_text(page)
     shutil.copy(APP / "client.ml", OUT)
     shutil.copy(binary, OUT / "next")
@@ -163,14 +166,14 @@ def build(config, offline):
     print(
         "Built",
         ", ".join(t["name"] for t in entries),
-        "→ .uf/{server,openapi.json,mcp.json,client.ml,index.html}",
+        "→ .uf/",
     )
 
 
 def main():
     os.umask(0o077)
     parser = argparse.ArgumentParser(prog="uf", description=__doc__)
-    parser.add_argument("--version", action="version", version="uf 0.1.0")
+    parser.add_argument("--version", action="version", version="uf 0.2.0")
     commands = parser.add_subparsers(dest="cmd", required=True)
     init = commands.add_parser("init")
     init.add_argument("directory", type=Path)
@@ -196,8 +199,8 @@ def main():
     elif args.cmd == "key":
         key()
     elif args.cmd == "token":
-        api = json.loads((OUT / "openapi.json").read_text())
-        scopes = sorted({p["post"]["x-scope"] for p in api["paths"].values()})
+        entries = json.loads((OUT / "functions.json").read_text())
+        scopes = sorted({f["scope"] for f in entries})
         print(token(args.subject, " ".join(scopes) if args.scopes is None else args.scopes))
     elif args.cmd == "serve":
         os.environ["UF_SECRET"] = key()

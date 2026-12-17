@@ -1,9 +1,8 @@
 # Configure Universal Functions
 
-Write a typed OCaml function, register its scope and run `uf build`. The
-same declaration drives the HTTP endpoint, MCP tool and client types.
-Start with the standalone example to learn the build. Use the bank example
-when you want to grant functions to individual users.
+Write a typed function, describe what it does and declare who can use it.
+Run `uf build` to generate its interfaces. Start with one file for a standalone
+app. Add the bank example for live grants per user.
 
 ## Start with one function
 
@@ -24,28 +23,49 @@ Paste the token into [the playground](http://127.0.0.1:8787/docs), click
 Expect 33 each with 1 left over. To change the port, run `uf serve --port 8888`
 and open the corresponding loopback URL.
 
+Every build also writes a self-contained OpenAPI reference to `.uf/index.html`.
+Open it directly to search by name, description or scope, filter by OCaml or
+PostgreSQL, inspect schemas and copy example calls. It lists every published
+function and explicitly mounted RPC. The live playground adds **Run request**
+and filters the list using the current token. Use **Download JSON** for
+the matching OpenAPI 3.1 document.
+
 ## Configure a native function
 
-The standalone project needs only [functions.ml](examples/functions.ml).
-The PPX reads the typed declaration. The final line registers the tool and
-its required scope. To add another function, include its pair in the same list.
+Edit [functions.ml](examples/functions.ml). Use `let%universal` for each
+function you want to publish. Ordinary `let` helpers stay private.
 
 ```ocaml
-type request = { total : int; people : int } [@@deriving yojson, jsonschema]
-type receipt = { each : int; remainder : int } [@@deriving yojson, jsonschema]
+type request = { total : int; people : int }
+type receipt = { each : int; remainder : int }
 
-let%mcp.tool (split [@mcp.description "Split whole credits evenly."]) :
-    request -> (receipt, string) result =
+let%universal split : request -> (receipt, string) result =
  fun q ->
   if q.total < 0 || q.people <= 0 then Error "Invalid group or total"
   else Ok { each = q.total / q.people; remainder = q.total mod q.people }
-
-let functions = [ ("quote:read", split) ]
+[@@description "Split whole credits evenly and report the remainder."]
+[@@scope "quote:read"]
 ```
 
-This exports `POST /split` and the MCP tool `split`. Both require
-`quote:read`. Keep the fields flat and required, using strings or integers.
-Run `uf build` and restart the server after changing code or scopes.
+The build discovers each marked declaration and derives codecs and schemas
+from the records. Add another declaration to publish another function.
+Keep the records flat, with required string or integer fields. Rebuild and
+restart after changing the code, description or scope.
+
+| You write | The build generates |
+| --- | --- |
+| Function name `split` | A stable public name and client method |
+| Request and receipt types | Input validation, result schema and typed client records |
+| Description | The same summary in every interface |
+| Scope `quote:read` | A permission check for discovery and invocation |
+
+The original function stays callable in OCaml as `split q`. A direct OCaml call
+is ordinary application code. The runtime authorizes the published entry point.
+Give each entry point the permissions needed for the work it performs.
+
+**Upgrading from 0.1** — use the declaration above, remove the explicit
+deriving attributes and registration list, and move the scope onto each
+function. Run `uf setup`, rebuild and restart. Existing names keep their routes.
 
 ## Mount PostgREST
 
@@ -110,7 +130,7 @@ ownership, so Sam cannot read another user's balance by changing the ID.
 1. **Issue** — `uf key` creates a local `.env` containing a random 64-hex-digit
    `UF_SECRET`. The CLI reads this file from the working directory.
    `uf token` signs a one-hour HS256 JWT. It defaults to subject `sam` and
-   all scopes in the built OpenAPI document. Pass a quoted, space-separated
+   all scopes in the built function catalog. Pass a quoted, space-separated
    list to `--scopes` to choose scopes explicitly.
 2. **Verify** — send the JWT as `Authorization: Bearer <token>`.
    The [server](runtime/auth.ml) checks the signature, issuer `uf-local`,
@@ -131,6 +151,12 @@ Keep `.env` and tokens private. Use separate credentials and a trusted issuer
 before deploying beyond this local demo.
 
 ## Compare HTTP and MCP access
+
+The build writes the shared function catalog to `.uf/functions.json`.
+Each function becomes a REST endpoint at `POST /<name>` and a tool named
+`<name>`. The same JSON object serves as the HTTP body or tool arguments.
+HTTP returns the result object. MCP returns it in `structuredContent`.
+The build applies this mapping to native and mounted functions alike.
 
 Use the same token for discovery and execution. In the bank example, the
 authorization rules give these results.
@@ -176,7 +202,7 @@ call_double
 
 ## Build outputs and troubleshooting
 
-The `.uf/` directory contains `server`, `openapi.json`, `mcp.json`,
+The `.uf/` directory contains `server`, `functions.json`, `openapi.json`, `mcp.json`,
 `index.html` and `client.ml`. These files describe the whole build.
 The live playground and discovery endpoints show the caller's current access.
 Pass the generated OCaml client a `~post` callback that adds the bearer header,

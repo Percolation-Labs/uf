@@ -101,8 +101,59 @@ async def revoke(http, session):
     assert (await http.post(BASE + "/get_account", json={"account_id": 1})).status_code == 200
 
 
+def check_contracts():
+    def load(name):
+        return json.loads(Path(f".uf/{name}.json").read_text())
+
+    catalog = load("functions")
+    paths = load("openapi")["paths"]
+    tools = {t["name"]: t for t in load("mcp")}
+    assert set(tools) == {f["name"] for f in catalog}
+    assert set(paths) == {"/" + name for name in tools}
+    for f in catalog:
+        name = f["name"]
+        post, tool = paths["/" + name]["post"], tools[name]
+        assert post["tags"] == [f["source"]] == (["PostgreSQL"] if name == "get_account" else ["OCaml"])
+        assert post["summary"] == tool["description"] == f["description"]
+        assert post["operationId"] == name and post["x-scope"] == f["scope"]
+        for key, node in [("input", post["requestBody"]), ("output", post["responses"]["200"])]:
+            assert node["content"]["application/json"]["schema"] == tool[key + "Schema"] == f[key]
+    return catalog
+
+
+def edit_and_rebuild():
+    source = Path("functions.ml")
+    original = source.read_text()
+    assert all(word not in original.lower() for word in ("mcp", "http", "deriving", "let functions"))
+    source.write_text(
+        original.replace("total : int;", "unit_name : string; total : int;").replace(
+            "Split whole credits evenly and report the remainder.", "Share a named unit."
+        )
+        + """
+let%universal breakdown : request -> (receipt, string) result =
+ fun q -> split q
+[@@description "Delegate to split locally."]
+[@@scope "audit:read"]
+"""
+    )
+    run("build")
+    first, second = check_contracts()
+    assert first["description"] == "Share a named unit."
+    assert second["name"] == "breakdown" and second["scope"] == "audit:read"
+    assert "unit_name" in first["input"]["required"]
+    assert "unit_name" in Path(".uf/client.ml").read_text()
+    for key in ("description", "scope"):
+        source.write_text(original.replace("[@@" + key, "[@@missing"))
+        result = sp.run([UF, "build"], capture_output=True, text=True, check=False)
+        assert result.returncode and "Expected one nonempty [@@" + key in result.stderr
+    print(
+        "Passed automatic registration, local composition, schema and description edits, missing metadata"
+    )
+
+
 def exercise(bank):
     run("build")
+    check_contracts()
     if bank:
         run("build", "--offline")
         lock = Path("uf.lock")
@@ -133,6 +184,7 @@ if __name__ == "__main__":
         run("init", "demo")
         os.chdir("demo")
         exercise(False)
+        edit_and_rebuild()
         if "--bank" in sys.argv:
             os.chdir(ROOT / "examples/bank")
             exercise(True)

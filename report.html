@@ -11,12 +11,11 @@ a{color:#086358;text-underline-offset:4px}code{font-size:.9em}li{margin:8px 0}
 nav{display:flex;flex-wrap:wrap;gap:8px 18px;font:600 15px system-ui;margin:24px 0}h2{font-size:17px;letter-spacing:.03em;scroll-margin:16px}
 td,th{padding:10px;text-align:left;border-bottom:1px solid #cad3cd}table{width:100%;border-collapse:collapse;font-size:16px}
 body{overflow-wrap:anywhere}pre code{font-size:15px}li{margin-bottom:14px}th{background:#e3ebe3}p code,li code,td code{background:#e5ece4;padding:2px 4px;border-radius:4px}
-</style><small id="top">uf / 0.1.0 &nbsp; · &nbsp; Developer guide</small>
+</style><small id="top">uf / 0.2.0 &nbsp; · &nbsp; Developer guide</small>
 <nav><a href="#start-with-one-function">Start</a><a href="#configure-a-native-function">Native</a><a href="#mount-postgrest">PostgREST</a><a href="#how-authentication-works">JWT</a><a href="#compare-http-and-mcp-access">HTTP & MCP</a><a href="#grant-and-revoke-without-rebuilding">Grants</a><a href="#build-outputs-and-troubleshooting">Troubleshooting</a></nav><h1 id="configure-universal-functions">Configure Universal Functions</h1>
-<p>Write a typed OCaml function, register its scope and run <code>uf build</code>. The
-same declaration drives the HTTP endpoint, MCP tool and client types.
-Start with the standalone example to learn the build. Use the bank example
-when you want to grant functions to individual users.</p>
+<p>Write a typed function, describe what it does and declare who can use it.
+Run <code>uf build</code> to generate its interfaces. Start with one file for a standalone
+app. Add the bank example for live grants per user.</p>
 <h2 id="start-with-one-function">Start with one function</h2>
 <p>With <code>uf</code> on PATH and an active opam switch (tested on OCaml 5.4.1), run
 <code>uf setup</code> once. The Homebrew package provides the Python build driver.
@@ -31,24 +30,61 @@ uf serve
 <strong>Load functions</strong>, and run <code>split</code> with 100 credits and 3 people.
 Expect 33 each with 1 left over. To change the port, run <code>uf serve --port 8888</code>
 and open the corresponding loopback URL.</p>
+<p>Every build also writes a self-contained OpenAPI reference to <code>.uf/index.html</code>.
+Open it directly to search by name, description or scope, filter by OCaml or
+PostgreSQL, inspect schemas and copy example calls. It lists every published
+function and explicitly mounted RPC. The live playground adds <strong>Run request</strong>
+and filters the list using the current token. Use <strong>Download JSON</strong> for
+the matching OpenAPI 3.1 document.</p>
 <h2 id="configure-a-native-function">Configure a native function</h2>
-<p>The standalone project needs only <a href="examples/functions.ml">functions.ml</a>.
-The PPX reads the typed declaration. The final line registers the tool and
-its required scope. To add another function, include its pair in the same list.</p>
-<pre><code class="language-ocaml">type request = { total : int; people : int } [@@deriving yojson, jsonschema]
-type receipt = { each : int; remainder : int } [@@deriving yojson, jsonschema]
+<p>Edit <a href="examples/functions.ml">functions.ml</a>. Use <code>let%universal</code> for each
+function you want to publish. Ordinary <code>let</code> helpers stay private.</p>
+<pre><code class="language-ocaml">type request = { total : int; people : int }
+type receipt = { each : int; remainder : int }
 
-let%mcp.tool (split [@mcp.description &quot;Split whole credits evenly.&quot;]) :
-    request -&gt; (receipt, string) result =
+let%universal split : request -&gt; (receipt, string) result =
  fun q -&gt;
   if q.total &lt; 0 || q.people &lt;= 0 then Error &quot;Invalid group or total&quot;
   else Ok { each = q.total / q.people; remainder = q.total mod q.people }
-
-let functions = [ (&quot;quote:read&quot;, split) ]
+[@@description &quot;Split whole credits evenly and report the remainder.&quot;]
+[@@scope &quot;quote:read&quot;]
 </code></pre>
-<p>This exports <code>POST /split</code> and the MCP tool <code>split</code>. Both require
-<code>quote:read</code>. Keep the fields flat and required, using strings or integers.
-Run <code>uf build</code> and restart the server after changing code or scopes.</p>
+<p>The build discovers each marked declaration and derives codecs and schemas
+from the records. Add another declaration to publish another function.
+Keep the records flat, with required string or integer fields. Rebuild and
+restart after changing the code, description or scope.</p>
+<table>
+<thead>
+<tr>
+<th>You write</th>
+<th>The build generates</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Function name <code>split</code></td>
+<td>A stable public name and client method</td>
+</tr>
+<tr>
+<td>Request and receipt types</td>
+<td>Input validation, result schema and typed client records</td>
+</tr>
+<tr>
+<td>Description</td>
+<td>The same summary in every interface</td>
+</tr>
+<tr>
+<td>Scope <code>quote:read</code></td>
+<td>A permission check for discovery and invocation</td>
+</tr>
+</tbody>
+</table>
+<p>The original function stays callable in OCaml as <code>split q</code>. A direct OCaml call
+is ordinary application code. The runtime authorizes the published entry point.
+Give each entry point the permissions needed for the work it performs.</p>
+<p><strong>Upgrading from 0.1</strong> — use the declaration above, remove the explicit
+deriving attributes and registration list, and move the scope onto each
+function. Run <code>uf setup</code>, rebuild and restart. Existing names keep their routes.</p>
 <h2 id="mount-postgrest">Mount PostgREST</h2>
 <p>Stop the standalone server. From a parent directory with Docker Compose available,
 create the banking project. Skip creation if you already have the sample running.
@@ -102,7 +138,7 @@ ownership, so Sam cannot read another user's balance by changing the ID.</p>
 <li><strong>Issue</strong> — <code>uf key</code> creates a local <code>.env</code> containing a random 64-hex-digit
    <code>UF_SECRET</code>. The CLI reads this file from the working directory.
    <code>uf token</code> signs a one-hour HS256 JWT. It defaults to subject <code>sam</code> and
-   all scopes in the built OpenAPI document. Pass a quoted, space-separated
+   all scopes in the built function catalog. Pass a quoted, space-separated
    list to <code>--scopes</code> to choose scopes explicitly.</li>
 <li><strong>Verify</strong> — send the JWT as <code>Authorization: Bearer &lt;token&gt;</code>.
    The <a href="runtime/auth.ml">server</a> checks the signature, issuer <code>uf-local</code>,
@@ -122,6 +158,11 @@ subject and scope. The sample also uses this key for database passwords.
 Keep <code>.env</code> and tokens private. Use separate credentials and a trusted issuer
 before deploying beyond this local demo.</p>
 <h2 id="compare-http-and-mcp-access">Compare HTTP and MCP access</h2>
+<p>The build writes the shared function catalog to <code>.uf/functions.json</code>.
+Each function becomes a REST endpoint at <code>POST /&lt;name&gt;</code> and a tool named
+<code>&lt;name&gt;</code>. The same JSON object serves as the HTTP body or tool arguments.
+HTTP returns the result object. MCP returns it in <code>structuredContent</code>.
+The build applies this mapping to native and mounted functions alike.</p>
 <p>Use the same token for discovery and execution. In the bank example, the
 authorization rules give these results.</p>
 <table>
@@ -176,7 +217,7 @@ bank_sql &quot;delete from uf.grants where subject='guide_demo' and fn='double'&
 call_double
 </code></pre>
 <h2 id="build-outputs-and-troubleshooting">Build outputs and troubleshooting</h2>
-<p>The <code>.uf/</code> directory contains <code>server</code>, <code>openapi.json</code>, <code>mcp.json</code>,
+<p>The <code>.uf/</code> directory contains <code>server</code>, <code>functions.json</code>, <code>openapi.json</code>, <code>mcp.json</code>,
 <code>index.html</code> and <code>client.ml</code>. These files describe the whole build.
 The live playground and discovery endpoints show the caller's current access.
 Pass the generated OCaml client a <code>~post</code> callback that adds the bearer header,
@@ -219,7 +260,7 @@ database. It temporarily removes and restores a grant.</p>
 <p><a href="examples/bank/functions.ml">double</a> runs in OCaml.
 <a href="examples/bank/init.sql">get_account</a> runs in PostgreSQL via PostgREST.
 Both appear in one registry. The build imports the RPC arguments and checks them against a lockfile. The developer supplies the result fields.</p>
-<p><a href="examples/bank/.uf/openapi.json">OpenAPI</a> ·
+<p><a href="examples/bank/.uf/functions.json">Function catalog</a> · <a href="examples/bank/.uf/openapi.json">OpenAPI</a> ·
 <a href="examples/bank/.uf/mcp.json">MCP tools</a> ·
 <a href="examples/bank/.uf/client.ml">Typed client</a> ·
 <a href="examples/bank/.uf/index.html">Reference</a></p>
