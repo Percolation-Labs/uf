@@ -2,16 +2,22 @@ open Mcp_kit
 open Lwt.Syntax
 open Operation
 
-let tool pending t =
-  Tool.make ~description:t.description ~input_schema:t.input ~output_schema:t.output t.name
-    (fun args ->
+let tool pending dispatch t =
+  Tool.make ~description:t.description ~input_schema:(Contract.input t)
+    ~output_schema:(Contract.output t) t.name (fun input ->
+      let args, key, at = Contract.split t input in
       pending :=
         Some
           (fun () ->
-            let+ result = invoke t args in
+            let+ result = dispatch t.name args key at in
             match result with
             | Error msg -> Tool.error_text msg
-            | Ok value -> Tool.Typed.result Fun.id value);
+            | Ok (Invoke.Value (_, value)) -> Tool.Typed.result Fun.id value
+            | Ok (Invoke.Items _) -> Tool.error_text "Use HTTP streaming");
       Error "deferred")
 
-let describe entries = List.map (fun t -> Tool.to_yojson (tool (ref None) t)) entries
+let tools entries = List.filter (fun t -> Policy.mcp t.policy) entries
+
+let describe entries =
+  let disabled _ _ _ _ = invalid_arg "build" in
+  List.map (fun t -> Tool.to_yojson (tool (ref None) disabled t)) (tools entries)

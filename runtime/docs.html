@@ -164,9 +164,13 @@ function panel(parent,path,input,output,headers,op){
  const wrap=add(parent,'div'),box=add(wrap,'div','','panel'),tabs=add(box,'div','','tabs');
  const pre=add(box,'pre'),caption=add(box,'div','','caption');
  const body={...(op.requestBody.content['application/json'].example??example(input))},json=obj=>JSON.stringify(obj,null,2);
- const actions=[];
+ const actions=[],controls={};
+ const params=op.parameters||[],queued=!!op.responses[202];
+ const refresh=()=>{for(const h of params)controls[h.name]=h.name==='Idempotency-Key'?crypto.randomUUID():Math.floor(Date.now()/1000)+60};
+ refresh();
+ const args=()=>queued?{...body,idempotency_key:controls['Idempotency-Key'],...(controls['X-UF-Run-At']?{run_at:controls['X-UF-Run-At']}:{})}:body;
  let mode='Request';
- const rpc=()=>({jsonrpc:'2.0',id:1,method:'tools/call',params:{name:op.operationId,arguments:body}});
+ const rpc=()=>({jsonrpc:'2.0',id:1,method:'tools/call',params:{name:op.operationId,arguments:args()}});
  let run;
  function show(active,text,note){
   if(active)mode=active;
@@ -176,9 +180,9 @@ function panel(parent,path,input,output,headers,op){
  }
  const base=offline?'http://127.0.0.1:8787':location.origin;
  actions.push(button(tabs,'Request',()=>show('Request',json(body),'Example · application/json')));
- actions.push(button(tabs,'Response',()=>show('Response',json(example(output)),'200 · Illustrative values')));
- actions.push(button(tabs,'cURL',()=>show('cURL','curl '+base+path+' \\\n  -H "Authorization: Bearer $TOKEN" \\\n  -H "Content-Type: application/json" \\\n  -d \''+JSON.stringify(body).replaceAll("'","'\\''")+"'","Set TOKEN with uf token")));
- actions.push(button(tabs,'MCP',()=>show('MCP',json(rpc()),'POST /mcp · Authorization: Bearer $TOKEN')));
+ actions.push(button(tabs,'Response',()=>show('Response',json(example(output)),(queued?'202':'200')+' · Illustrative values')));
+ actions.push(button(tabs,'cURL',()=>show('cURL','curl '+base+path+Object.entries(controls).map(([k,v])=>" -H '"+k+": "+String(v).replaceAll("'","'\\''")+"'").join('')+' \\\n  -H "Authorization: Bearer $TOKEN" \\\n  -H "Content-Type: application/json" \\\n  -d \''+JSON.stringify(body).replaceAll("'","'\\''")+"'","Set TOKEN with uf token")));
+ if(op['x-mcp'])actions.push(button(tabs,'MCP',()=>show('MCP',json(rpc()),'POST /mcp · Authorization: Bearer $TOKEN')));
  const copy=button(tabs,'Copy',async()=>{
   try{await navigator.clipboard.writeText(pre.textContent);copy.textContent='Copied'}
   catch{const range=document.createRange();range.selectNodeContents(pre);window.getSelection().removeAllRanges();window.getSelection().addRange(range);copy.textContent='Selected'}
@@ -190,13 +194,29 @@ function panel(parent,path,input,output,headers,op){
   const el=add(add(form,'label',name),'input');el.name=name;el.type=v.type==='integer'?'number':'text';
   el.required=true;el.value=body[name];el.oninput=()=>{body[name]=el.type==='number'?el.valueAsNumber:el.value;actions[mode==='MCP'?3:0].click()}
  }
+ for(const param of params){
+  const field=add(add(form,'label',param.name),'input');field.value=controls[param.name];field.required=true;
+  if(param.schema.type==='integer')field.type='number';
+  field.oninput=()=>{controls[param.name]=field.type==='number'?field.valueAsNumber:field.value;actions[mode==='MCP'?3:0].click()}
+ }
  run=add(form,'button','Run request','primary');
+ const status=button(wrap,'Refresh run',async()=>{
+   const r=await fetch('/runs/'+encodeURIComponent(status.dataset.id),{headers});
+   show('',json(await r.json()),r.status+' · Run status')
+ });status.hidden=true;
  form.onsubmit=async e=>{
   e.preventDefault();run.disabled=true;
   try{
-   const isMcp=mode==='MCP';
-   const r=await fetch(isMcp?'/mcp':path,{method:'POST',headers:{...headers,'Content-Type':'application/json',Accept:'application/json, text/event-stream'},body:json(isMcp?rpc():body)});
-   show('',json(await r.json()),r.status+' · Live response')
+   status.hidden=true;const isMcp=mode==='MCP';
+   const r=await fetch(isMcp?'/mcp':path,{method:'POST',headers:{...headers,...(isMcp?{}:controls),'Content-Type':'application/json',Accept:'application/json, text/event-stream'},body:json(isMcp?rpc():body)});
+   if(r.headers.get('content-type')?.includes('ndjson')){
+    const stream=r.body.pipeThrough(new TextDecoderStream()).getReader();let text='';
+    while(true){const {value,done}=await stream.read();if(done)break;text=(text+value).slice(-8000);pre.textContent=text;caption.textContent='Streaming · latest 8 KB'}
+    caption.textContent='200 · Stream ended';return
+   }
+   const result=await r.json(),receipt=isMcp?result.result?.structuredContent:result;
+   if(queued&&receipt?.run_id){status.dataset.id=receipt.run_id;status.hidden=false}
+   show('',json(result),r.status+' · Live response')
   }catch{show('','Check the local service.','Request failed')}finally{run.disabled=false}
  }
 }
@@ -206,14 +226,16 @@ function section(path,op,headers){
  const a=add(add(title,'h2'),'a',path);a.href='#'+section.id;
  add(title,'span',op['x-source'],'tag'+(op['x-source']==='PostgreSQL'?' pg':''));
 
+ if(op['x-execution']!=='immediate')add(title,'span',op['x-execution']+(op['x-approval']?' · approval':''),'scope');
  add(section,'p',op.summary);
  const grid=add(section,'div','','grid'),meta=add(grid,'div');
  add(meta,'span','operationId · '+op.operationId,'opid');
  add(meta,'span','Scope · '+op['x-scope'],'scope');
- const input=op.requestBody.content['application/json'].schema,output=op.responses[200].content['application/json'].schema;
- fields(meta,'Request body',input);fields(meta,'Response · 200',output);
+ const input=op.requestBody.content['application/json'].schema,output=Object.values((op.responses[200]||op.responses[202]).content)[0].schema;
+ fields(meta,'Request body',input);fields(meta,op.responses[202]?'Receipt · 202':op['x-execution']==='stream'?'Stream item · NDJSON':'Response · 200',output);
+ if(op.responses[202]){add(meta,'p','Required headers: '+op.parameters.map(p=>p.name).join(', '));fields(meta,'Completed result',op['x-result-schema'])}
  const details=add(meta,'details');add(details,'summary','Error responses');
- for(const [code,r] of Object.entries(op.responses))if(code!=='200')add(details,'p',code+' · '+r.description);
+ for(const [code,r] of Object.entries(op.responses))if(code!=='200'&&code!=='202')add(details,'p',code+' · '+r.description);
  panel(grid,path,input,output,headers,op);return section
 }
 function filter(){
@@ -243,7 +265,7 @@ function render(api,headers){
  for(const tag of api.tags){
   const heading=add(list,'h3',tag.name);heading.dataset.index=String(api.tags.indexOf(tag)+1).padStart(2,'0');
   for(const [path,{post:op}] of Object.entries(api.paths)){
-   if(op.tags[0]!==tag.name)continue;
+   if(!op||op.tags[0]!==tag.name)continue;
    entries.push({name:op.operationId,source:op['x-source'],category:tag.name,heading,
     text:[path,op.summary,tag.name,op['x-source'],op['x-scope']].join(' ').toLowerCase(),section:section(path,op,headers)})
   }

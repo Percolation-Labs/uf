@@ -1,0 +1,33 @@
+open Lwt.Syntax
+open Operation
+
+type response = Value of int * json | Items of json Seq.t
+
+let call actor entries name args key at =
+  let t = try Registry.find entries name with Not_found -> raise (Remote.Rpc 403) in
+  Trace.span name (Policy.mode t.policy) Result.is_ok (fun () ->
+      if Result.is_error (Mcp_kit.Schema.validate_input t.input args) then
+        Lwt.return (Error "Invalid arguments")
+      else if Policy.deferred t.policy then
+        let+ receipt = Jobs.submit actor t args key at in
+        Ok (Value (202, receipt))
+      else
+        match t.stream with
+        | None ->
+            let+ result = invoke t args in
+            Result.map (fun j -> Value (200, j)) result
+        | Some stream ->
+            let check item =
+              if Result.is_error (Mcp_kit.Schema.validate t.output item) then raise (Remote.Rpc 502)
+              else item
+            in
+            let+ result = stream args in
+            Result.map (fun items -> Items (Seq.map check items)) result)
+
+let rec write emit items =
+  match items () with
+  | Seq.Nil -> Lwt.return_unit
+  | Seq.Cons (json, rest) ->
+      let* () = emit (Yojson.Safe.to_string json ^ "\n") in
+      let* () = Lwt.pause () in
+      write emit rest

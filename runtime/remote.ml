@@ -15,5 +15,21 @@ let call base token name args =
       let+ raw = Cohttp_lwt.Body.to_string body in
       match Cohttp.Response.status r |> Cohttp.Code.code_of_status with
       | 200 -> Yojson.Safe.from_string raw
-      | (401 | 403 | 404 | 422) as status -> raise (Rpc status)
+      | (400 | 401 | 403 | 404 | 409 | 422) as status -> raise (Rpc status)
       | _ -> raise (Rpc 502))
+
+let service base name fields =
+  let key = Jose.Jwk.make_oct (Sys.getenv "UF_SECRET") in
+  let header = { (Jose.Header.make_header ~typ:"JWT" key) with kid = None } in
+  let claims =
+    `Assoc
+      [
+        ("role", `String "uf_service");
+        ("aud", `String "uf");
+        ("iss", `String "uf-local");
+        ("exp", `Int (int_of_float (Unix.gettimeofday ()) + 30));
+      ]
+  in
+  match Jose.Jwt.sign ~header ~payload:claims key with
+  | Error _ -> raise (Rpc 503)
+  | Ok jwt -> call base (Jose.Jwt.to_string jwt) ("uf_" ^ name) (`Assoc fields)

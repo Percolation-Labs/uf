@@ -4,6 +4,8 @@ type source = Native | Postgres
 let label = function Native -> "OCaml" | Postgres -> "PostgreSQL"
 
 type t = {
+  policy : Policy.t;
+  stream : (json -> (json Seq.t, string) result Lwt.t) option;
   source : source;
   group : string;
   name : string;
@@ -16,14 +18,34 @@ type t = {
 
 let sync f x = Lwt.return (f x)
 
-let make ?(source = Native) ?(group = "General") ~name ~description ~scope ~input ~output decode
-    encode handler =
+let make ?(policy = Policy.default) ?(source = Native) ?(group = "General") ~name ~description
+    ~scope ~input ~output decode encode handler =
   let run args =
     match decode args with
     | Error _ -> Lwt.return (Error "Invalid arguments")
     | Ok q -> Lwt.map (Result.map encode) (handler q)
   in
-  { source; group; name; description; scope; input; output; run }
+  { policy; stream = None; source; group; name; description; scope; input; output; run }
+
+let make_stream ~policy ~group ~name ~description ~scope ~input ~output decode encode handler =
+  let stream args =
+    match decode args with
+    | Error _ -> Lwt.return (Error "Invalid arguments")
+    | Ok q -> Lwt.map (Result.map (Seq.map encode)) (handler q)
+  in
+  let run _ = Lwt.return (Error "Stream only") in
+  {
+    policy;
+    stream = Some stream;
+    source = Native;
+    group;
+    name;
+    description;
+    scope;
+    input;
+    output;
+    run;
+  }
 
 let describe t =
   `Assoc
@@ -34,6 +56,11 @@ let describe t =
       ("source", `String (label t.source));
       ("description", `String t.description);
       ("scope", `String t.scope);
+      ("execution", `String (Policy.mode t.policy));
+      ("mcp", `Bool (Policy.mcp t.policy));
+      ("agent", `Bool t.policy.agent);
+      ("approval", `Bool t.policy.approval);
+      ("retry", `Int t.policy.retries);
       ("input", t.input);
       ("output", t.output);
     ]

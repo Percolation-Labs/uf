@@ -11,13 +11,15 @@ a{color:#086358;text-underline-offset:4px}code{font-size:.9em}li{margin:8px 0}
 nav{display:flex;flex-wrap:wrap;gap:8px 18px;font:600 15px system-ui;margin:24px 0}h2{font-size:17px;letter-spacing:.03em;scroll-margin:16px}
 td,th{padding:10px;text-align:left;border-bottom:1px solid #cad3cd}table{width:100%;border-collapse:collapse;font-size:16px}
 body{overflow-wrap:anywhere}pre code{font-size:15px}li{margin-bottom:14px}th{background:#e3ebe3}p code,li code,td code{background:#e5ece4;padding:2px 4px;border-radius:4px}
-</style><small id="top">uf / 0.3.0 &nbsp; · &nbsp; Developer guide</small>
-<nav><a href="#start-with-one-function">Start</a><a href="#configure-a-native-function">Native</a><a href="#group-functions-and-keep-ids-stable">Groups & IDs</a><a href="#mount-postgrest">PostgREST</a><a href="#how-authentication-works">JWT</a><a href="#compare-http-and-mcp-access">HTTP & MCP</a><a href="#grant-and-revoke-without-rebuilding">Grants</a><a href="#build-outputs-and-troubleshooting">Troubleshooting</a></nav><h1 id="universal-functions">Universal Functions</h1>
+</style><small id="top">uf / 0.4.0 &nbsp; · &nbsp; Developer guide</small>
+<nav><a href="#start-with-one-function">Start with one function</a><a href="#configure-a-native-function">Configure a native function</a><a href="#run-locally-then-serve-the-same-build">Run locally, then serve the same build</a><a href="#submit-once-across-transports">Submit once across transports</a><a href="#test-the-behavior-once">Test the behavior once</a><a href="#optional-model-and-tracing">Optional model and tracing</a><a href="#group-functions-and-keep-ids-stable">Group functions and keep IDs stable</a><a href="#mount-postgrest">Mount PostgREST</a><a href="#how-authentication-works">How authentication works</a><a href="#compare-http-and-mcp-access">Compare HTTP and MCP access</a><a href="#grant-and-revoke-without-rebuilding">Grant and revoke without rebuilding</a><a href="#build-outputs-and-troubleshooting">Build outputs and troubleshooting</a></nav><h1 id="universal-functions">Universal Functions</h1>
 <p>Write a typed function, describe what it does and declare who can use it.
 Run <code>uf build</code> to generate its interfaces. Start with one file for a standalone
 app. Add the bank example for live grants per user.</p>
 <h2 id="start-with-one-function">Start with one function</h2>
-<p>Install the CLI from this repository with Homebrew.</p>
+<p>For the 0.4 development features, put the checkout first on PATH with
+<code>export PATH="$PWD:$PATH"</code> from its root. Confirm with <code>uf --version</code>.
+The public Homebrew formula currently installs the 0.3 release.</p>
 <pre><code class="language-sh">brew tap percolation-labs/uf https://github.com/Percolation-Labs/uf.git
 brew install percolation-labs/uf/uf
 </code></pre>
@@ -93,6 +95,140 @@ Give each entry point the permissions needed for the work it performs.</p>
 <p><strong>Upgrading from 0.1</strong> — use the declaration above, remove the explicit
 deriving attributes and registration list, and move the scope onto each
 function. Run <code>uf setup</code>, rebuild and restart. Existing names keep their routes.</p>
+<h2 id="run-locally-then-serve-the-same-build">Run locally, then serve the same build</h2>
+<p>An asynchronous function keeps its OCaml signature. UF recognizes <code>Lwt.t</code>
+and waits for the result in each adapter. You write one function and one
+example. You can run both before starting the web server.</p>
+<pre><code class="language-ocaml">let%universal quote : order -&gt; (total, string) result Lwt.t =
+ fun q -&gt; Lwt.map (fun () -&gt; calculate q) (Lwt.pause ())
+[@@description &quot;Calculate a quote asynchronously.&quot;]
+[@@scope &quot;quote:read&quot;]
+[@@agent]
+</code></pre>
+<p>Try the <a href="examples/platform/functions.ml">complete example</a> with Docker
+Compose. PostgreSQL stores grants and durable runs. Async functions and
+streams also work in standalone projects without PostgreSQL.</p>
+<pre><code class="language-sh">uf init --platform orders
+cd orders
+uf key
+docker compose -p uf-exec up -d --wait
+uf build
+export UF_TOKEN=&quot;$(uf token sam)&quot;
+echo '{&quot;units&quot;:3,&quot;price&quot;:4}' | uf call quote
+uf check
+uf serve --port 8788
+</code></pre>
+<p>Expect <code>{"amount":12}</code>. In another terminal in <code>orders</code>, run <code>uf token sam</code>
+and paste the token into the <a href="http://127.0.0.1:8788/docs">playground</a>.
+The <a href="examples/platform/reference.html">offline reference</a> and
+<a href="examples/platform/openapi.json">OpenAPI document</a> show the same operations.</p>
+<table>
+<thead>
+<tr>
+<th>Local contract</th>
+<th>HTTP</th>
+<th>MCP</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Plain result or Lwt result</td>
+<td>200 with JSON</td>
+<td>Structured result</td>
+</tr>
+<tr>
+<td><code>[@@execution Stream]</code> with <code>Seq.t</code></td>
+<td>One JSON record per line</td>
+<td>Omitted</td>
+</tr>
+<tr>
+<td><code>[@@execution Durable]</code></td>
+<td>202 with run ID and state</td>
+<td>Same receipt</td>
+</tr>
+<tr>
+<td><code>[@@execution Scheduled]</code></td>
+<td>Receipt plus a required start-time header on the request</td>
+<td>Same receipt when public</td>
+</tr>
+<tr>
+<td><code>[@@execution Workflow]</code></td>
+<td>Receipt for the whole chain</td>
+<td>Same receipt</td>
+</tr>
+</tbody>
+</table>
+<p><code>[@@exposure Http]</code> keeps a function callable locally and over HTTP.
+<code>[@@exposure Internal]</code> restricts a registered function to workflow steps.
+Public is the default for marked functions. Private helpers use plain <code>let</code>.
+Direct calls such as <code>estimate q</code> execute the handler immediately in trusted
+OCaml code. Use <code>uf call</code> for authorization, validation and queue semantics.</p>
+<h2 id="submit-once-across-transports">Submit once across transports</h2>
+<p>The <a href="examples/platform/functions.ml">example</a> reuses the same calculation
+for a durable estimate. UF generates the submission and status interfaces.</p>
+<pre><code class="language-ocaml">let%universal estimate : order -&gt; (total, string) result = calculate
+[@@description &quot;Persist a quote calculation for a worker.&quot;]
+[@@scope &quot;quote:read&quot;]
+[@@execution Durable]
+[@@idempotent]
+[@@retry 2]
+</code></pre>
+<p>From the same directory, with the server running in another terminal,
+submit locally and retry over HTTP. Both responses contain the same run ID.</p>
+<pre><code class="language-sh">export UF_TOKEN=&quot;$(uf token sam)&quot;
+order='{&quot;units&quot;:3,&quot;price&quot;:4}'
+echo &quot;$order&quot; | uf call estimate --key order-17
+curl -s http://127.0.0.1:8788/estimate \
+  -H &quot;Authorization: Bearer $UF_TOKEN&quot; -H 'Content-Type: application/json' \
+  -H 'Idempotency-Key: order-17' -d &quot;$order&quot;
+uf worker --once
+</code></pre>
+<p>Use <code>uf status &lt;run_id&gt;</code> or authenticated <code>GET /runs/&lt;run_id&gt;</code> to read
+the result. The playground has a <strong>Refresh run</strong> button. MCP adds
+<code>idempotency_key</code> to the arguments. Reusing a key for the same subject
+and operation with different arguments, schedule or build returns HTTP 409.</p>
+<ul>
+<li><strong>Schedule</strong> with <code>echo "$order" | uf call later --key order-18 --at $(($(date +%s)+30))</code>.
+  HTTP uses <code>X-UF-Run-At</code> in Unix seconds. Public scheduled tools use
+  <code>run_at</code>. The sample selects HTTP exposure for <code>later</code>.</li>
+<li><strong>Review</strong> with <code>echo "$order" | uf call review --key order-19</code>.
+  The trusted local operator runs <code>uf approve &lt;run_id&gt;</code> or <code>uf reject &lt;run_id&gt;</code>.
+  After approval, one worker invocation checkpoints the internal
+  <code>normalize</code> step. Another finishes the calculation. Run <code>uf worker</code>
+  to process steps continuously.</li>
+<li><strong>Recover</strong> by restarting a worker with the same build. Each step must
+  finish within its 30-second lease and the original token lifetime.
+  Retries require <code>[@@idempotent]</code>. The developer must make repeated
+  effects safe. A single run ID can still involve multiple attempts.</li>
+</ul>
+<p>The platform example sets <code>"durable": true</code> in <a href="examples/platform/uf.json">uf.json</a>
+and installs <a href="examples/platform/platform.sql">platform.sql</a> when creating
+its database. Use a fresh example database. Building applies no migrations.
+Stop the sample with <code>docker compose -p uf-exec down</code>.</p>
+<h2 id="test-the-behavior-once">Test the behavior once</h2>
+<p>Put shared examples in <a href="examples/platform/checks.json">checks.json</a>.</p>
+<pre><code class="language-json">[{&quot;operation&quot;:&quot;quote&quot;,&quot;input&quot;:{&quot;units&quot;:3,&quot;price&quot;:4},&quot;expected&quot;:{&quot;amount&quot;:12}}]
+</code></pre>
+<p><code>uf check</code> starts a temporary loopback server and compares each expected
+result with local, HTTP and eligible MCP calls. For streams, supply an
+ordered array. For deferred work, supply <code>key</code> and, when scheduled, <code>at</code>
+instead of <code>expected</code>. UF compares run IDs. Test the eventual business
+result once in your worker tests. These calls are real. Use test data
+because immediate handlers can run up to three times per example.</p>
+<p>Keep domain edge cases in OCaml. UF's <a href="test/execution.py">runtime suite</a>
+covers transport mapping, authorization, replay, leases and checkpoints.
+Run it with <code>uv run test/execution.py</code> and Docker. Add application tests
+for your own grant rules, effects and workflow recovery boundaries.</p>
+<h2 id="optional-model-and-tracing">Optional model and tracing</h2>
+<p>Mark an immediate public function with <code>[@@agent]</code> to let a local model
+choose it. Set <code>UF_MODEL_URL</code> to a loopback chat completions endpoint such
+as <code>http://127.0.0.1:8080/v1/chat/completions</code> and <code>UF_MODEL</code> to its model ID.
+With <code>UF_TOKEN</code> set, try <code>echo 'Quote 3 units at 4 each' | uf agent</code>.
+The model receives the prompt and permitted tool schemas. UF checks the
+single proposed call against current grants and validates its arguments.</p>
+<p>Set <code>UF_OTLP_URL</code> to an OTLP HTTP traces endpoint on the caller or worker
+to export operation spans. See the <a href="design.md">design notes</a> for the
+execution, authority and recovery contracts.</p>
 <h2 id="group-functions-and-keep-ids-stable">Group functions and keep IDs stable</h2>
 <p>Place related declarations inside a named OCaml module in <code>functions.ml</code>.
 The module supplies the default OpenAPI tag and the heading in the sidebar.
@@ -254,7 +390,11 @@ ownership, so Sam cannot read another user's balance by changing the ID.</p>
    With a mount, the <a href="runtime/main.ml">runtime</a> forwards the bearer token to
    <code>POST /rpc/capabilities</code> on every protected request. It expects a JSON
    map from function name to scope. Both native and mounted functions
-   require the exact scope in the JWT and the current map.</li>
+   require the exact scope in the JWT and the current map.
+   In durable mode the runtime uses a service credential for <code>uf_access</code>
+   and queue operations. The signed subject must hold live grants for the
+   workflow and all its steps. Include any distinct internal scopes with
+   <code>uf token sam --scopes "quote:read promotion:apply"</code>.</li>
 <li><strong>Check the resource</strong> — the bank RPC checks the grant again and compares
    the row owner with the signed subject. When adding an RPC, enforce its
    grant and row access in SQL so direct PostgREST calls stay protected.</li>
@@ -265,7 +405,7 @@ Keep <code>.env</code> and tokens private. Use separate credentials and a truste
 before deploying beyond this local demo.</p>
 <h2 id="compare-http-and-mcp-access">Compare HTTP and MCP access</h2>
 <p>The build writes the shared function catalog to <code>.uf/functions.json</code>.
-Each function becomes a REST endpoint at <code>POST /&lt;operation_id&gt;</code> and a tool
+By default, each immediate function becomes a REST endpoint at <code>POST /&lt;operation_id&gt;</code> and a tool
 with the same ID. The same JSON object serves as the HTTP body or tool arguments.
 HTTP returns the result object. MCP returns it in <code>structuredContent</code>.
 The build applies this mapping to native and mounted functions alike.</p>
@@ -352,8 +492,9 @@ call_double
 <p>The <code>.uf/</code> directory contains <code>server</code>, <code>functions.json</code>, <code>openapi.json</code>, <code>mcp.json</code>,
 <code>index.html</code> and <code>client.ml</code>. These files describe the whole build.
 The live playground and discovery endpoints show the caller's current access.
-Pass the generated OCaml client a <code>~post</code> callback that adds the bearer header,
-accepts a path and JSON body, and returns JSON in Lwt.</p>
+For immediate calls, pass the generated OCaml client a <code>~post</code> callback that adds the bearer header,
+accepts a path and JSON body, and returns JSON in Lwt. The client takes a <code>~stream</code> callback for streams
+and a <code>~submit</code> callback with <code>~key</code> and optional scheduling controls for jobs.</p>
 <table>
 <thead>
 <tr>
@@ -392,6 +533,6 @@ database. It temporarily removes and restores a grant.</p>
 <p>Three native functions and two PostgREST RPCs share one catalog.
 <a href="examples/bank/reference.html">Browse all five</a> · <a href="examples/bank/openapi.json">OpenAPI JSON</a></p>
 <h2>What passed</h2>
-<ul><li>HTTP and an independent MCP client returned identical results for all six example functions.</li>
+<ul><li>Local, HTTP and MCP submissions shared a run ID. Workers resumed an approved workflow from its checkpoint.</li><li>HTTP and an independent MCP client returned identical results for the banking and standalone examples.</li>
 <li>Revoking the account grant removed the tool and blocked calls. Restoring it re-enabled the same JWT.</li>
 <li>A changed RPC contract stopped the build. The reviewed lock also supported an offline build.</li></ul><p><a href="#top">Back to top ↑</a></p></html>

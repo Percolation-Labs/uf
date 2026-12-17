@@ -12,25 +12,90 @@ let content ?sample schema =
   `Assoc [ ("application/json", `Assoc (("schema", schema) :: fields)) ]
 
 let response description = `Assoc [ ("description", `String description) ]
+let secured = `List [ `Assoc [ ("bearer", `List []) ] ]
+
+let parameter (_, name, ty) =
+  `Assoc
+    [
+      ("in", `String "header");
+      ("name", `String name);
+      ("required", `Bool true);
+      ("schema", Contract.field ty);
+    ]
+
+let status_path =
+  let param =
+    `Assoc
+      [
+        ("name", `String "id");
+        ("in", `String "path");
+        ("required", `Bool true);
+        ("schema", `Assoc [ ("type", `String "string"); ("format", `String "uuid") ]);
+      ]
+  in
+  let body =
+    Contract.object_schema
+      [
+        ("operation", Contract.field "string");
+        ("state", Contract.field "string");
+        ("run_id", Contract.field "string");
+        ("step", Contract.field "integer");
+        ("result", `Assoc []);
+        ("error", `Assoc []);
+      ]
+  in
+  ( "/runs/{id}",
+    `Assoc
+      [
+        ( "get",
+          `Assoc
+            [
+              ("summary", `String "Read the state and result of your run");
+              ("security", secured);
+              ("parameters", `List [ param ]);
+              ( "responses",
+                `Assoc
+                  [
+                    ("200", `Assoc [ ("description", `String "Run"); ("content", content body) ]);
+                    ("403", response "Forbidden");
+                    ("404", response "Missing");
+                  ] );
+            ] );
+      ] )
 
 let path t =
   let input = t.input and output = t.output in
   let sample = List.assoc_opt t.name (Yojson.Safe.Util.to_assoc Page.samples) in
-  let ok = `Assoc [ ("description", `String "Success"); ("content", content output) ] in
+  let deferred = Policy.deferred t.policy in
+  let media =
+    if t.policy.execution = Stream then
+      `Assoc [ ("application/x-ndjson", `Assoc [ ("schema", output) ]) ]
+    else content (Contract.output t)
+  in
+  let ok =
+    `Assoc
+      [ ("description", `String (if deferred then "Accepted" else "Success")); ("content", media) ]
+  in
   let post =
     `Assoc
       [
         ("tags", `List [ `String t.group ]);
         ("x-source", `String (label t.source));
         ("x-scope", `String t.scope);
-        ("security", `List [ `Assoc [ ("bearer", `List []) ] ]);
+        ("security", secured);
+        ("x-execution", `String (Policy.mode t.policy));
+        ("x-mcp", `Bool (Policy.mcp t.policy));
+        ("x-approval", `Bool t.policy.approval);
+        ("x-result-schema", output);
+        ("parameters", `List (List.map parameter (Contract.params t)));
         ("operationId", `String t.name);
         ("summary", `String t.description);
         ("requestBody", `Assoc [ ("required", `Bool true); ("content", content ?sample input) ]);
         ( "responses",
           `Assoc
             [
-              ("200", ok);
+              ((if deferred then "202" else "200"), ok);
+              ("409", response "Idempotency conflict");
               ("401", response "Unauthorized");
               ("403", response "Forbidden");
               ("404", response "Missing");
@@ -44,10 +109,13 @@ let path t =
   ("/" ^ t.name, `Assoc [ ("post", post) ])
 
 let openapi entries =
+  let extra =
+    if List.exists (fun t -> Policy.deferred t.policy) entries then [ status_path ] else []
+  in
   `Assoc
     [
       ("openapi", `String "3.1.0");
-      ("info", `Assoc [ ("title", `String "Universal Functions"); ("version", `String "0.3.0") ]);
+      ("info", `Assoc [ ("title", `String "Universal Functions"); ("version", `String "0.4.0") ]);
       ( "components",
         `Assoc
           [
@@ -68,6 +136,6 @@ let openapi entries =
           (List.map (fun t -> t.group) entries
           |> List.sort_uniq String.compare
           |> List.map (fun name -> `Assoc [ ("name", `String name) ])) );
-      ("paths", `Assoc (List.map path entries));
+      ("paths", `Assoc (List.map path entries @ extra));
     ]
   |> Yojson.Safe.to_string

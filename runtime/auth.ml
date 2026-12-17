@@ -1,5 +1,7 @@
 open Yojson.Safe.Util
 
+type actor = { subject : string; scopes : string list; expires : int }
+
 let claims issuer audience now payload =
   let field k = member k payload |> to_string in
   let subject = field "sub" in
@@ -17,7 +19,14 @@ let claims issuer audience now payload =
     || subject = "" || (not active)
     || to_int (member "exp" payload) <= int_of_float (Ptime.to_float_s now)
   then None
-  else Some (String.split_on_char ' ' (field "scope"))
+  else if field "role" <> "member_user" then None
+  else
+    Some
+      {
+        subject;
+        scopes = String.split_on_char ' ' (field "scope");
+        expires = to_int (member "exp" payload);
+      }
 
 let jwt ~secret ~issuer ~audience =
   if String.length secret < 32 || issuer = "" || audience = "" then

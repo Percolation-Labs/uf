@@ -6,7 +6,9 @@ app. Add the bank example for live grants per user.
 
 ## Start with one function
 
-Install the CLI from this repository with Homebrew.
+For the 0.4 development features, put the checkout first on PATH with
+`export PATH="$PWD:$PATH"` from its root. Confirm with `uf --version`.
+The public Homebrew formula currently installs the 0.3 release.
 
 ```sh
 brew tap percolation-labs/uf https://github.com/Percolation-Labs/uf.git
@@ -78,6 +80,138 @@ Give each entry point the permissions needed for the work it performs.
 **Upgrading from 0.1** — use the declaration above, remove the explicit
 deriving attributes and registration list, and move the scope onto each
 function. Run `uf setup`, rebuild and restart. Existing names keep their routes.
+
+## Run locally, then serve the same build
+
+An asynchronous function keeps its OCaml signature. UF recognizes `Lwt.t`
+and waits for the result in each adapter. You write one function and one
+example. You can run both before starting the web server.
+
+```ocaml
+let%universal quote : order -> (total, string) result Lwt.t =
+ fun q -> Lwt.map (fun () -> calculate q) (Lwt.pause ())
+[@@description "Calculate a quote asynchronously."]
+[@@scope "quote:read"]
+[@@agent]
+```
+
+Try the [complete example](examples/platform/functions.ml) with Docker
+Compose. PostgreSQL stores grants and durable runs. Async functions and
+streams also work in standalone projects without PostgreSQL.
+
+```sh
+uf init --platform orders
+cd orders
+uf key
+docker compose -p uf-exec up -d --wait
+uf build
+export UF_TOKEN="$(uf token sam)"
+echo '{"units":3,"price":4}' | uf call quote
+uf check
+uf serve --port 8788
+```
+
+Expect `{"amount":12}`. In another terminal in `orders`, run `uf token sam`
+and paste the token into the [playground](http://127.0.0.1:8788/docs).
+The [offline reference](examples/platform/reference.html) and
+[OpenAPI document](examples/platform/openapi.json) show the same operations.
+
+| Local contract | HTTP | MCP |
+| --- | --- | --- |
+| Plain result or Lwt result | 200 with JSON | Structured result |
+| `[@@execution Stream]` with `Seq.t` | One JSON record per line | Omitted |
+| `[@@execution Durable]` | 202 with run ID and state | Same receipt |
+| `[@@execution Scheduled]` | Receipt plus a required start-time header on the request | Same receipt when public |
+| `[@@execution Workflow]` | Receipt for the whole chain | Same receipt |
+
+`[@@exposure Http]` keeps a function callable locally and over HTTP.
+`[@@exposure Internal]` restricts a registered function to workflow steps.
+Public is the default for marked functions. Private helpers use plain `let`.
+Direct calls such as `estimate q` execute the handler immediately in trusted
+OCaml code. Use `uf call` for authorization, validation and queue semantics.
+
+## Submit once across transports
+
+The [example](examples/platform/functions.ml) reuses the same calculation
+for a durable estimate. UF generates the submission and status interfaces.
+
+```ocaml
+let%universal estimate : order -> (total, string) result = calculate
+[@@description "Persist a quote calculation for a worker."]
+[@@scope "quote:read"]
+[@@execution Durable]
+[@@idempotent]
+[@@retry 2]
+```
+
+From the same directory, with the server running in another terminal,
+submit locally and retry over HTTP. Both responses contain the same run ID.
+
+```sh
+export UF_TOKEN="$(uf token sam)"
+order='{"units":3,"price":4}'
+echo "$order" | uf call estimate --key order-17
+curl -s http://127.0.0.1:8788/estimate \
+  -H "Authorization: Bearer $UF_TOKEN" -H 'Content-Type: application/json' \
+  -H 'Idempotency-Key: order-17' -d "$order"
+uf worker --once
+```
+
+Use `uf status <run_id>` or authenticated `GET /runs/<run_id>` to read
+the result. The playground has a **Refresh run** button. MCP adds
+`idempotency_key` to the arguments. Reusing a key for the same subject
+and operation with different arguments, schedule or build returns HTTP 409.
+
+- **Schedule** with `echo "$order" | uf call later --key order-18 --at $(($(date +%s)+30))`.
+  HTTP uses `X-UF-Run-At` in Unix seconds. Public scheduled tools use
+  `run_at`. The sample selects HTTP exposure for `later`.
+- **Review** with `echo "$order" | uf call review --key order-19`.
+  The trusted local operator runs `uf approve <run_id>` or `uf reject <run_id>`.
+  After approval, one worker invocation checkpoints the internal
+  `normalize` step. Another finishes the calculation. Run `uf worker`
+  to process steps continuously.
+- **Recover** by restarting a worker with the same build. Each step must
+  finish within its 30-second lease and the original token lifetime.
+  Retries require `[@@idempotent]`. The developer must make repeated
+  effects safe. A single run ID can still involve multiple attempts.
+
+The platform example sets `"durable": true` in [uf.json](examples/platform/uf.json)
+and installs [platform.sql](examples/platform/platform.sql) when creating
+its database. Use a fresh example database. Building applies no migrations.
+Stop the sample with `docker compose -p uf-exec down`.
+
+## Test the behavior once
+
+Put shared examples in [checks.json](examples/platform/checks.json).
+
+```json
+[{"operation":"quote","input":{"units":3,"price":4},"expected":{"amount":12}}]
+```
+
+`uf check` starts a temporary loopback server and compares each expected
+result with local, HTTP and eligible MCP calls. For streams, supply an
+ordered array. For deferred work, supply `key` and, when scheduled, `at`
+instead of `expected`. UF compares run IDs. Test the eventual business
+result once in your worker tests. These calls are real. Use test data
+because immediate handlers can run up to three times per example.
+
+Keep domain edge cases in OCaml. UF's [runtime suite](test/execution.py)
+covers transport mapping, authorization, replay, leases and checkpoints.
+Run it with `uv run test/execution.py` and Docker. Add application tests
+for your own grant rules, effects and workflow recovery boundaries.
+
+## Optional model and tracing
+
+Mark an immediate public function with `[@@agent]` to let a local model
+choose it. Set `UF_MODEL_URL` to a loopback chat completions endpoint such
+as `http://127.0.0.1:8080/v1/chat/completions` and `UF_MODEL` to its model ID.
+With `UF_TOKEN` set, try `echo 'Quote 3 units at 4 each' | uf agent`.
+The model receives the prompt and permitted tool schemas. UF checks the
+single proposed call against current grants and validates its arguments.
+
+Set `UF_OTLP_URL` to an OTLP HTTP traces endpoint on the caller or worker
+to export operation spans. See the [design notes](design.md) for the
+execution, authority and recovery contracts.
 
 ## Group functions and keep IDs stable
 
@@ -211,6 +345,10 @@ ownership, so Sam cannot read another user's balance by changing the ID.
    `POST /rpc/capabilities` on every protected request. It expects a JSON
    map from function name to scope. Both native and mounted functions
    require the exact scope in the JWT and the current map.
+   In durable mode the runtime uses a service credential for `uf_access`
+   and queue operations. The signed subject must hold live grants for the
+   workflow and all its steps. Include any distinct internal scopes with
+   `uf token sam --scopes "quote:read promotion:apply"`.
 4. **Check the resource** — the bank RPC checks the grant again and compares
    the row owner with the signed subject. When adding an RPC, enforce its
    grant and row access in SQL so direct PostgREST calls stay protected.
@@ -223,7 +361,7 @@ before deploying beyond this local demo.
 ## Compare HTTP and MCP access
 
 The build writes the shared function catalog to `.uf/functions.json`.
-Each function becomes a REST endpoint at `POST /<operation_id>` and a tool
+By default, each immediate function becomes a REST endpoint at `POST /<operation_id>` and a tool
 with the same ID. The same JSON object serves as the HTTP body or tool arguments.
 HTTP returns the result object. MCP returns it in `structuredContent`.
 The build applies this mapping to native and mounted functions alike.
@@ -304,8 +442,9 @@ call_double
 The `.uf/` directory contains `server`, `functions.json`, `openapi.json`, `mcp.json`,
 `index.html` and `client.ml`. These files describe the whole build.
 The live playground and discovery endpoints show the caller's current access.
-Pass the generated OCaml client a `~post` callback that adds the bearer header,
-accepts a path and JSON body, and returns JSON in Lwt.
+For immediate calls, pass the generated OCaml client a `~post` callback that adds the bearer header,
+accepts a path and JSON body, and returns JSON in Lwt. The client takes a `~stream` callback for streams
+and a `~submit` callback with `~key` and optional scheduling controls for jobs.
 
 | Symptom | Check |
 | --- | --- |

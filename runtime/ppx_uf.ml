@@ -20,6 +20,29 @@ let literal ~loc key attrs =
       estring ~loc s
   | _ -> Location.raise_errorf ~loc "Expected one nonempty [@@@@%s \"...\"]" key
 
+let policy ~loc attrs =
+  let get key fallback =
+    match List.filter (fun a -> a.attr_name.txt = key) attrs with
+    | [] -> fallback
+    | [ { attr_payload = PStr [ { pstr_desc = Pstr_eval (e, _); _ } ]; _ } ] -> e
+    | [ { attr_payload = PStr []; _ } ] when List.mem key [ "agent"; "idempotent" ] -> [%expr true]
+    | _ -> Location.raise_errorf ~loc "Invalid or duplicate %s" key
+  in
+  let execution = get "execution" [%expr Immediate] in
+  let stream = match execution with [%expr Stream] -> true | _ -> false in
+  ( stream,
+    [%expr
+      Policy.
+        {
+          exposure = [%e get "exposure" [%expr Public]];
+          execution = [%e execution];
+          retries = [%e get "retry" [%expr 0]];
+          steps = [%e get "steps" [%expr []]];
+          idempotent = [%e get "idempotent" [%expr false]];
+          agent = [%e get "agent" [%expr false]];
+          approval = [%e get "approval" [%expr false]];
+        }] )
+
 let declaration group b =
   let loc = b.pvb_loc in
   let invalid () =
@@ -30,10 +53,23 @@ let declaration group b =
     | { ptyp_desc = Ptyp_constr ({ txt = Lident name; _ }, []); _ } -> name
     | _ -> invalid ()
   in
-  let name, input, output =
+  let stream, config = policy ~loc b.pvb_attributes in
+  let name, input, output, async =
     match (b.pvb_pat.ppat_desc, b.pvb_constraint) with
-    | Ppat_var n, Some (Pvc_constraint { typ = [%type: [%t? i] -> ([%t? o], string) result]; _ }) ->
-        (n.txt, named i, named o)
+    | Ppat_var n, Some (Pvc_constraint { typ = [%type: [%t? i] -> [%t? ret]]; _ }) ->
+        let o, async =
+          match ret with
+          | [%type: ([%t? o], string) result Lwt.t] -> (o, true)
+          | [%type: ([%t? o], string) result] -> (o, false)
+          | _ -> invalid ()
+        in
+        let item =
+          match (stream, o) with
+          | true, [%type: [%t? item] Seq.t] -> item
+          | true, _ -> Location.raise_errorf ~loc "Stream requires an output Seq.t"
+          | false, _ -> o
+        in
+        (n.txt, named i, named item, async)
     | _ -> invalid ()
   in
   let attr key = literal ~loc key b.pvb_attributes in
@@ -43,12 +79,14 @@ let declaration group b =
   in
   let fn n suffix = evar ~loc (n ^ suffix) in
   let schema n = [%expr Ppx_deriving_jsonschema_runtime.json_schema [%e fn n "_jsonschema"]] in
+  let handler = if async then evar ~loc name else [%expr Operation.sync [%e evar ~loc name]] in
   let entry =
     [%expr
-      Operation.make ~group:[%e optional "group" group] ~name:[%e optional "operation_id" name]
-        ~description:[%e attr "description"] ~scope:[%e attr "scope"] ~input:[%e schema input]
-        ~output:[%e schema output] [%e fn input "_of_yojson"] [%e fn output "_to_yojson"]
-        (Operation.sync [%e evar ~loc name])]
+      [%e evar ~loc (if stream then "Operation.make_stream" else "Operation.make")]
+        ~policy:[%e config] ~group:[%e optional "group" group]
+        ~name:[%e optional "operation_id" name] ~description:[%e attr "description"]
+        ~scope:[%e attr "scope"] ~input:[%e schema input] ~output:[%e schema output]
+        [%e fn input "_of_yojson"] [%e fn output "_to_yojson"] [%e handler]]
   in
   let plain =
     {
@@ -56,7 +94,25 @@ let declaration group b =
       pvb_attributes =
         List.filter
           (fun a ->
-            not (List.mem a.attr_name.txt [ "description"; "scope"; "operation_id"; "group" ]))
+            if
+              List.mem a.attr_name.txt
+                [
+                  "description";
+                  "scope";
+                  "operation_id";
+                  "group";
+                  "execution";
+                  "exposure";
+                  "steps";
+                  "idempotent";
+                  "retry";
+                  "approval";
+                  "agent";
+                ]
+            then false
+            else if String.starts_with ~prefix:"ocaml." a.attr_name.txt then true
+            else
+              Location.raise_errorf ~loc:a.attr_loc "Unknown universal attribute %s" a.attr_name.txt)
           b.pvb_attributes;
     }
   in

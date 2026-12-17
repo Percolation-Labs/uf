@@ -1,0 +1,25 @@
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_PASSWORD: ${UF_SECRET:?run uf lock or uf key first}
+    volumes:
+      - ./init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+      - ./platform.sql:/docker-entrypoint-initdb.d/02-platform.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "localhost", "-U", "postgres"]
+      interval: 1s
+      timeout: 3s
+      retries: 40
+  rest:
+    image: postgrest/postgrest:v14.1
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGRST_DB_URI: postgres://authenticator:${UF_SECRET}@db/postgres
+      PGRST_DB_SCHEMAS: api
+      PGRST_DB_ANON_ROLE: visitor
+      PGRST_JWT_SECRET: ${UF_SECRET}
+      PGRST_JWT_AUD: uf
+    ports: ["127.0.0.1:3392:3000"]

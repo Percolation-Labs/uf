@@ -3,6 +3,7 @@
 
 import argparse
 import base64
+import hashlib
 import hmac
 import json
 import os
@@ -10,6 +11,7 @@ import re
 import secrets
 import shutil
 import subprocess
+import sys
 import time
 import urllib.request
 from pathlib import Path
@@ -73,8 +75,12 @@ def schema(config, offline, update):
     base = config["postgrest"]
     if not re.fullmatch(r"http://127\.0\.0\.1:[0-9]+", base):
         raise SystemExit("Only loopback PostgREST mounts are supported")
+    if not config.get("mount"):
+        return {}
     if not offline:
-        req = urllib.request.Request(base + "/", headers={"Authorization": "Bearer " + token("sam", "")})
+        req = urllib.request.Request(
+            base + "/", headers={"Authorization": "Bearer " + token("sam", "")}
+        )
         with urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect).open(
             req, timeout=5
         ) as r:
@@ -118,10 +124,14 @@ let {name} token q =
  ~input:(Ppx_deriving_jsonschema_runtime.json_schema {inp}_jsonschema)
  ~output:(Ppx_deriving_jsonschema_runtime.json_schema {out}_jsonschema)
  {inp}_of_yojson {out}_to_yojson ({name} token)""")
+    if not registrations:
+        return "\n".join(code + ["let functions _ = []\n"])
     return "\n".join(code + ["let functions token = [" + ";\n".join(registrations) + "]\n"])
 
 
 def client(entries):
+    if any(t["execution"] not in {"immediate", "stream"} for t in entries):
+        yield "type uf_receipt = { run_id : string; state : string } [@@deriving yojson]"
     for t in entries:
         name = ident(t["name"])
         if name == "mcp":
@@ -130,11 +140,31 @@ def client(entries):
             obj = t[kind]
             if set(obj["properties"]) != set(obj["required"]):
                 raise SystemExit("Optional fields are unsupported")
-            yield f"type {name}_{kind} = " + record({k: v["type"] for k, v in obj["properties"].items()})
-        yield f"""let {name} ~post q =
+            yield f"type {name}_{kind} = " + record(
+                {k: v["type"] for k, v in obj["properties"].items()}
+            )
+        mode = t["execution"]
+        if mode == "stream":
+            yield f"""let {name} ~stream q =
+  stream "/{name}" ({name}_input_to_yojson q) {name}_output_of_yojson"""
+        elif mode != "immediate":
+            at = "~at " if mode == "scheduled" else ""
+            yield f"""let {name} ~submit ~key {at}q =
+  let open Lwt.Syntax in
+  let+ raw=submit ~key {at}"/{name}" ({name}_input_to_yojson q) in
+  uf_receipt_of_yojson raw"""
+        else:
+            yield f"""let {name} ~post q =
   let open Lwt.Syntax in
   let+ raw = post "/{name}" ({name}_input_to_yojson q) in
   {name}_output_of_yojson raw"""
+
+
+def fingerprint(code):
+    digest = hashlib.sha256(code.encode())
+    for source in [Path("functions.ml"), *sorted((ROOT / "runtime").glob("*.ml"))]:
+        digest.update(source.name.encode() + b"\x00" + source.read_bytes() + b"\x00")
+    return digest.hexdigest()
 
 
 def build(config, offline):
@@ -149,8 +179,10 @@ def build(config, offline):
     if not isinstance(samples, dict):
         raise SystemExit("Expected requests.json to map operation IDs to objects")
     encoded = json.dumps(json.dumps(samples))
+    durable = config.get("durable") is True
     (APP / "page.ml").write_text(
-        "let html = {ufpage|"
+        f'let durable = {str(durable).lower()}\nlet build = "{fingerprint(code)}"\n'
+        + "let html = {ufpage|"
         + docs
         + "|ufpage}\nlet samples = Yojson.Safe.from_string "
         + encoded
@@ -169,7 +201,11 @@ def build(config, offline):
         raise SystemExit("Unknown operation ID in requests.json")
     (APP / "client.ml").write_text("\n".join(client(entries)) + "\n")
     subprocess.run(run + ["main.exe"], cwd=APP, check=True)
-    for name, data in [("openapi", json.loads(api)), ("mcp", json.loads(tools)), ("functions", entries)]:
+    for name, data in [
+        ("openapi", json.loads(api)),
+        ("mcp", json.loads(tools)),
+        ("functions", entries),
+    ]:
         (OUT / (name + ".json")).write_text(json.dumps(data, indent=2) + "\n")
     embedded = api.replace("<", r"\u003c")
     page = docs.replace("<!--catalog-->", embedded)
@@ -187,11 +223,22 @@ def build(config, offline):
 def main():
     os.umask(0o077)
     parser = argparse.ArgumentParser(prog="uf", description=__doc__)
-    parser.add_argument("--version", action="version", version="uf 0.3.0")
+    parser.add_argument("--version", action="version", version="uf 0.4.0")
     commands = parser.add_subparsers(dest="cmd", required=True)
     init = commands.add_parser("init")
     init.add_argument("directory", type=Path)
-    init.add_argument("--bank", action="store_true")
+    example = init.add_mutually_exclusive_group()
+    example.add_argument("--bank", action="store_true")
+    example.add_argument("--platform", action="store_true")
+    call = commands.add_parser("call", help="invoke a built function locally with JSON on stdin")
+    call.add_argument("name")
+    call.add_argument("--key")
+    call.add_argument("--at")
+    commands.add_parser("worker").add_argument("--once", action="store_true")
+    commands.add_parser("agent")
+    commands.add_parser("check")
+    for command in ("approve", "reject", "status"):
+        commands.add_parser(command).add_argument("id")
     for name in ("key", "setup", "lock"):
         commands.add_parser(name)
     commands.add_parser("build").add_argument("--offline", action="store_true")
@@ -202,27 +249,52 @@ def main():
     args = parser.parse_args()
     if args.cmd == "init":
         args.directory.mkdir()
-        if args.bank:
-            for file in (
-                "functions.ml",
-                "uf.json",
-                "uf.lock",
-                "requests.json",
-                "compose.yaml",
-                "init.sql",
-            ):
-                shutil.copy(ROOT / "examples/bank" / file, args.directory)
+        if args.platform or args.bank:
+            source = ROOT / "examples" / ("platform" if args.platform else "bank")
+            files = ["functions.ml", "uf.json", "compose.yaml", "init.sql"]
+            files += ["platform.sql", "checks.json"] if args.platform else ["uf.lock", "requests.json"]
+            for file in files:
+                shutil.copy(source / file, args.directory)
         else:
             shutil.copy(ROOT / "examples/functions.ml", args.directory)
         (args.directory / ".gitignore").write_text(".uf/\n.env\n")
     elif args.cmd == "setup":
-        subprocess.run(["opam", "install", "--deps-only", str(ROOT / "runtime/uf.opam")], check=True)
+        subprocess.run(
+            ["opam", "install", "--deps-only", str(ROOT / "runtime/uf.opam")],
+            check=True,
+        )
     elif args.cmd == "key":
         key()
     elif args.cmd == "token":
         entries = json.loads((OUT / "functions.json").read_text())
         scopes = sorted({f["scope"] for f in entries})
         print(token(args.subject, " ".join(scopes) if args.scopes is None else args.scopes))
+    elif args.cmd in {
+        "check",
+        "call",
+        "worker",
+        "agent",
+        "status",
+        "approve",
+        "reject",
+    }:
+        if args.cmd in {"check", "call", "agent", "status"} and not os.getenv("UF_TOKEN"):
+            raise SystemExit("Set UF_TOKEN to a bearer JWT")
+        os.environ["UF_SECRET"] = key()
+        if args.cmd == "check":
+            os.execv(sys.executable, [sys.executable, ROOT / "runtime/verify.py"])
+        params = []
+        if args.cmd == "call":
+            params = [args.name]
+            for k, v in (("UF_KEY", args.key), ("UF_AT", args.at)):
+                os.environ.pop(k, None)
+                if v is not None:
+                    os.environ[k] = v
+        elif args.cmd == "worker":
+            params = ["once" if args.once else "loop"]
+        elif args.cmd != "agent":
+            params = [args.id]
+        os.execv(OUT / "server", ["uf", args.cmd, *params])
     elif args.cmd == "serve":
         os.environ["UF_SECRET"] = key()
         os.execv(OUT / "server", ["uf", "serve", str(args.port)])

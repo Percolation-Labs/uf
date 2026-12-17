@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Universal Functions",
-    "version": "0.3.0"
+    "version": "0.4.0"
   },
   "components": {
     "securitySchemes": {
@@ -34,6 +34,23 @@
             "bearer": []
           }
         ],
+        "x-execution": "immediate",
+        "x-mcp": true,
+        "x-approval": false,
+        "x-result-schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "doubled": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "doubled"
+          ],
+          "additionalProperties": false
+        },
+        "parameters": [],
         "operationId": "double",
         "summary": "Double a whole number of credits.",
         "requestBody": {
@@ -80,6 +97,9 @@
               }
             }
           },
+          "409": {
+            "description": "Idempotency conflict"
+          },
           "401": {
             "description": "Unauthorized"
           },
@@ -116,6 +136,27 @@
             "bearer": []
           }
         ],
+        "x-execution": "immediate",
+        "x-mcp": true,
+        "x-approval": false,
+        "x-result-schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "months": {
+              "type": "integer"
+            },
+            "remaining": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "months",
+            "remaining"
+          ],
+          "additionalProperties": false
+        },
+        "parameters": [],
         "operationId": "savings_timeline",
         "summary": "Count monthly deposits needed to reach a savings goal, without interest.",
         "requestBody": {
@@ -176,6 +217,9 @@
               }
             }
           },
+          "409": {
+            "description": "Idempotency conflict"
+          },
           "401": {
             "description": "Unauthorized"
           },
@@ -212,6 +256,23 @@
             "bearer": []
           }
         ],
+        "x-execution": "immediate",
+        "x-mcp": true,
+        "x-approval": false,
+        "x-result-schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "formatted": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "formatted"
+          ],
+          "additionalProperties": false
+        },
+        "parameters": [],
         "operationId": "format_money",
         "summary": "Format signed pennies or cents as a GBP, EUR or USD amount.",
         "requestBody": {
@@ -263,6 +324,9 @@
               }
             }
           },
+          "409": {
+            "description": "Idempotency conflict"
+          },
           "401": {
             "description": "Unauthorized"
           },
@@ -299,6 +363,31 @@
             "bearer": []
           }
         ],
+        "x-execution": "immediate",
+        "x-mcp": true,
+        "x-approval": false,
+        "x-result-schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "currency": {
+              "type": "string"
+            },
+            "balance": {
+              "type": "integer"
+            },
+            "owner": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "currency",
+            "balance",
+            "owner"
+          ],
+          "additionalProperties": false
+        },
+        "parameters": [],
         "operationId": "get_account",
         "summary": "Read your balance in the configured currency.",
         "requestBody": {
@@ -353,6 +442,9 @@
               }
             }
           },
+          "409": {
+            "description": "Idempotency conflict"
+          },
           "401": {
             "description": "Unauthorized"
           },
@@ -389,6 +481,27 @@
             "bearer": []
           }
         ],
+        "x-execution": "immediate",
+        "x-mcp": true,
+        "x-approval": false,
+        "x-result-schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "projected_balance": {
+              "type": "integer"
+            },
+            "outcome": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "projected_balance",
+            "outcome"
+          ],
+          "additionalProperties": false
+        },
+        "parameters": [],
         "operationId": "preview_debit",
         "summary": "Preview a debit in whole credits against your balance without moving funds.",
         "requestBody": {
@@ -443,6 +556,9 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Idempotency conflict"
           },
           "401": {
             "description": "Unauthorized"
