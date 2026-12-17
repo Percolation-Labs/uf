@@ -112,7 +112,8 @@ let {name} token q =
   let open Lwt.Syntax in
   let+ raw = Remote.call base token "{name}" ({inp}_to_yojson q) in
   match {out}_of_yojson raw with Ok x -> Ok x | Error _ -> raise (Remote.Rpc 502)""")
-        registrations.append(f"""Operation.make ~source:Operation.Postgres ~scope:{json.dumps(settings["scope"])} ~name:"{name}"
+        registrations.append(f"""Operation.make ~source:Operation.Postgres ~scope:{json.dumps(settings["scope"])}
+ ~group:{json.dumps(settings.get("group", "General"), ensure_ascii=False)} ~name:"{ident(settings.get("operation_id", name))}"
  ~description:{json.dumps(desc.get("summary", name), ensure_ascii=False)}
  ~input:(Ppx_deriving_jsonschema_runtime.json_schema {inp}_jsonschema)
  ~output:(Ppx_deriving_jsonschema_runtime.json_schema {out}_jsonschema)
@@ -143,7 +144,18 @@ def build(config, offline):
         if p.is_file():
             shutil.copy(p, APP / p.name)
     docs = (APP / "docs.html").read_text()
-    (APP / "page.ml").write_text("let html = {ufpage|" + docs + "|ufpage}\n")
+    requests = Path("requests.json")
+    samples = json.loads(requests.read_text()) if requests.exists() else {}
+    if not isinstance(samples, dict):
+        raise SystemExit("Expected requests.json to map operation IDs to objects")
+    encoded = json.dumps(json.dumps(samples))
+    (APP / "page.ml").write_text(
+        "let html = {ufpage|"
+        + docs
+        + "|ufpage}\nlet samples = Yojson.Safe.from_string "
+        + encoded
+        + "\n"
+    )
     (APP / "client.ml").unlink(missing_ok=True)
     shutil.copy("functions.ml", APP)
     (APP / "mounted.ml").write_text(code)
@@ -153,6 +165,8 @@ def build(config, offline):
     catalog, api, tools = subprocess.check_output([binary, "build"], text=True).splitlines()
 
     entries = json.loads(catalog)
+    if samples.keys() - {e["name"] for e in entries}:
+        raise SystemExit("Unknown operation ID in requests.json")
     (APP / "client.ml").write_text("\n".join(client(entries)) + "\n")
     subprocess.run(run + ["main.exe"], cwd=APP, check=True)
     for name, data in [("openapi", json.loads(api)), ("mcp", json.loads(tools)), ("functions", entries)]:
@@ -173,7 +187,7 @@ def build(config, offline):
 def main():
     os.umask(0o077)
     parser = argparse.ArgumentParser(prog="uf", description=__doc__)
-    parser.add_argument("--version", action="version", version="uf 0.2.1")
+    parser.add_argument("--version", action="version", version="uf 0.3.0")
     commands = parser.add_subparsers(dest="cmd", required=True)
     init = commands.add_parser("init")
     init.add_argument("directory", type=Path)
@@ -189,7 +203,14 @@ def main():
     if args.cmd == "init":
         args.directory.mkdir()
         if args.bank:
-            for file in ("functions.ml", "uf.json", "uf.lock", "compose.yaml", "init.sql"):
+            for file in (
+                "functions.ml",
+                "uf.json",
+                "uf.lock",
+                "requests.json",
+                "compose.yaml",
+                "init.sql",
+            ):
                 shutil.copy(ROOT / "examples/bank" / file, args.directory)
         else:
             shutil.copy(ROOT / "examples/functions.ml", args.directory)

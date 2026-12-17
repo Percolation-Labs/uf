@@ -11,9 +11,10 @@ let export () =
   let entries = registry "" in
   let names = List.map (fun t -> t.name) entries in
   if names = [] || List.sort_uniq compare names <> List.sort compare names then
-    failwith "Empty or duplicate function";
+    failwith "Empty registry or duplicate operation_id";
   List.iter
     (fun t ->
+      if String.trim t.group = "" then failwith "Expected a nonempty group";
       if String.trim t.description = "" || t.scope = "" || String.contains t.scope ' ' then
         failwith "Expected a description and one scope")
     entries;
@@ -24,7 +25,7 @@ let export () =
 
 let mcp entries msg =
   let pending = ref None in
-  let server = Server.create ~name:"uf" ~version:"0.2.1" () in
+  let server = Server.create ~name:"uf" ~version:"0.3.0" () in
   let server = Result.get_ok (Server.add_tools server (List.map (Adapter.tool pending) entries)) in
   let frame = Server.dispatch_http_json server msg in
   match (!pending, frame) with

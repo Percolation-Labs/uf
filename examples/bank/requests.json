@@ -1,0 +1,7 @@
+{
+  "double": {"amount": 4},
+  "savings_timeline": {"target": 1000, "saved": 225, "monthly": 100},
+  "format_money": {"minor_units": -7, "currency": "gbp"},
+  "get_account": {"account_id": 1},
+  "preview_debit": {"account_id": 1, "amount": 120}
+}

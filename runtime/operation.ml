@@ -5,6 +5,7 @@ let label = function Native -> "OCaml" | Postgres -> "PostgreSQL"
 
 type t = {
   source : source;
+  group : string;
   name : string;
   description : string;
   scope : string;
@@ -15,18 +16,21 @@ type t = {
 
 let sync f x = Lwt.return (f x)
 
-let make ?(source = Native) ~name ~description ~scope ~input ~output decode encode handler =
+let make ?(source = Native) ?(group = "General") ~name ~description ~scope ~input ~output decode
+    encode handler =
   let run args =
     match decode args with
     | Error _ -> Lwt.return (Error "Invalid arguments")
     | Ok q -> Lwt.map (Result.map encode) (handler q)
   in
-  { source; name; description; scope; input; output; run }
+  { source; group; name; description; scope; input; output; run }
 
 let describe t =
   `Assoc
     [
       ("name", `String t.name);
+      ("operation_id", `String t.name);
+      ("group", `String t.group);
       ("source", `String (label t.source));
       ("description", `String t.description);
       ("scope", `String t.scope);

@@ -147,10 +147,15 @@ def check_contracts():
         name = f["name"]
         post, tool = paths["/" + name]["post"], tools[name]
         assert (
-            post["tags"]
-            == [f["source"]]
-            == (["PostgreSQL"] if name in {"get_account", "preview_debit"} else ["OCaml"])
+            post["x-source"]
+            == f["source"]
+            == ("PostgreSQL" if name in {"get_account", "preview_debit"} else "OCaml")
         )
+        assert f["operation_id"] == name
+        assert post["tags"] == [f["group"]]
+        if name in BANK:
+            assert f["group"] == ("Accounts" if name in {"get_account", "format_money"} else "Planning")
+            assert post["requestBody"]["content"]["application/json"]["example"] == BANK[name][0]
         assert post["summary"] == tool["description"] == f["description"]
         assert post["operationId"] == name and post["x-scope"] == f["scope"]
         for key, node in [("input", post["requestBody"]), ("output", post["responses"]["200"])]:
@@ -170,15 +175,26 @@ def edit_and_rebuild():
 let%universal breakdown : request -> (receipt, string) result =
  fun q -> split q
 [@@description "Delegate to split locally."]
+[@@group "Estimates"]
+[@@operation_id "estimate"]
 [@@scope "audit:read"]
 """
     )
     run("build")
     first, second = check_contracts()
     assert first["description"] == "Share a named unit."
-    assert second["name"] == "breakdown" and second["scope"] == "audit:read"
+    assert (
+        second["name"] == "estimate"
+        and second["group"] == "Estimates"
+        and second["scope"] == "audit:read"
+    )
     assert "unit_name" in first["input"]["required"]
     assert "unit_name" in Path(".uf/client.ml").read_text()
+    source.write_text(
+        source.read_text().replace('[@@operation_id "estimate"]', '[@@operation_id "split"]')
+    )
+    duplicate = sp.run([UF, "build"], capture_output=True, text=True, check=False)
+    assert duplicate.returncode and "duplicate operation_id" in duplicate.stderr
     for key in ("description", "scope"):
         source.write_text(original.replace("[@@" + key, "[@@missing"))
         result = sp.run([UF, "build"], capture_output=True, text=True, check=False)

@@ -66,6 +66,11 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;padding:18px;margin:0;min-height
 @media(max-width:1050px){.layout{grid-template-columns:175px minmax(0,1fr);gap:3vw}.grid{gap:17px}.tabs button{padding:5px;font-size:12px}}
 @media(max-width:900px){.layout{display:block}aside{position:static;padding:22px 0 0}aside input{margin:0}nav{display:none}main{padding-top:24px}}
 @media(max-width:680px){.grid{grid-template-columns:1fr}.brand{font-size:16px}.bar{gap:8px}.link{font-size:12px;padding:6px}.row{gap:8px}.tag{font-size:11px}section{padding-top:22px}.bar .version{display:none}}
+h3{margin:32px 0 0;font-size:22px;letter-spacing:-.035em;background:var(--wash);border-radius:8px;padding:10px 16px}
+h3 + section{margin-top:0;border-top:none}
+.opid{font:12px/1.6 var(--mono);color:var(--muted);overflow-wrap:anywhere}
+.tabs{gap:2px}.tabs button{padding:6px 7px}
+@media(max-width:500px){.tabs button{padding:5px;font-size:12px}}
 </style>
 <header><div class="bar">
 <div class="brand"><span class="logo">uf</span> Universal Functions</div>
@@ -100,12 +105,17 @@ function fields(parent,title,schema){
   const row=add(box,'div',key,'field');add(row,'span',v.type+(schema.required.includes(key)?' · required':''))
  }
 }
-function panel(parent,path,input,output,headers){
+function panel(parent,path,input,output,headers,op){
  const wrap=add(parent,'div'),box=add(wrap,'div','','panel'),tabs=add(box,'div','','tabs');
  const pre=add(box,'pre'),caption=add(box,'div','','caption');
- const body=example(input),json=obj=>JSON.stringify(obj,null,2);
+ const body={...(op.requestBody.content['application/json'].example??example(input))},json=obj=>JSON.stringify(obj,null,2);
  const actions=[];
+ let mode='Request';
+ const rpc=()=>({jsonrpc:'2.0',id:1,method:'tools/call',params:{name:op.operationId,arguments:body}});
+ let run;
  function show(active,text,note){
+  if(active)mode=active;
+  if(run)run.textContent=mode==='MCP'?'Run MCP call':'Run request';
   pre.textContent=text;caption.textContent=note;
   for(const b of actions)b.setAttribute('aria-pressed',b.textContent===active)
  }
@@ -113,6 +123,7 @@ function panel(parent,path,input,output,headers){
  actions.push(button(tabs,'Request',()=>show('Request',json(body),'Example · application/json')));
  actions.push(button(tabs,'Response',()=>show('Response',json(example(output)),'200 · Illustrative values')));
  actions.push(button(tabs,'cURL',()=>show('cURL','curl '+base+path+' \\\n  -H "Authorization: Bearer $TOKEN" \\\n  -H "Content-Type: application/json" \\\n  -d \''+JSON.stringify(body).replaceAll("'","'\\''")+"'","Set TOKEN with uf token")));
+ actions.push(button(tabs,'MCP',()=>show('MCP',json(rpc()),'POST /mcp · Authorization: Bearer $TOKEN')));
  const copy=button(tabs,'Copy',async()=>{
   try{await navigator.clipboard.writeText(pre.textContent);copy.textContent='Copied'}
   catch{const range=document.createRange();range.selectNodeContents(pre);window.getSelection().removeAllRanges();window.getSelection().addRange(range);copy.textContent='Selected'}
@@ -122,13 +133,14 @@ function panel(parent,path,input,output,headers){
  const form=add(wrap,'form','','run');
  for(const [name,v] of Object.entries(input.properties)){
   const el=add(add(form,'label',name),'input');el.name=name;el.type=v.type==='integer'?'number':'text';
-  el.required=true;el.value=body[name];el.oninput=()=>{body[name]=el.type==='number'?el.valueAsNumber:el.value;actions[0].click()}
+  el.required=true;el.value=body[name];el.oninput=()=>{body[name]=el.type==='number'?el.valueAsNumber:el.value;actions[mode==='MCP'?3:0].click()}
  }
- const run=add(form,'button','Run request','primary');
+ run=add(form,'button','Run request','primary');
  form.onsubmit=async e=>{
   e.preventDefault();run.disabled=true;
   try{
-   const r=await fetch(path,{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify(body)});
+   const isMcp=mode==='MCP';
+   const r=await fetch(isMcp?'/mcp':path,{method:'POST',headers:{...headers,'Content-Type':'application/json',Accept:'application/json, text/event-stream'},body:json(isMcp?rpc():body)});
    show('',json(await r.json()),r.status+' · Live response')
   }catch{show('','Check the local service.','Request failed')}finally{run.disabled=false}
  }
@@ -137,7 +149,8 @@ function section(path,op,headers){
  const section=add(list,'section');section.id="fn-"+op.operationId;
  const title=add(section,'div','','row');add(title,'span','POST','method');
  const a=add(add(title,'h2'),'a',path);a.href='#'+section.id;
- add(title,'span',op.tags[0],'tag'+(op.tags[0]==='PostgreSQL'?' pg':''));
+ add(title,'span',op['x-source'],'tag'+(op['x-source']==='PostgreSQL'?' pg':''));
+ add(title,'span','operationId · '+op.operationId,'opid');
  add(section,'p',op.summary);
  const grid=add(section,'div','','grid'),meta=add(grid,'div');
  add(meta,'span','Scope · '+op['x-scope'],'scope');
@@ -145,19 +158,20 @@ function section(path,op,headers){
  fields(meta,'Request body',input);fields(meta,'Response · 200',output);
  const details=add(meta,'details');add(details,'summary','Error responses');
  for(const [code,r] of Object.entries(op.responses))if(code!=='200')add(details,'p',code+' · '+r.description);
- panel(grid,path,input,output,headers);return section
+ panel(grid,path,input,output,headers,op);return section
 }
 function filter(){
  const q=search.value.trim().toLowerCase();nav.replaceChildren();let count=0;
- for(const source of new Set(entries.map(e=>e.source))){
+ for(const category of new Set(entries.map(e=>e.category))){
   let label=false;
-  for(const e of entries.filter(e=>e.source===source)){
-   e.section.hidden=!(group==='All'||group===source)||!e.text.includes(q);
+  for(const e of entries.filter(e=>e.category===category)){
+   e.section.hidden=!(group==='All'||group===e.source)||!e.text.includes(q);
    if(e.section.hidden)continue;
-   if(!label){add(nav,'small',source);label=true}
+   if(!label){add(nav,'small',category);label=true}
    const a=add(nav,'a',e.name);a.href='#'+e.section.id;count++;
    if(location.hash===a.hash)a.className='active'
   }
+  entries.find(e=>e.category===category).heading.hidden=!label
  }
  $('#message').textContent=count?'':entries.length?'No matching functions.':'No granted functions.'
 }
@@ -169,8 +183,15 @@ function reset(){
 }
 function render(api,headers){
  link.href=URL.createObjectURL(new Blob([JSON.stringify(api,null,2)],{type:'application/json'}));link.hidden=false;
- entries=Object.entries(api.paths).map(([path,{post:op}])=>({name:op.operationId,source:op.tags[0],
-  text:[path,op.summary,op.tags[0],op['x-scope']].join(' ').toLowerCase(),section:section(path,op,headers)}));
+ entries=[];
+ for(const tag of api.tags){
+  const heading=add(list,'h3',tag.name);
+  for(const [path,{post:op}] of Object.entries(api.paths)){
+   if(op.tags[0]!==tag.name)continue;
+   entries.push({name:op.operationId,source:op['x-source'],category:tag.name,heading,
+    text:[path,op.summary,tag.name,op['x-source'],op['x-scope']].join(' ').toLowerCase(),section:section(path,op,headers)})
+  }
+ }
  $('#edition').textContent='OpenAPI '+api.openapi+'   /   v'+api.info.version;
  $('#intro').textContent=entries.length+' function'+(entries.length===1?'':'s')+(offline?' in this build. Use the live server to run requests.':' available with this token.');
  search.hidden=false;

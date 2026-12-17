@@ -2,10 +2,12 @@
   "postgrest": "http://127.0.0.1:3391",
   "mount": {
     "get_account": {
+      "group": "Accounts",
       "scope": "accounts:read",
       "output": {"owner": "string", "balance": "integer", "currency": "string"}
     },
     "preview_debit": {
+      "group": "Planning",
       "scope": "payments:preview",
       "output": {"outcome": "string", "projected_balance": "integer"}
     }

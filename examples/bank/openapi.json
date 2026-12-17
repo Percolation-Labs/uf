@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Universal Functions",
-    "version": "0.2.1"
+    "version": "0.3.0"
   },
   "components": {
     "securitySchemes": {
@@ -13,12 +13,21 @@
       }
     }
   },
+  "tags": [
+    {
+      "name": "Accounts"
+    },
+    {
+      "name": "Planning"
+    }
+  ],
   "paths": {
     "/double": {
       "post": {
         "tags": [
-          "OCaml"
+          "Planning"
         ],
+        "x-source": "OCaml",
         "x-scope": "quote:read",
         "security": [
           {
@@ -43,6 +52,9 @@
                   "amount"
                 ],
                 "additionalProperties": false
+              },
+              "example": {
+                "amount": 4
               }
             }
           }
@@ -95,8 +107,9 @@
     "/savings_timeline": {
       "post": {
         "tags": [
-          "OCaml"
+          "Planning"
         ],
+        "x-source": "OCaml",
         "x-scope": "planning:read",
         "security": [
           {
@@ -129,6 +142,11 @@
                   "target"
                 ],
                 "additionalProperties": false
+              },
+              "example": {
+                "target": 1000,
+                "saved": 225,
+                "monthly": 100
               }
             }
           }
@@ -185,8 +203,9 @@
     "/format_money": {
       "post": {
         "tags": [
-          "OCaml"
+          "Accounts"
         ],
+        "x-source": "OCaml",
         "x-scope": "display:read",
         "security": [
           {
@@ -215,6 +234,10 @@
                   "minor_units"
                 ],
                 "additionalProperties": false
+              },
+              "example": {
+                "minor_units": -7,
+                "currency": "gbp"
               }
             }
           }
@@ -267,8 +290,9 @@
     "/get_account": {
       "post": {
         "tags": [
-          "PostgreSQL"
+          "Accounts"
         ],
+        "x-source": "PostgreSQL",
         "x-scope": "accounts:read",
         "security": [
           {
@@ -293,6 +317,9 @@
                   "account_id"
                 ],
                 "additionalProperties": false
+              },
+              "example": {
+                "account_id": 1
               }
             }
           }
@@ -353,8 +380,9 @@
     "/preview_debit": {
       "post": {
         "tags": [
-          "PostgreSQL"
+          "Planning"
         ],
+        "x-source": "PostgreSQL",
         "x-scope": "payments:preview",
         "security": [
           {
@@ -383,6 +411,10 @@
                   "account_id"
                 ],
                 "additionalProperties": false
+              },
+              "example": {
+                "account_id": 1,
+                "amount": 120
               }
             }
           }

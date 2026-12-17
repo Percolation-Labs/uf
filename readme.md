@@ -1,4 +1,4 @@
-# Configure Universal Functions
+# Universal Functions
 
 Write a typed function, describe what it does and declare who can use it.
 Run `uf build` to generate its interfaces. Start with one file for a standalone
@@ -12,6 +12,9 @@ Install the CLI from this repository with Homebrew.
 brew tap percolation-labs/uf https://github.com/Percolation-Labs/uf.git
 brew install percolation-labs/uf/uf
 ```
+
+If Homebrew asks for trust, review [the formula](Formula/uf.rb), then run
+`brew trust --formula percolation-labs/uf/uf` and retry the install.
 
 Alternatively, clone the repository and put its root on PATH. The build
 driver uses Python 3.13 and opam. The server runs as a native OCaml executable.
@@ -33,7 +36,7 @@ Expect 33 each with 1 left over. To change the port, run `uf serve --port 8888`
 and open the corresponding loopback URL.
 
 Every build also writes a self-contained OpenAPI reference to `.uf/index.html`.
-Open it directly to search by name, description or scope, filter by OCaml or
+Open it directly to search by group, operation ID, description or scope, filter by OCaml or
 PostgreSQL, inspect schemas and copy example calls. It lists every published
 function and explicitly mounted RPC. The live playground adds **Run request**
 and filters the list using the current token. Use **Download JSON** for
@@ -76,6 +79,44 @@ Give each entry point the permissions needed for the work it performs.
 deriving attributes and registration list, and move the scope onto each
 function. Run `uf setup`, rebuild and restart. Existing names keep their routes.
 
+## Group functions and keep IDs stable
+
+Place related declarations inside a named OCaml module in `functions.ml`.
+The module supplies the default OpenAPI tag and the heading in the sidebar.
+Here the implementation can change names while the public operation stays `double`.
+
+```ocaml
+module Planning = struct
+  type request = { amount : int }
+  type receipt = { doubled : int }
+
+  let%universal double_credits : request -> (receipt, string) result =
+   fun q ->
+    if q.amount < 0 || q.amount > max_int / 2 then Error "Invalid amount"
+    else Ok { doubled = q.amount * 2 }
+  [@@operation_id "double"]
+  [@@description "Double a whole number of credits."]
+  [@@scope "quote:read"]
+end
+```
+
+| Setting | Default | Override |
+| --- | --- | --- |
+| Group | Enclosing module, or `General` at the top level | `[@@group "Planning"]` |
+| Public operation ID | OCaml binding name or PostgREST RPC name | `[@@operation_id "double"]` |
+
+- **Groups** organize discovery. Changing a group leaves URLs and grants intact.
+  A group can mix OCaml and database functions. The bank groups `format_money`
+  and `get_account` under **Accounts**. **Planning** includes `double`,
+  `savings_timeline` and `preview_debit`.
+- **IDs** are unique across the whole build. Use lowercase identifiers such as
+  `preview_debit`. The ID becomes the OpenAPI `operationId`, route segment,
+  tool name, client method and grant key. Changing it requires updating
+  callers, example keys and any live grant rows. Duplicate IDs fail the build.
+- **Mounted RPCs** accept `group` and `operation_id` inside the mount entry.
+  The key in `mount` still selects the original database RPC. Its SQL must
+  check the public grant key if you supply an alias.
+
 ## Mount PostgREST
 
 Stop the standalone server. From a parent directory with Docker Compose available,
@@ -113,10 +154,12 @@ the balance. [uf.json](examples/bank/uf.json) selects the RPCs to expose.
   "postgrest": "http://127.0.0.1:3391",
   "mount": {
     "get_account": {
+      "group": "Accounts",
       "scope": "accounts:read",
       "output": {"owner": "string", "balance": "integer", "currency": "string"}
     },
     "preview_debit": {
+      "group": "Planning",
       "scope": "payments:preview",
       "output": {"outcome": "string", "projected_balance": "integer"}
     }
@@ -180,8 +223,8 @@ before deploying beyond this local demo.
 ## Compare HTTP and MCP access
 
 The build writes the shared function catalog to `.uf/functions.json`.
-Each function becomes a REST endpoint at `POST /<name>` and a tool named
-`<name>`. The same JSON object serves as the HTTP body or tool arguments.
+Each function becomes a REST endpoint at `POST /<operation_id>` and a tool
+with the same ID. The same JSON object serves as the HTTP body or tool arguments.
 HTTP returns the result object. MCP returns it in `structuredContent`.
 The build applies this mapping to native and mounted functions alike.
 
@@ -201,6 +244,34 @@ curl -sS -H "Authorization: Bearer $limited" "$base/openapi.json"
 curl -sS -H "Authorization: Bearer $limited" -H 'Content-Type: application/json' \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}' "$base/mcp"
 ```
+
+### Run a tool from the reference
+
+Open [the live reference](http://127.0.0.1:8787/docs), load Sam's full
+token, find the **Planning** section and select **MCP** on `preview_debit`.
+Choose **Copy** for the JSON-RPC payload or **Run MCP call** to execute it.
+The **Request** tab switches back to HTTP. Edit the input fields to try a
+different amount. The static reference supports copying examples offline.
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "tools/call",
+  "params": {
+    "name": "preview_debit",
+    "arguments": {"account_id": 1, "amount": 120}
+  }
+}
+```
+
+The example returns `{"outcome":"shortfall","projected_balance":-20}`
+in `result.structuredContent`. The actual balance stays at 100.
+
+To customize examples, add [requests.json](examples/bank/requests.json) in
+the project root. Map public IDs to sample input objects. The build validates
+them and embeds them in the OpenAPI request bodies. HTTP, cURL and MCP share
+these examples. Use fictional data because the offline file includes them.
 
 For an MCP client choose Streamable HTTP, set the endpoint to
 `http://127.0.0.1:8787/mcp` and configure the same bearer header.

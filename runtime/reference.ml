@@ -1,20 +1,32 @@
 open Operation
 
-let content schema = `Assoc [ ("application/json", `Assoc [ ("schema", schema) ]) ]
+let content ?sample schema =
+  let fields =
+    match sample with
+    | None -> []
+    | Some value ->
+        if Result.is_error (Mcp_kit.Schema.validate_input schema value) then
+          failwith "Invalid input example in requests.json"
+        else [ ("example", value) ]
+  in
+  `Assoc [ ("application/json", `Assoc (("schema", schema) :: fields)) ]
+
 let response description = `Assoc [ ("description", `String description) ]
 
 let path t =
   let input = t.input and output = t.output in
+  let sample = List.assoc_opt t.name (Yojson.Safe.Util.to_assoc Page.samples) in
   let ok = `Assoc [ ("description", `String "Success"); ("content", content output) ] in
   let post =
     `Assoc
       [
-        ("tags", `List [ `String (label t.source) ]);
+        ("tags", `List [ `String t.group ]);
+        ("x-source", `String (label t.source));
         ("x-scope", `String t.scope);
         ("security", `List [ `Assoc [ ("bearer", `List []) ] ]);
         ("operationId", `String t.name);
         ("summary", `String t.description);
-        ("requestBody", `Assoc [ ("required", `Bool true); ("content", content input) ]);
+        ("requestBody", `Assoc [ ("required", `Bool true); ("content", content ?sample input) ]);
         ( "responses",
           `Assoc
             [
@@ -35,7 +47,7 @@ let openapi entries =
   `Assoc
     [
       ("openapi", `String "3.1.0");
-      ("info", `Assoc [ ("title", `String "Universal Functions"); ("version", `String "0.2.1") ]);
+      ("info", `Assoc [ ("title", `String "Universal Functions"); ("version", `String "0.3.0") ]);
       ( "components",
         `Assoc
           [
@@ -51,6 +63,11 @@ let openapi entries =
                       ] );
                 ] );
           ] );
+      ( "tags",
+        `List
+          (List.map (fun t -> t.group) entries
+          |> List.sort_uniq String.compare
+          |> List.map (fun name -> `Assoc [ ("name", `String name) ])) );
       ("paths", `Assoc (List.map path entries));
     ]
   |> Yojson.Safe.to_string
