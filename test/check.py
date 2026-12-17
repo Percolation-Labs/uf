@@ -207,6 +207,11 @@ let%universal breakdown : request -> (receipt, string) result =
 def exercise(bank):
     run("build")
     check_contracts()
+    examples = BANK if bank else {"split": ({"total": 100, "people": 3}, {"each": 33, "remainder": 1})}
+    env = dict(os.environ, UF_TOKEN=run("token"))
+    for name, (args, expected) in examples.items():
+        flags = [part for k, v in args.items() for part in ("--" + k.replace("_", "-"), str(v))]
+        assert json.loads(sp.check_output([UF, name, *flags], env=env)) == expected
     if bank:
         run("build", "--offline")
         lock = Path("uf.lock")

@@ -44,6 +44,29 @@ function and explicitly mounted RPC. The live playground adds **Run request**
 and filters the list using the current token. Use **Download JSON** for
 the matching OpenAPI 3.1 document.
 
+## Call functions from the terminal
+
+After `uf build`, run these in the project directory. The local command
+uses the compiled application directly. You can leave the HTTP server off.
+
+```sh
+uf --help
+uf split --help
+export UF_TOKEN="$(uf token sam)"
+uf split --total 100 --people 3
+# {"each":33,"remainder":1}
+```
+
+Each public operation ID becomes a command. The input record supplies
+the required flags and types. Both `--account-id` and `--account_id` map to
+`account_id`. Help shows the build catalog, including mounted operations.
+Execution checks your token and current grants. Internal steps stay hidden.
+
+For pipelines or sensitive inputs, pass JSON on stdin with
+`uf call split`. This also works when an operation ID matches a built-in
+command. For a field that conflicts with a CLI option, use the spelling
+shown by help, such as `--field.key` alongside a durable submission's `--key`.
+
 ## Configure a native function
 
 Edit [functions.ml](examples/functions.ml). Use `let%universal` for each
@@ -106,12 +129,13 @@ uf key
 docker compose -p uf-exec up -d --wait
 uf build
 export UF_TOKEN="$(uf token sam)"
-echo '{"units":3,"price":4}' | uf call quote
+uf quote --units 3 --price 4
+uf installments --units 3 --price 4
 uf check
 uf serve --port 8788
 ```
 
-Expect `{"amount":12}`. In another terminal in `orders`, run `uf token sam`
+Expect `{"amount":12}` followed by three installment records. In another terminal in `orders`, run `uf token sam`
 and paste the token into the [playground](http://127.0.0.1:8788/docs).
 The [offline reference](examples/platform/reference.html) and
 [OpenAPI document](examples/platform/openapi.json) show the same operations.
@@ -150,7 +174,7 @@ submit locally and retry over HTTP. Both responses contain the same run ID.
 ```sh
 export UF_TOKEN="$(uf token sam)"
 order='{"units":3,"price":4}'
-echo "$order" | uf call estimate --key order-17
+uf estimate --units 3 --price 4 --key order-17
 curl -s http://127.0.0.1:8788/estimate \
   -H "Authorization: Bearer $UF_TOKEN" -H 'Content-Type: application/json' \
   -H 'Idempotency-Key: order-17' -d "$order"
@@ -162,10 +186,10 @@ the result. The playground has a **Refresh run** button. MCP adds
 `idempotency_key` to the arguments. Reusing a key for the same subject
 and operation with different arguments, schedule or build returns HTTP 409.
 
-- **Schedule** with `echo "$order" | uf call later --key order-18 --at $(($(date +%s)+30))`.
+- **Schedule** with `uf later --units 3 --price 4 --key order-18 --at $(($(date +%s)+30))`.
   HTTP uses `X-UF-Run-At` in Unix seconds. Public scheduled tools use
   `run_at`. The sample selects HTTP exposure for `later`.
-- **Review** with `echo "$order" | uf call review --key order-19`.
+- **Review** with `uf review --units 3 --price 4 --key order-19`.
   The trusted local operator runs `uf approve <run_id>` or `uf reject <run_id>`.
   After approval, one worker invocation checkpoints the internal
   `normalize` step. Another finishes the calculation. Run `uf worker`

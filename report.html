@@ -12,7 +12,7 @@ nav{display:flex;flex-wrap:wrap;gap:8px 18px;font:600 15px system-ui;margin:24px
 td,th{padding:10px;text-align:left;border-bottom:1px solid #cad3cd}table{width:100%;border-collapse:collapse;font-size:16px}
 body{overflow-wrap:anywhere}pre code{font-size:15px}li{margin-bottom:14px}th{background:#e3ebe3}p code,li code,td code{background:#e5ece4;padding:2px 4px;border-radius:4px}
 </style><small id="top">uf / 0.4.0 &nbsp; · &nbsp; Developer guide</small>
-<nav><a href="#start-with-one-function">Start with one function</a><a href="#configure-a-native-function">Configure a native function</a><a href="#run-locally-then-serve-the-same-build">Run locally, then serve the same build</a><a href="#submit-once-across-transports">Submit once across transports</a><a href="#test-the-behavior-once">Test the behavior once</a><a href="#optional-model-and-tracing">Optional model and tracing</a><a href="#group-functions-and-keep-ids-stable">Group functions and keep IDs stable</a><a href="#mount-postgrest">Mount PostgREST</a><a href="#how-authentication-works">How authentication works</a><a href="#compare-http-and-mcp-access">Compare HTTP and MCP access</a><a href="#grant-and-revoke-without-rebuilding">Grant and revoke without rebuilding</a><a href="#build-outputs-and-troubleshooting">Build outputs and troubleshooting</a></nav><h1 id="universal-functions">Universal Functions</h1>
+<nav><a href="#start-with-one-function">Start with one function</a><a href="#call-functions-from-the-terminal">Call functions from the terminal</a><a href="#configure-a-native-function">Configure a native function</a><a href="#run-locally-then-serve-the-same-build">Run locally, then serve the same build</a><a href="#submit-once-across-transports">Submit once across transports</a><a href="#test-the-behavior-once">Test the behavior once</a><a href="#optional-model-and-tracing">Optional model and tracing</a><a href="#group-functions-and-keep-ids-stable">Group functions and keep IDs stable</a><a href="#mount-postgrest">Mount PostgREST</a><a href="#how-authentication-works">How authentication works</a><a href="#compare-http-and-mcp-access">Compare HTTP and MCP access</a><a href="#grant-and-revoke-without-rebuilding">Grant and revoke without rebuilding</a><a href="#build-outputs-and-troubleshooting">Build outputs and troubleshooting</a></nav><h1 id="universal-functions">Universal Functions</h1>
 <p>Write a typed function, describe what it does and declare who can use it.
 Run <code>uf build</code> to generate its interfaces. Start with one file for a standalone
 app. Add the bank example for live grants per user.</p>
@@ -46,6 +46,23 @@ PostgreSQL, inspect schemas and copy example calls. It lists every published
 function and explicitly mounted RPC. The live playground adds <strong>Run request</strong>
 and filters the list using the current token. Use <strong>Download JSON</strong> for
 the matching OpenAPI 3.1 document.</p>
+<h2 id="call-functions-from-the-terminal">Call functions from the terminal</h2>
+<p>After <code>uf build</code>, run these in the project directory. The local command
+uses the compiled application directly. You can leave the HTTP server off.</p>
+<pre><code class="language-sh">uf --help
+uf split --help
+export UF_TOKEN=&quot;$(uf token sam)&quot;
+uf split --total 100 --people 3
+# {&quot;each&quot;:33,&quot;remainder&quot;:1}
+</code></pre>
+<p>Each public operation ID becomes a command. The input record supplies
+the required flags and types. Both <code>--account-id</code> and <code>--account_id</code> map to
+<code>account_id</code>. Help shows the build catalog, including mounted operations.
+Execution checks your token and current grants. Internal steps stay hidden.</p>
+<p>For pipelines or sensitive inputs, pass JSON on stdin with
+<code>uf call split</code>. This also works when an operation ID matches a built-in
+command. For a field that conflicts with a CLI option, use the spelling
+shown by help, such as <code>--field.key</code> alongside a durable submission's <code>--key</code>.</p>
 <h2 id="configure-a-native-function">Configure a native function</h2>
 <p>Edit <a href="examples/functions.ml">functions.ml</a>. Use <code>let%universal</code> for each
 function you want to publish. Ordinary <code>let</code> helpers stay private.</p>
@@ -114,11 +131,12 @@ uf key
 docker compose -p uf-exec up -d --wait
 uf build
 export UF_TOKEN=&quot;$(uf token sam)&quot;
-echo '{&quot;units&quot;:3,&quot;price&quot;:4}' | uf call quote
+uf quote --units 3 --price 4
+uf installments --units 3 --price 4
 uf check
 uf serve --port 8788
 </code></pre>
-<p>Expect <code>{"amount":12}</code>. In another terminal in <code>orders</code>, run <code>uf token sam</code>
+<p>Expect <code>{"amount":12}</code> followed by three installment records. In another terminal in <code>orders</code>, run <code>uf token sam</code>
 and paste the token into the <a href="http://127.0.0.1:8788/docs">playground</a>.
 The <a href="examples/platform/reference.html">offline reference</a> and
 <a href="examples/platform/openapi.json">OpenAPI document</a> show the same operations.</p>
@@ -177,7 +195,7 @@ for a durable estimate. UF generates the submission and status interfaces.</p>
 submit locally and retry over HTTP. Both responses contain the same run ID.</p>
 <pre><code class="language-sh">export UF_TOKEN=&quot;$(uf token sam)&quot;
 order='{&quot;units&quot;:3,&quot;price&quot;:4}'
-echo &quot;$order&quot; | uf call estimate --key order-17
+uf estimate --units 3 --price 4 --key order-17
 curl -s http://127.0.0.1:8788/estimate \
   -H &quot;Authorization: Bearer $UF_TOKEN&quot; -H 'Content-Type: application/json' \
   -H 'Idempotency-Key: order-17' -d &quot;$order&quot;
@@ -188,10 +206,10 @@ the result. The playground has a <strong>Refresh run</strong> button. MCP adds
 <code>idempotency_key</code> to the arguments. Reusing a key for the same subject
 and operation with different arguments, schedule or build returns HTTP 409.</p>
 <ul>
-<li><strong>Schedule</strong> with <code>echo "$order" | uf call later --key order-18 --at $(($(date +%s)+30))</code>.
+<li><strong>Schedule</strong> with <code>uf later --units 3 --price 4 --key order-18 --at $(($(date +%s)+30))</code>.
   HTTP uses <code>X-UF-Run-At</code> in Unix seconds. Public scheduled tools use
   <code>run_at</code>. The sample selects HTTP exposure for <code>later</code>.</li>
-<li><strong>Review</strong> with <code>echo "$order" | uf call review --key order-19</code>.
+<li><strong>Review</strong> with <code>uf review --units 3 --price 4 --key order-19</code>.
   The trusted local operator runs <code>uf approve &lt;run_id&gt;</code> or <code>uf reject &lt;run_id&gt;</code>.
   After approval, one worker invocation checkpoints the internal
   <code>normalize</code> step. Another finishes the calculation. Run <code>uf worker</code>
@@ -533,6 +551,6 @@ database. It temporarily removes and restores a grant.</p>
 <p>Three native functions and two PostgREST RPCs share one catalog.
 <a href="examples/bank/reference.html">Browse all five</a> · <a href="examples/bank/openapi.json">OpenAPI JSON</a></p>
 <h2>What passed</h2>
-<ul><li>Local, HTTP and MCP submissions shared a run ID. Workers resumed an approved workflow from its checkpoint.</li><li>HTTP and an independent MCP client returned identical results for the banking and standalone examples.</li>
+<ul><li>Local, HTTP and MCP submissions shared a run ID. Workers resumed an approved workflow from its checkpoint.</li><li>Local, HTTP and MCP submissions shared a run ID. Workers resumed an approved workflow from its checkpoint.</li><li>HTTP and an independent MCP client returned identical results for the banking and standalone examples.</li>
 <li>Revoking the account grant removed the tool and blocked calls. Restoring it re-enabled the same JWT.</li>
 <li>A changed RPC contract stopped the build. The reviewed lock also supported an offline build.</li></ul><p><a href="#top">Back to top ↑</a></p></html>

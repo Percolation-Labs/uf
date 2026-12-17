@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Small build driver for typed OCaml functions."""
+"""Build and call typed OCaml functions. Run uf build to discover project commands."""
 
 import argparse
 import base64
@@ -15,6 +15,8 @@ import sys
 import time
 import urllib.request
 from pathlib import Path
+
+from runtime import cli
 
 ROOT = Path(__file__).resolve().parent
 OUT = Path(".uf")
@@ -246,7 +248,7 @@ def main():
     auth = commands.add_parser("token")
     auth.add_argument("subject", nargs="?", default="sam")
     auth.add_argument("--scopes")
-    args = parser.parse_args()
+    args, payload = cli.parse(parser, commands, OUT / "functions.json")
     if args.cmd == "init":
         args.directory.mkdir()
         if args.platform or args.bank:
@@ -289,11 +291,14 @@ def main():
             for k, v in (("UF_KEY", args.key), ("UF_AT", args.at)):
                 os.environ.pop(k, None)
                 if v is not None:
-                    os.environ[k] = v
+                    os.environ[k] = str(v)
         elif args.cmd == "worker":
             params = ["once" if args.once else "loop"]
         elif args.cmd != "agent":
             params = [args.id]
+        if payload is not None:
+            result = subprocess.run([OUT / "server", "call", args.name], input=payload, check=False)
+            raise SystemExit(result.returncode)
         os.execv(OUT / "server", ["uf", args.cmd, *params])
     elif args.cmd == "serve":
         os.environ["UF_SECRET"] = key()

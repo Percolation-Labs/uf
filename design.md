@@ -20,6 +20,11 @@ credentials, arguments and execution controls into that call. Only the
 worker invokes deferred handlers. Calling the raw OCaml function directly
 remains useful for fast domain tests.
 
+The [CLI](runtime/cli.py) derives commands, typed flags and help from the
+public build catalog. It serializes the flags into the input record and
+hands it to the same local runner as `uf call`. A CLI command adds no
+new registration, permission rule or business handler.
+
 The observable invariant is stronger than matching response shapes. Submit
 an estimate locally and retry it from the web with the same identity, build,
 key and arguments. Both callers must observe the same PostgreSQL run, even

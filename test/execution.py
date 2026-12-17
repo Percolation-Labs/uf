@@ -77,6 +77,28 @@ def work():
     return json.loads(cli("worker", "--once"))
 
 
+FLAGS = ["--units", "3", "--price", "4"]
+
+
+def generated_cli():
+    os.environ.pop("UF_TOKEN", None)
+    listing = cli("--help")
+    commands = listing.split("{", 1)[1].split("}", 1)[0].split(",")
+    assert "quote" in commands and "normalize" not in commands
+    help_text = cli("quote", "--help")
+    assert "quote:read" in help_text and "--units INTEGER" in help_text
+    assert "UF_TOKEN" in cli("quote", *FLAGS, deny=True)
+    assert "invalid choice" in cli("normalize", *FLAGS, deny=True)
+    assert "--units" in cli("quote", "--price", "2", deny=True)
+    assert "invalid int" in cli("quote", "--price", "x", "--units", "3", deny=True)
+    assert "duplicate" in cli("quote", *FLAGS, "--units", "1", deny=True)
+    assert "--key" in cli("estimate", *FLAGS, deny=True)
+    assert "--at" in cli("later", *FLAGS, "--key", "k", deny=True)
+    os.environ["UF_TOKEN"] = cli("token", "--scopes", "other")
+    assert "403" in cli("quote", *FLAGS, deny=True)
+    print("Generated CLI help, privacy, arguments and authorization passed")
+
+
 def parity(http):
     assert "normalize" not in {e["name"] for e in json.loads(Path(".uf/functions.json").read_text())}
     assert "normalize" not in Path(".uf/client.ml").read_text()
@@ -91,19 +113,21 @@ def parity(http):
     for name in ("normalize", "later", "installments"):
         assert "structuredContent" not in rpc(http, name, ORDER).get("result", {})
     expected = local("quote")
-    assert expected == {"amount": 12}
+    assert expected == json.loads(cli("quote", *FLAGS)) == {"amount": 12}
     assert (
         http.post("/quote", json=ORDER).json()
         == rpc(http, "quote", ORDER)["result"]["structuredContent"]
         == expected
     )
     rows = cli("call", "installments", body=ORDER).splitlines()
+    assert rows == cli("installments", *FLAGS).splitlines()
     stream = http.post("/installments", json=ORDER)
     assert stream.headers["content-type"].startswith("application/x-ndjson")
     assert rows == stream.text.splitlines() and len(rows) == 3
     assert sum(json.loads(row)["amount"] for row in rows) == expected["amount"]
     assert http.post("/estimate", json=ORDER).status_code == 400
     ref = local("estimate", "--key", "one")["run_id"]
+    assert json.loads(cli("estimate", *FLAGS, "--key", "one"))["run_id"] == ref
     retry = http.post("/estimate", json=ORDER, headers={"Idempotency-Key": "one"})
     assert retry.status_code == 202 and retry.json()["run_id"] == ref
     assert (
@@ -136,7 +160,9 @@ def parity(http):
 
 
 def transitions(http):
-    scheduled = local("later", "--key", "schedule", "--at", str(int(time.time()) + 90))
+    scheduled = json.loads(
+        cli("later", *FLAGS, "--key", "schedule", "--at", str(int(time.time()) + 90))
+    )
     assert work() == {}
     sql("update uf.runs set due=now() where operation='later'")
     assert work()["run_id"] == scheduled["run_id"]
@@ -222,6 +248,7 @@ def exercise():
     assert "Unknown universal attribute exposre" in cli("build", deny=True)
     source.write_text(original)
     cli("build")
+    generated_cli()
     os.environ["UF_TOKEN"] = cli("token")
     fixture = Path("checks.json")
     cases = json.loads(fixture.read_text())
