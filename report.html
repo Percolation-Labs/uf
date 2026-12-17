@@ -1,20 +1,220 @@
 <!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
-<title>uf · Build report</title>
+<title>uf · Developer guide</title>
 <style>
 body{margin:8vh auto;padding:0 6vw;max-width:790px;font:18px/1.55 system-ui;background:#f6f5ef;color:#192b29}
 small,h2{font:600 13px monospace;letter-spacing:.1em;color:#09655a;text-transform:uppercase}
-h1{font-size:clamp(40px,7vw,70px);line-height:1;letter-spacing:-.055em;margin:.45em 0}
+h1{font-size:clamp(36px,6vw,58px);line-height:1;letter-spacing:-.055em;margin:.45em 0}
 pre{background:#163d37;color:#ddf8cc;padding:22px;border-radius:10px;overflow:auto;font-size:16px}
 h2{border-top:1px solid #a7b9af;padding-top:20px;margin-top:32px}
 a{color:#086358;text-underline-offset:4px}code{font-size:.9em}li{margin:8px 0}
-</style>
-<small>uf / 0.1.0 &nbsp; · &nbsp; Build report</small>
-<h1>One function.<br>Two ways to call it.</h1>
-<p>Write a <a href="examples/functions.ml">typed OCaml function</a> and declare its scope.
-The same record types drive HTTP validation, MCP tools and the generated client.</p>
-<pre>uf init hello
+
+nav{display:flex;flex-wrap:wrap;gap:8px 18px;font:600 15px system-ui;margin:24px 0}h2{font-size:17px;letter-spacing:.03em;scroll-margin:16px}
+td,th{padding:10px;text-align:left;border-bottom:1px solid #cad3cd}table{width:100%;border-collapse:collapse;font-size:16px}
+body{overflow-wrap:anywhere}pre code{font-size:15px}li{margin-bottom:14px}th{background:#e3ebe3}p code,li code,td code{background:#e5ece4;padding:2px 4px;border-radius:4px}
+</style><small id="top">uf / 0.1.0 &nbsp; · &nbsp; Developer guide</small>
+<nav><a href="#start-with-one-function">Start</a><a href="#configure-a-native-function">Native</a><a href="#mount-postgrest">PostgREST</a><a href="#how-authentication-works">JWT</a><a href="#compare-http-and-mcp-access">HTTP & MCP</a><a href="#grant-and-revoke-without-rebuilding">Grants</a><a href="#build-outputs-and-troubleshooting">Troubleshooting</a></nav><h1 id="configure-universal-functions">Configure Universal Functions</h1>
+<p>Write a typed OCaml function, register its scope and run <code>uf build</code>. The
+same declaration drives the HTTP endpoint, MCP tool and client types.
+Start with the standalone example to learn the build. Use the bank example
+when you want to grant functions to individual users.</p>
+<h2 id="start-with-one-function">Start with one function</h2>
+<p>With <code>uf</code> on PATH and an active opam switch (tested on OCaml 5.4.1), run
+<code>uf setup</code> once. The Homebrew package provides the Python build driver.
+The generated server runs as a native OCaml executable.</p>
+<pre><code class="language-sh">uf init hello
 cd hello
-uf build</pre>
+uf build
+uf token
+uf serve
+</code></pre>
+<p>Paste the token into <a href="http://127.0.0.1:8787/docs">the playground</a>, click
+<strong>Load functions</strong>, and run <code>split</code> with 100 credits and 3 people.
+Expect 33 each with 1 left over. To change the port, run <code>uf serve --port 8888</code>
+and open the corresponding loopback URL.</p>
+<h2 id="configure-a-native-function">Configure a native function</h2>
+<p>The standalone project needs only <a href="examples/functions.ml">functions.ml</a>.
+The PPX reads the typed declaration. The final line registers the tool and
+its required scope. To add another function, include its pair in the same list.</p>
+<pre><code class="language-ocaml">type request = { total : int; people : int } [@@deriving yojson, jsonschema]
+type receipt = { each : int; remainder : int } [@@deriving yojson, jsonschema]
+
+let%mcp.tool (split [@mcp.description &quot;Split whole credits evenly.&quot;]) :
+    request -&gt; (receipt, string) result =
+ fun q -&gt;
+  if q.total &lt; 0 || q.people &lt;= 0 then Error &quot;Invalid group or total&quot;
+  else Ok { each = q.total / q.people; remainder = q.total mod q.people }
+
+let functions = [ (&quot;quote:read&quot;, split) ]
+</code></pre>
+<p>This exports <code>POST /split</code> and the MCP tool <code>split</code>. Both require
+<code>quote:read</code>. Keep the fields flat and required, using strings or integers.
+Run <code>uf build</code> and restart the server after changing code or scopes.</p>
+<h2 id="mount-postgrest">Mount PostgREST</h2>
+<p>Stop the standalone server. From a parent directory with Docker Compose available,
+create the banking project. Skip creation if you already have the sample running.
+Run the remaining examples from the <strong>bank project directory</strong>.</p>
+<pre><code class="language-sh">uf init --bank bank
+cd bank
+uf key
+docker compose -p uf-bank up -d --wait
+uf build
+uf serve
+</code></pre>
+<p><a href="examples/bank/uf.json">uf.json</a> selects the RPCs to expose. The example
+combines native <code>double</code> with the database function <code>get_account</code>.</p>
+<pre><code class="language-json">{
+  &quot;postgrest&quot;: &quot;http://127.0.0.1:3391&quot;,
+  &quot;mount&quot;: {
+    &quot;get_account&quot;: {
+      &quot;scope&quot;: &quot;accounts:read&quot;,
+      &quot;output&quot;: {&quot;owner&quot;: &quot;string&quot;, &quot;balance&quot;: &quot;integer&quot;, &quot;currency&quot;: &quot;string&quot;}
+    }
+  }
+}
+</code></pre>
+<ul>
+<li><strong>Endpoint</strong> — use a loopback URL of the form <code>http://127.0.0.1:PORT</code>.
+  The <a href="examples/bank/compose.yaml">Compose file</a> exposes the <code>api</code> schema.</li>
+<li><strong>Contract</strong> — the build imports required arguments from the PostgREST
+  Swagger POST operation. Declare the JSON result fields under <code>output</code>.
+  The generated decoder checks them when the RPC returns.</li>
+<li><strong>Changes</strong> — after a deliberate contract change, run <code>uf lock</code>, inspect
+  <code>git diff -- uf.lock</code>, then rebuild and restart. Commit the reviewed lock.
+  Normal builds reject drift. <code>uf build --offline</code> skips live comparison.
+  Mounted applications still need PostgREST at runtime.</li>
+<li><strong>Shared configuration</strong> — <a href="examples/bank/init.sql">init.sql</a> seeds
+  <code>uf.settings</code> with the currency, <code>uf.grants</code> with per-user permissions,
+  and <code>bank.accounts</code> with Sam's balance. These tables stay private.
+  Editing the seed file affects fresh databases. Apply SQL directly for live changes.</li>
+</ul>
+<h2 id="how-authentication-works">How authentication works</h2>
+<p>Run these commands in another terminal in the same bank directory.</p>
+<pre><code class="language-sh">base=http://127.0.0.1:8787
+full=$(uf token sam)
+limited=$(uf token sam --scopes quote:read)
+curl -sS -H &quot;Authorization: Bearer $full&quot; -H 'Content-Type: application/json' \
+  -d '{&quot;account_id&quot;:1}' &quot;$base/get_account&quot;
+</code></pre>
+<p>Expect <code>{"owner":"sam","balance":100,"currency":"GBP"}</code>.
+Repeat with <code>$limited</code> to see HTTP 403. The lookup still requires account
+ownership, so Sam cannot read another user's balance by changing the ID.</p>
+<ol>
+<li><strong>Issue</strong> — <code>uf key</code> creates a local <code>.env</code> containing a random 64-hex-digit
+   <code>UF_SECRET</code>. The CLI reads this file from the working directory.
+   <code>uf token</code> signs a one-hour HS256 JWT. It defaults to subject <code>sam</code> and
+   all scopes in the built OpenAPI document. Pass a quoted, space-separated
+   list to <code>--scopes</code> to choose scopes explicitly.</li>
+<li><strong>Verify</strong> — send the JWT as <code>Authorization: Bearer &lt;token&gt;</code>.
+   The <a href="runtime/auth.ml">server</a> checks the signature, issuer <code>uf-local</code>,
+   audience <code>uf</code>, expiry, nonempty subject and optional start time.
+   The demo token's database role is <code>member_user</code>.</li>
+<li><strong>Authorize</strong> — standalone functions require the signed scope.
+   With a mount, the <a href="runtime/main.ml">runtime</a> forwards the bearer token to
+   <code>POST /rpc/capabilities</code> on every protected request. It expects a JSON
+   map from function name to scope. Both native and mounted functions
+   require the exact scope in the JWT and the current map.</li>
+<li><strong>Check the resource</strong> — the bank RPC checks the grant again and compares
+   the row owner with the signed subject. When adding an RPC, enforce its
+   grant and row access in SQL so direct PostgREST calls stay protected.</li>
+</ol>
+<p><strong>Local operator only.</strong> Anyone with the signing key can mint a token for any
+subject and scope. The sample also uses this key for database passwords.
+Keep <code>.env</code> and tokens private. Use separate credentials and a trusted issuer
+before deploying beyond this local demo.</p>
+<h2 id="compare-http-and-mcp-access">Compare HTTP and MCP access</h2>
+<p>Use the same token for discovery and execution. In the bank example, the
+authorization rules give these results.</p>
+<table>
+<thead>
+<tr>
+<th>Caller</th>
+<th>HTTP routes and MCP tools</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Sam with both scopes and seeded grants</td>
+<td><code>double</code>, <code>get_account</code></td>
+</tr>
+<tr>
+<td>Sam with only <code>quote:read</code></td>
+<td><code>double</code></td>
+</tr>
+<tr>
+<td>A new subject with no grant rows</td>
+<td>Empty list</td>
+</tr>
+<tr>
+<td>Missing, expired or invalid token</td>
+<td>HTTP 401</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-sh">curl -sS -H &quot;Authorization: Bearer $limited&quot; &quot;$base/openapi.json&quot;
+curl -sS -H &quot;Authorization: Bearer $limited&quot; -H 'Content-Type: application/json' \
+  -d '{&quot;jsonrpc&quot;:&quot;2.0&quot;,&quot;id&quot;:1,&quot;method&quot;:&quot;tools/list&quot;,&quot;params&quot;:{}}' &quot;$base/mcp&quot;
+</code></pre>
+<p>For an MCP client choose Streamable HTTP, set the endpoint to
+<code>http://127.0.0.1:8787/mcp</code> and configure the same bearer header.
+Calling a hidden tool by name also fails.</p>
+<h2 id="grant-and-revoke-without-rebuilding">Grant and revoke without rebuilding</h2>
+<p>Use a fresh example subject in the seeded bank. Keep the same JWT throughout.
+The first call returns 403. Adding a row makes it return <code>{"doubled":8}</code>.
+Deleting the row restores 403. Sam's grants are unchanged.</p>
+<pre><code class="language-sh">demo=$(uf token guide_demo --scopes quote:read)
+call_double() {
+  curl -sS -w ' HTTP %{http_code}\n' -H &quot;Authorization: Bearer $demo&quot; \
+    -H 'Content-Type: application/json' -d '{&quot;amount&quot;:4}' &quot;$base/double&quot;
+}
+bank_sql() {
+  docker compose -p uf-bank exec -T db psql -U postgres -v ON_ERROR_STOP=1 -c &quot;$1&quot;
+}
+call_double
+bank_sql &quot;insert into uf.grants values ('guide_demo','double','quote:read')&quot;
+call_double
+bank_sql &quot;delete from uf.grants where subject='guide_demo' and fn='double'&quot;
+call_double
+</code></pre>
+<h2 id="build-outputs-and-troubleshooting">Build outputs and troubleshooting</h2>
+<p>The <code>.uf/</code> directory contains <code>server</code>, <code>openapi.json</code>, <code>mcp.json</code>,
+<code>index.html</code> and <code>client.ml</code>. These files describe the whole build.
+The live playground and discovery endpoints show the caller's current access.
+Pass the generated OCaml client a <code>~post</code> callback that adds the bearer header,
+accepts a path and JSON body, and returns JSON in Lwt.</p>
+<table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Check</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>401</td>
+<td>Mint a fresh token in the directory where you started the server.</td>
+</tr>
+<tr>
+<td>403</td>
+<td>Compare the JWT scopes, registered scope and subject's grant row.</td>
+</tr>
+<tr>
+<td>404 on account lookup</td>
+<td>Check the account ID and ownership.</td>
+</tr>
+<tr>
+<td>422</td>
+<td>Check required fields and types. Send integers without quotes.</td>
+</tr>
+<tr>
+<td>502</td>
+<td>Check PostgREST availability and the declared output fields.</td>
+</tr>
+</tbody>
+</table>
+<p>Stop the server with Ctrl-C. Run <code>docker compose -p uf-bank down</code> to remove
+the disposable bank containers. For tests, run <code>uv run test/check.py</code> in the
+source checkout. Add <code>--bank</code> only against this checkout's seeded test
+database. It temporarily removes and restores a grant.</p>
 <h2>Inside the banking build</h2>
 <p><a href="examples/bank/functions.ml">double</a> runs in OCaml.
 <a href="examples/bank/init.sql">get_account</a> runs in PostgreSQL via PostgREST.
@@ -26,5 +226,4 @@ Both appear in one registry. The build imports the RPC arguments and checks them
 <h2>What passed</h2>
 <ul><li>HTTP and an independent MCP client returned identical results for all three example functions.</li>
 <li>Revoking the account grant removed the tool and blocked calls. Restoring it re-enabled the same JWT.</li>
-<li>A changed RPC contract stopped the build. The reviewed lock also supported an offline build.</li></ul>
-<p>Local read-only demo with flat string and integer records. <a href="readme.md">Setup guide</a> · <a href="http://127.0.0.1:8787/docs">Open playground ↗</a></p></html>
+<li>A changed RPC contract stopped the build. The reviewed lock also supported an offline build.</li></ul><p><a href="#top">Back to top ↑</a></p></html>
