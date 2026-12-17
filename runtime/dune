@@ -1,0 +1,19 @@
+(executable
+ (name main)
+ (libraries
+  dream
+  cohttp
+  cohttp-lwt
+  cohttp-lwt-unix
+  uri
+  jose
+  ptime
+  ptime.clock.os
+  unix
+  lwt
+  yojson
+  mcp-kit
+  ppx_deriving_jsonschema.runtime
+  ppx_deriving_yojson.runtime)
+ (preprocess
+  (pps ppx_deriving_jsonschema ppx_deriving_yojson mcp-kit-ppx)))

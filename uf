@@ -1,0 +1,219 @@
+#!/usr/bin/env python3
+"""Small build driver for typed OCaml functions."""
+
+import argparse
+import base64
+import hmac
+import json
+import os
+import re
+import secrets
+import shutil
+import subprocess
+import time
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+OUT = Path(".uf")
+APP = OUT / "app"
+TYPES = {"integer": "int", "string": "string"}
+
+
+def key():
+    path = Path(".env")
+    if not path.exists():
+        with path.open("x") as f:
+            f.write("UF_SECRET=" + secrets.token_hex(32) + "\n")
+    for line in path.read_text().splitlines():
+        if re.fullmatch("UF_SECRET=[a-f0-9]{64}", line):
+            return line.split("=")[1]
+    raise SystemExit("Expected UF_SECRET with 64 hex digits in .env")
+
+
+def token(subject, scopes):
+    def encode(data):
+        return base64.urlsafe_b64encode(data).rstrip(b"=")
+
+    claims = {
+        "iss": "uf-local",
+        "aud": "uf",
+        "sub": subject,
+        "scope": scopes,
+        "role": "member_user",
+        "exp": int(time.time()) + 3600,
+    }
+    msg = encode(b'{"alg":"HS256","typ":"JWT"}') + b"." + encode(json.dumps(claims).encode())
+    return (msg + b"." + encode(hmac.digest(key().encode(), msg, "sha256"))).decode()
+
+
+def ident(name):
+    if not re.fullmatch("[a-z][a-z0-9_]*", name):
+        raise SystemExit(f"Unsupported identifier {name!r}")
+    return name
+
+
+def record(fields):
+    if not fields or not set(fields.values()) <= TYPES.keys():
+        raise SystemExit("Expected required integer/string fields")
+    return (
+        "{ "
+        + "; ".join(f"{ident(k)} : {TYPES[v]}" for k, v in fields.items())
+        + " } [@@deriving yojson, jsonschema]"
+    )
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        return None
+
+
+def schema(config, offline, update):
+    lock = Path("uf.lock")
+    base = config["postgrest"]
+    if not re.fullmatch(r"http://127\.0\.0\.1:[0-9]+", base):
+        raise SystemExit("Only loopback PostgREST mounts are supported")
+    if not offline:
+        req = urllib.request.Request(base + "/", headers={"Authorization": "Bearer " + token("sam", "")})
+        with urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect).open(
+            req, timeout=5
+        ) as r:
+            paths = json.load(r)["paths"]
+        snapshot = {
+            "config": config,
+            "rpc": {n: paths["/rpc/" + ident(n)]["post"] for n in config["mount"]},
+        }
+        if update:
+            lock.write_text(json.dumps(snapshot, indent=2, sort_keys=True) + "\n")
+        if not lock.exists() or json.loads(lock.read_text()) != snapshot:
+            raise SystemExit("Contract drift. Review the RPC, run uf lock and inspect git diff.")
+    data = json.loads(lock.read_text())
+    if data["config"] != config:
+        raise SystemExit("uf.json differs from uf.lock")
+    return data["rpc"]
+
+
+def mounted(config, offline, update=False):
+    if not config:
+        return 'let base = ""\nlet functions _ _ = []\n'
+    rpc = schema(config, offline, update)
+    code = ["let base = " + json.dumps(config["postgrest"])]
+    registrations = []
+    for name, settings in config["mount"].items():
+        desc = rpc[ident(name)]
+        (body,) = [p["schema"] for p in desc["parameters"] if p.get("in") == "body"]
+        fields = body["properties"]
+        if set(body["required"]) != set(fields):
+            raise SystemExit("Optional arguments are unsupported")
+        inp, out = name + "_input", name + "_output"
+        code.append(f"""type {inp} = {record({k: v["type"] for k, v in fields.items()})}
+type {out} = {record(settings["output"])}
+let {name} token q =
+  let open Lwt.Syntax in
+  let+ raw = Remote.call base token "{name}" ({inp}_to_yojson q) in
+  match {out}_of_yojson raw with Ok x -> x | Error _ -> raise (Remote.Rpc 502)""")
+        registrations.append(f"""({json.dumps(settings["scope"])}, Remote.tool pending "{name}" {json.dumps(desc.get("summary", name), ensure_ascii=False)}
+ (Ppx_deriving_jsonschema_runtime.json_schema {inp}_jsonschema)
+ (Ppx_deriving_jsonschema_runtime.json_schema {out}_jsonschema)
+ {inp}_of_yojson {out}_to_yojson ({name} token))""")
+    return "\n".join(code + ["let functions token pending = [" + ";\n".join(registrations) + "]\n"])
+
+
+def client(tools):
+    for t in tools:
+        name = ident(t["name"])
+        if name == "mcp":
+            raise SystemExit("mcp is a reserved route")
+        for kind in ("input", "output"):
+            obj = t[kind + "Schema"]
+            if set(obj["properties"]) != set(obj["required"]):
+                raise SystemExit("Optional fields are unsupported")
+            yield f"type {name}_{kind} = " + record({k: v["type"] for k, v in obj["properties"].items()})
+        yield f"""let {name} ~post q =
+  let open Lwt.Syntax in
+  let+ raw = post "/{name}" ({name}_input_to_yojson q) in
+  {name}_output_of_yojson raw"""
+
+
+def build(config, offline):
+    code = mounted(config, offline)
+    APP.mkdir(parents=True, exist_ok=True)
+    for p in (ROOT / "runtime").iterdir():
+        if p.is_file():
+            shutil.copy(p, APP / p.name)
+    (APP / "client.ml").unlink(missing_ok=True)
+    shutil.copy("functions.ml", APP)
+    (APP / "mounted.ml").write_text(code)
+    run = ["opam", "exec", "--", "dune", "build", "--root", "."]
+    subprocess.run(run + ["main.exe"], cwd=APP, check=True)
+    binary = APP / "_build/default/main.exe"
+    api, tools, docs = subprocess.check_output([binary, "build"], text=True).splitlines()
+
+    entries = json.loads(tools)
+    (APP / "client.ml").write_text("\n".join(client(entries)) + "\n")
+    subprocess.run(run + ["main.exe"], cwd=APP, check=True)
+    for name, data in [("openapi", json.loads(api)), ("mcp", entries)]:
+        (OUT / (name + ".json")).write_text(json.dumps(data, indent=2) + "\n")
+    embedded = api.replace("<", r"\u003c")
+    page = json.loads(docs).replace("/*offline*/", f"window.spec={embedded};")
+    (OUT / "index.html").write_text(page)
+    shutil.copy(APP / "client.ml", OUT)
+    shutil.copy(binary, OUT / "next")
+    (OUT / "next").replace(OUT / "server")
+    print(
+        "Built",
+        ", ".join(t["name"] for t in entries),
+        "→ .uf/{server,openapi.json,mcp.json,client.ml,index.html}",
+    )
+
+
+def main():
+    os.umask(0o077)
+    parser = argparse.ArgumentParser(prog="uf", description=__doc__)
+    parser.add_argument("--version", action="version", version="uf 0.1.0")
+    commands = parser.add_subparsers(dest="cmd", required=True)
+    init = commands.add_parser("init")
+    init.add_argument("directory", type=Path)
+    init.add_argument("--bank", action="store_true")
+    for name in ("key", "setup", "lock"):
+        commands.add_parser(name)
+    commands.add_parser("build").add_argument("--offline", action="store_true")
+    commands.add_parser("serve").add_argument("--port", type=int, default=8787)
+    auth = commands.add_parser("token")
+    auth.add_argument("subject", nargs="?", default="sam")
+    auth.add_argument("--scopes")
+    args = parser.parse_args()
+    if args.cmd == "init":
+        args.directory.mkdir()
+        if args.bank:
+            for file in ("functions.ml", "uf.json", "uf.lock", "compose.yaml", "init.sql"):
+                shutil.copy(ROOT / "examples/bank" / file, args.directory)
+        else:
+            shutil.copy(ROOT / "examples/functions.ml", args.directory)
+        (args.directory / ".gitignore").write_text(".uf/\n.env\n")
+    elif args.cmd == "setup":
+        subprocess.run(["opam", "install", "--deps-only", str(ROOT / "runtime/uf.opam")], check=True)
+    elif args.cmd == "key":
+        key()
+    elif args.cmd == "token":
+        api = json.loads((OUT / "openapi.json").read_text())
+        scopes = sorted({p["post"]["x-scope"] for p in api["paths"].values()})
+        print(token(args.subject, " ".join(scopes) if args.scopes is None else args.scopes))
+    elif args.cmd == "serve":
+        os.environ["UF_SECRET"] = key()
+        os.execv(OUT / "server", ["uf", "serve", str(args.port)])
+    else:
+        config = json.loads(Path("uf.json").read_text()) if Path("uf.json").exists() else {}
+        if args.cmd == "lock":
+            if not config:
+                raise SystemExit("Expected uf.json")
+            mounted(config, False, True)
+        else:
+            build(config, args.offline)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, KeyError, ValueError, subprocess.CalledProcessError) as err:
+        raise SystemExit(f"uf: {err}")

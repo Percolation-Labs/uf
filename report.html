@@ -1,0 +1,30 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<title>uf · Build report</title>
+<style>
+body{margin:8vh auto;padding:0 6vw;max-width:790px;font:18px/1.55 system-ui;background:#f6f5ef;color:#192b29}
+small,h2{font:600 13px monospace;letter-spacing:.1em;color:#09655a;text-transform:uppercase}
+h1{font-size:clamp(40px,7vw,70px);line-height:1;letter-spacing:-.055em;margin:.45em 0}
+pre{background:#163d37;color:#ddf8cc;padding:22px;border-radius:10px;overflow:auto;font-size:16px}
+h2{border-top:1px solid #a7b9af;padding-top:20px;margin-top:32px}
+a{color:#086358;text-underline-offset:4px}code{font-size:.9em}li{margin:8px 0}
+</style>
+<small>uf / 0.1.0 &nbsp; · &nbsp; Build report</small>
+<h1>One function.<br>Two ways to call it.</h1>
+<p>Write a <a href="examples/functions.ml">typed OCaml function</a> and declare its scope.
+The same record types drive HTTP validation, MCP tools and the generated client.</p>
+<pre>uf init hello
+cd hello
+uf build</pre>
+<h2>Inside the banking build</h2>
+<p><a href="examples/bank/functions.ml">double</a> runs in OCaml.
+<a href="examples/bank/init.sql">get_account</a> runs in PostgreSQL via PostgREST.
+Both appear in one registry. The build imports the RPC arguments and checks them against a lockfile. The developer supplies the result fields.</p>
+<p><a href="examples/bank/.uf/openapi.json">OpenAPI</a> ·
+<a href="examples/bank/.uf/mcp.json">MCP tools</a> ·
+<a href="examples/bank/.uf/client.ml">Typed client</a> ·
+<a href="examples/bank/.uf/index.html">Reference</a></p>
+<h2>What passed</h2>
+<ul><li>HTTP and an independent MCP client returned identical results for all three example functions.</li>
+<li>Revoking the account grant removed the tool and blocked calls. Restoring it re-enabled the same JWT.</li>
+<li>A changed RPC contract stopped the build. The reviewed lock also supported an offline build.</li></ul>
+<p>Local read-only demo with flat string and integer records. <a href="readme.md">Setup guide</a> · <a href="http://127.0.0.1:8787/docs">Open playground ↗</a></p></html>

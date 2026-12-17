@@ -1,0 +1,10 @@
+opam-version: "2.0"
+maintainer: "UF maintainers"
+authors: ["UF contributors"]
+synopsis: "Build typed OCaml functions as HTTP and MCP tools"
+depends: [
+ "ocaml" {>= "5.2"} "dune" {>= "3.11"} "dream" {= "1.0.0"}
+ "cohttp" "cohttp-lwt" "cohttp-lwt-unix" "uri" "lwt" "jose" {= "0.11.0"} "ptime"
+ "yojson" {>= "3.0"} "mcp-kit" {= "0.2.0"} "mcp-kit-ppx" {= "0.2.0"}
+ "ppx_deriving_yojson" {= "3.10.0"} "ppx_deriving_jsonschema" {= "0.0.4"}
+]

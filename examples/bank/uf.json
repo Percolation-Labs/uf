@@ -1,0 +1,9 @@
+{
+  "postgrest": "http://127.0.0.1:3391",
+  "mount": {
+    "get_account": {
+      "scope": "accounts:read",
+      "output": {"owner": "string", "balance": "integer", "currency": "string"}
+    }
+  }
+}

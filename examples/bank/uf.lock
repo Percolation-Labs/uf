@@ -1,0 +1,56 @@
+{
+  "config": {
+    "mount": {
+      "get_account": {
+        "output": {
+          "balance": "integer",
+          "currency": "string",
+          "owner": "string"
+        },
+        "scope": "accounts:read"
+      }
+    },
+    "postgrest": "http://127.0.0.1:3391"
+  },
+  "rpc": {
+    "get_account": {
+      "parameters": [
+        {
+          "in": "body",
+          "name": "args",
+          "required": true,
+          "schema": {
+            "description": "Read your balance in the configured currency.",
+            "properties": {
+              "account_id": {
+                "format": "integer",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "account_id"
+            ],
+            "type": "object"
+          }
+        },
+        {
+          "$ref": "#/parameters/preferParams"
+        }
+      ],
+      "produces": [
+        "application/json",
+        "application/vnd.pgrst.object+json;nulls=stripped",
+        "application/vnd.pgrst.object+json"
+      ],
+      "responses": {
+        "200": {
+          "description": "OK"
+        }
+      },
+      "summary": "Read your balance in the configured currency.",
+      "tags": [
+        "(rpc) get_account"
+      ]
+    }
+  }
+}
