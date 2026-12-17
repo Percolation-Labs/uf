@@ -2,9 +2,9 @@ class Uf < Formula
   desc "Build typed OCaml functions into HTTP and MCP services"
   homepage "https://github.com/Percolation-Labs/uf"
   url "https://github.com/Percolation-Labs/uf.git",
-      tag: "v0.2.1",
-      revision: "e4b9ba8f8e929f199b8f1be3194fca9d26565efe"
-  version "0.2.1"
+      tag: "v0.3.0",
+      revision: "bdee54c4da3091882f5b60ac6a40cba7cc1a0db3"
+  version "0.3.0"
 
   depends_on "opam"
   depends_on "python@3.13"
@@ -20,7 +20,7 @@ class Uf < Formula
   end
 
   test do
-    assert_match "uf 0.2.1", shell_output("#{bin}/uf --version")
+    assert_match "uf 0.3.0", shell_output("#{bin}/uf --version")
     system bin/"uf", "init", "demo"
     assert_path_exists testpath/"demo/functions.ml"
     assert_match "let%universal", (testpath/"demo/functions.ml").read
