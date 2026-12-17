@@ -21,7 +21,9 @@ worker invokes deferred handlers. Calling the raw OCaml function directly
 remains useful for fast domain tests.
 
 The [CLI](runtime/cli.py) derives commands, typed flags and help from the
-public build catalog. It serializes the flags into the input record and
+public build catalog. Every operation is addressable as `uf run <operation_id>`.
+Top-level shortcuts yield to built-ins, so adding a built-in preserves the
+explicit invocation used in scripts. The CLI serializes the flags into the input record and
 hands it to the same local runner as `uf call`. A CLI command adds no
 new registration, permission rule or business handler.
 

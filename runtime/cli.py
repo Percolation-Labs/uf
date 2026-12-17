@@ -23,7 +23,7 @@ def function_parser(commands, entry):
         epilog=f"{entry['group']} · {mode} · requires UF_TOKEN with scope {entry['scope']}",
     )
     fields = entry["input"]["properties"]
-    parser.set_defaults(fields=list(fields), key=None, at=None)
+    parser.set_defaults(name=entry["name"], fields=list(fields), key=None, at=None)
     reserved = {"help"}
     if mode in {"durable", "scheduled", "workflow"}:
         reserved.add("key")
@@ -48,19 +48,31 @@ def function_parser(commands, entry):
 
 
 def parse(parser, commands, catalog):
-    # A stale or damaged catalog must never prevent rebuilding the project.
-    if catalog.is_file() and sys.argv[1:2] and sys.argv[1] not in commands.choices:
-        entries = json.loads(catalog.read_text())
-        for entry in entries:
+    run = commands.add_parser(
+        "run",
+        help="call any published function, including names shared with built-ins",
+        description="Choose a published operation. Use uf run FUNCTION --help for its flags.",
+    )
+    command = sys.argv[1] if len(sys.argv) > 1 else None
+    # Built-ins such as build must work even if the old catalog is damaged.
+    if command == "run":
+        if not catalog.is_file():
+            run.description = "Run uf build in your project directory to generate function commands."
+            if len(sys.argv) < 3 or sys.argv[2] not in ("-h", "--help"):
+                run.error(run.description)
+        else:
+            functions = run.add_subparsers(required=True)
+            for entry in json.loads(catalog.read_text()):
+                function_parser(functions, entry)
+    elif command and command not in commands.choices and catalog.is_file():
+        for entry in json.loads(catalog.read_text()):
             if entry["name"] not in commands.choices:
                 function_parser(commands, entry)
             else:
-                parser.epilog = (
-                    parser.epilog or ""
-                ) + f"Use uf call {entry['name']} with JSON on stdin. "
+                parser.epilog = (parser.epilog or "") + f"Use uf run {entry['name']} for the function. "
     args = parser.parse_args()
     if not hasattr(args, "fields"):
         return args, None
     payload = {name: getattr(args, "field_" + name) for name in args.fields}
-    args.name, args.cmd = args.cmd, "call"
+    args.cmd = "call"
     return args, json.dumps(payload).encode()

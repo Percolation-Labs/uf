@@ -89,6 +89,7 @@ def generated_cli():
     assert "quote:read" in help_text and "--units INTEGER" in help_text
     assert "UF_TOKEN" in cli("quote", *FLAGS, deny=True)
     assert "invalid choice" in cli("normalize", *FLAGS, deny=True)
+    assert "invalid choice" in cli("run", "normalize", *FLAGS, deny=True)
     assert "--units" in cli("quote", "--price", "2", deny=True)
     assert "invalid int" in cli("quote", "--price", "x", "--units", "3", deny=True)
     assert "duplicate" in cli("quote", *FLAGS, "--units", "1", deny=True)
@@ -128,6 +129,7 @@ def parity(http):
     assert http.post("/estimate", json=ORDER).status_code == 400
     ref = local("estimate", "--key", "one")["run_id"]
     assert json.loads(cli("estimate", *FLAGS, "--key", "one"))["run_id"] == ref
+    assert json.loads(cli("run", "estimate", *FLAGS, "--key", "one"))["run_id"] == ref
     retry = http.post("/estimate", json=ORDER, headers={"Idempotency-Key": "one"})
     assert retry.status_code == 202 and retry.json()["run_id"] == ref
     assert (

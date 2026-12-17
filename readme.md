@@ -50,21 +50,26 @@ After `uf build`, run these in the project directory. The local command
 uses the compiled application directly. You can leave the HTTP server off.
 
 ```sh
-uf --help
-uf split --help
+uf run --help
+uf run split --help
 export UF_TOKEN="$(uf token sam)"
-uf split --total 100 --people 3
+uf run split --total 100 --people 3
 # {"each":33,"remainder":1}
 ```
 
-Each public operation ID becomes a command. The input record supplies
+Every published operation has a command under `uf run`. Use this form in
+scripts. For names that are free at the top level, `uf split` is shorthand
+for `uf run split`. Built-ins keep their meaning. For example, `uf serve`
+starts the server, `uf run serve` calls a function named `serve`, and
+`uf run run` calls a function named `run`.
+
+The input record supplies
 the required flags and types. Both `--account-id` and `--account_id` map to
 `account_id`. Help shows the build catalog, including mounted operations.
 Execution checks your token and current grants. Internal steps stay hidden.
 
 For pipelines or sensitive inputs, pass JSON on stdin with
-`uf call split`. This also works when an operation ID matches a built-in
-command. For a field that conflicts with a CLI option, use the spelling
+`uf call split`. For a field that conflicts with a CLI option, use the spelling
 shown by help, such as `--field.key` alongside a durable submission's `--key`.
 
 ## Configure a native function

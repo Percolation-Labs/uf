@@ -163,6 +163,36 @@ def check_contracts():
     return catalog
 
 
+def command_collisions():
+    source = Path("functions.ml")
+    original = source.read_text()
+    try:
+        source.write_text(
+            original
+            + "".join(
+                f"""
+let%universal {name} : request -> (receipt, string) result = split
+[@@description "Calculate shares via {name}."]
+[@@scope "quote:read"]
+"""
+                for name in ["serve", "run", "build"]
+            )
+        )
+        run("build")
+        assert "--port" in run("serve", "--help")
+        assert "--offline" in run("build", "--help")
+        assert "uf run serve" in run("--help")
+        env = dict(os.environ, UF_TOKEN=run("token"))
+        for name in ["serve", "run", "build"]:
+            assert f"Calculate shares via {name}." in run("run", "--help")
+            assert "--people" in run("run", name, "--help")
+            result = sp.check_output([UF, "run", name, "--total", "10", "--people", "3"], env=env)
+            assert json.loads(result) == {"each": 3, "remainder": 1}
+        print("Passed built-in collisions and namespaced function calls")
+    finally:
+        source.write_text(original)
+
+
 def edit_and_rebuild():
     source = Path("functions.ml")
     original = source.read_text()
@@ -211,7 +241,8 @@ def exercise(bank):
     env = dict(os.environ, UF_TOKEN=run("token"))
     for name, (args, expected) in examples.items():
         flags = [part for k, v in args.items() for part in ("--" + k.replace("_", "-"), str(v))]
-        assert json.loads(sp.check_output([UF, name, *flags], env=env)) == expected
+        for prefix in ([], ["run"]):
+            assert json.loads(sp.check_output([UF, *prefix, name, *flags], env=env)) == expected
     if bank:
         run("build", "--offline")
         lock = Path("uf.lock")
@@ -242,6 +273,7 @@ if __name__ == "__main__":
         run("init", "demo")
         os.chdir("demo")
         exercise(False)
+        command_collisions()
         edit_and_rebuild()
         if "--bank" in sys.argv:
             os.chdir(ROOT / "examples/bank")
