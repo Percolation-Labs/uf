@@ -21,7 +21,7 @@ worker invokes deferred handlers. Calling the raw OCaml function directly
 remains useful for fast domain tests.
 
 The [CLI](runtime/cli.py) derives commands, typed flags and help from the
-public build catalog. Every operation is addressable as `uf run <operation_id>`.
+public build catalog. Every published operation is addressable as `uf run <operation_id>`.
 Top-level shortcuts yield to built-ins, so adding a built-in preserves the
 explicit invocation used in scripts. The CLI serializes the flags into the input record and
 hands it to the same local runner as `uf call`. A CLI command adds no
@@ -56,7 +56,9 @@ applies grants. Keep the role, identity and grant checks out of model output.
 - Durable queues one native invocation. Scheduled adds a one-time UTC due
   time. Workflow chains named internal immediate operations, each transforming
   the workflow input, then invokes the final function on the last checkpoint.
-  The build checks the step schemas. The build fingerprints application, mount and runtime OCaml source. Keep the original worker available to drain older jobs.
+  The build checks the step schemas and fingerprints the application,
+  mount and runtime OCaml source. Keep the original worker available to
+  drain older jobs.
 - Deferred calls return a receipt. Persist the subject, required scopes and
   grant names, authorization deadline, build, original arguments, key, due
   time and current checkpoint. Never persist a bearer, prompt or signing key
@@ -80,7 +82,7 @@ applies grants. Keep the role, identity and grant checks out of model output.
 The runtime can emit OTLP HTTP spans without request bodies or credentials.
 A model may select a single explicitly opted-in immediate operation, subject
 to the same authorization and input checks. A local model service is optional.
-The first release keeps these adapters as source modules in the generated
+UF 0.4 keeps these adapters as source modules in the generated
 executable. Independent packages, recurring schedules, arbitrary workflow
 graphs, distributed cancellation, production identity and key rotation are
 future work.

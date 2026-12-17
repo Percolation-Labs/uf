@@ -181,8 +181,25 @@ function panel(parent,path,input,output,headers,op){
  const base=offline?'http://127.0.0.1:8787':location.origin;
  actions.push(button(tabs,'Request',()=>show('Request',json(body),'Example · application/json')));
  actions.push(button(tabs,'Response',()=>show('Response',json(example(output)),(queued?'202':'200')+' · Illustrative values')));
- actions.push(button(tabs,'cURL',()=>show('cURL','curl '+base+path+Object.entries(controls).map(([k,v])=>" -H '"+k+": "+String(v).replaceAll("'","'\\''")+"'").join('')+' \\\n  -H "Authorization: Bearer $TOKEN" \\\n  -H "Content-Type: application/json" \\\n  -d \''+JSON.stringify(body).replaceAll("'","'\\''")+"'","Set TOKEN with uf token")));
- if(op['x-mcp'])actions.push(button(tabs,'MCP',()=>show('MCP',json(rpc()),'POST /mcp · Authorization: Bearer $TOKEN')));
+ actions.push(button(tabs,'cURL',()=>show('cURL','curl '+base+path+Object.entries(controls).map(([k,v])=>" -H '"+k+": "+String(v).replaceAll("'","'\\''")+"'").join('')+' \\\n  -H "Authorization: Bearer $UF_TOKEN" \\\n  -H "Content-Type: application/json" \\\n  -d \''+JSON.stringify(body).replaceAll("'","'\\''")+"'","Set UF_TOKEN with uf token")));
+ if(op['x-mcp'])actions.push(button(tabs,'MCP',()=>show('MCP',json(rpc()),'Streamable HTTP · POST /mcp · Authorization: Bearer $UF_TOKEN')));
+ function cli(){
+  const quote=v=>typeof v==='number'?String(v):"'"+String(v).replaceAll("'","'\\''")+"'";
+  const flags=['uf run',op.operationId];
+  const reserved=new Set(['help']);
+  if(queued){flags.push('--key='+quote(controls['Idempotency-Key']));reserved.add('key')}
+  if('X-UF-Run-At' in controls){flags.push('--at='+quote(controls['X-UF-Run-At']));reserved.add('at')}
+  for(const name of Object.keys(input.properties)){
+   const flag=reserved.has(name)?'field.'+name:name.replaceAll('_','-');
+   flags.push('--'+flag+'='+quote(body[name]))
+  }
+  show('CLI',flags.join(' '),'Run in the project directory with UF_TOKEN set.')
+ }
+ actions.push(button(tabs,'CLI',cli));
+ function updateExample(){
+  const active=actions.find(b=>b.textContent===mode);
+  (['MCP','CLI','cURL'].includes(mode)?active:actions[0]).click()
+ }
  const copy=button(tabs,'Copy',async()=>{
   try{await navigator.clipboard.writeText(pre.textContent);copy.textContent='Copied'}
   catch{const range=document.createRange();range.selectNodeContents(pre);window.getSelection().removeAllRanges();window.getSelection().addRange(range);copy.textContent='Selected'}
@@ -192,12 +209,12 @@ function panel(parent,path,input,output,headers,op){
  const form=add(wrap,'form','','run');
  for(const [name,v] of Object.entries(input.properties)){
   const el=add(add(form,'label',name),'input');el.name=name;el.type=v.type==='integer'?'number':'text';
-  el.required=true;el.value=body[name];el.oninput=()=>{body[name]=el.type==='number'?el.valueAsNumber:el.value;actions[mode==='MCP'?3:0].click()}
+  el.required=true;el.value=body[name];el.oninput=()=>{body[name]=el.type==='number'?el.valueAsNumber:el.value;updateExample()}
  }
  for(const param of params){
   const field=add(add(form,'label',param.name),'input');field.value=controls[param.name];field.required=true;
   if(param.schema.type==='integer')field.type='number';
-  field.oninput=()=>{controls[param.name]=field.type==='number'?field.valueAsNumber:field.value;actions[mode==='MCP'?3:0].click()}
+  field.oninput=()=>{controls[param.name]=field.type==='number'?field.valueAsNumber:field.value;updateExample()}
  }
  run=add(form,'button','Run request','primary');
  const status=button(wrap,'Refresh run',async()=>{

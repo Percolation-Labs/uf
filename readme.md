@@ -1,30 +1,33 @@
 # Universal Functions
 
-Write a typed function, describe what it does and declare who can use it.
-Run `uf build` to generate its interfaces. Start with one file for a standalone
-app. Add the bank example for live grants per user.
+Write a typed OCaml function with a description and a scope. Run `uf build`
+to get a CLI command, a REST endpoint, an MCP tool for eligible operations,
+a typed client and an interactive OpenAPI reference. Start with a single
+file. Add PostgreSQL for live grants or durable work.
+
+[CLI](#call-functions-from-the-terminal) · [Serve and connect MCP](#serve-the-api-and-connect-an-mcp-client) · [Durable jobs](#submit-once-across-transports) · [PostgREST](#mount-postgrest) · [Design](design.md)
 
 ## Start with one function
 
-For the 0.4 development features, put the checkout first on PATH with
-`export PATH="$PWD:$PATH"` from its root. Confirm with `uf --version`.
-The public Homebrew formula currently installs the 0.3 release.
+Install UF 0.4 with Homebrew.
 
 ```sh
 brew tap percolation-labs/uf https://github.com/Percolation-Labs/uf.git
 brew install percolation-labs/uf/uf
+uf --version
 ```
 
 If Homebrew asks for trust, review [the formula](Formula/uf.rb), then run
 `brew trust --formula percolation-labs/uf/uf` and retry the install.
 
-Alternatively, clone the repository and put its root on PATH. The build
-driver uses Python 3.13 and opam. The server runs as a native OCaml executable.
-With an active opam switch (tested on OCaml 5.4.1), run `uf setup` once.
+For a source install, clone the repository and run `export PATH="$PWD:$PATH"`
+from its root. The build driver uses Python 3.13 and opam. The server runs as a native OCaml executable.
+Use an active opam switch (tested on OCaml 5.4.1).
 If you are new to opam, run `opam init --bare` and
 `opam switch create uf-demo 5.4.1` first.
 
 ```sh
+uf setup
 uf init hello
 cd hello
 uf build
@@ -35,14 +38,15 @@ uf serve
 Paste the token into [the playground](http://127.0.0.1:8787/docs), click
 **Load functions**, and run `split` with 100 credits and 3 people.
 Expect 33 each with 1 left over. To change the port, run `uf serve --port 8888`
-and open the corresponding loopback URL.
+and open the corresponding loopback URL. Stop the server with Ctrl-C.
 
 Every build also writes a self-contained OpenAPI reference to `.uf/index.html`.
 Open it directly to search by group, operation ID, description or scope, filter by OCaml or
 PostgreSQL, inspect schemas and copy example calls. It lists every published
 function and explicitly mounted RPC. The live playground adds **Run request**
-and filters the list using the current token. Use **Download JSON** for
-the matching OpenAPI 3.1 document.
+and filters the list using the current token. Open **CLI** on a function to
+copy its `uf run` command. Run it from the project directory with `UF_TOKEN` set. Use **Download JSON**
+for the matching OpenAPI 3.1 document.
 
 ## Call functions from the terminal
 
@@ -63,14 +67,55 @@ for `uf run split`. Built-ins keep their meaning. For example, `uf serve`
 starts the server, `uf run serve` calls a function named `serve`, and
 `uf run run` calls a function named `run`.
 
-The input record supplies
-the required flags and types. Both `--account-id` and `--account_id` map to
+The input record supplies the required flags and types. Both `--account-id` and `--account_id` map to
 `account_id`. Help shows the build catalog, including mounted operations.
 Execution checks your token and current grants. Internal steps stay hidden.
 
 For pipelines or sensitive inputs, pass JSON on stdin with
 `uf call split`. For a field that conflicts with a CLI option, use the spelling
 shown by help, such as `--field.key` alongside a durable submission's `--key`.
+
+## Serve the API and connect an MCP client
+
+`uf serve` listens on `127.0.0.1:8787`. Use `uf serve --port 8788` to
+choose another port. The same process serves the playground, REST and MCP.
+Rebuild and restart it when the function declarations change.
+
+| Path | How to use it |
+| --- | --- |
+| [`/docs`](http://127.0.0.1:8787/docs) | Open in a browser and paste a project token to load functions. |
+| `GET /openapi.json` | Fetch the OpenAPI document for the current caller. |
+| `POST /<operation_id>` | Send the input record as JSON. |
+| `POST /mcp` | Connect with an MCP Streamable HTTP client. |
+| `GET /runs/{id}` | Read your deferred run's state and result when durable execution is enabled. |
+
+In a second terminal, enter the same project directory. For the standalone
+example, send the same input you used at the CLI.
+
+```sh
+export UF_TOKEN="$(uf token sam)"
+curl -sS http://127.0.0.1:8787/split \
+  -H "Authorization: Bearer $UF_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"total":100,"people":3}'
+```
+
+In your MCP client, choose **Streamable HTTP**. Use
+`http://127.0.0.1:8787/mcp` as the server URL. Set the header to
+`Authorization: Bearer <token>`, replacing `<token>` with the output of
+`uf token sam`. Use the client's secret store.
+Refresh the token after an hour. The client must be able to reach the machine's
+loopback interface. A cloud-hosted client cannot reach your laptop at this address.
+
+Connect and list tools. For the standalone project, call `split` with
+`{"total":100,"people":3}`. Expect `{"each":33,"remainder":1}` in
+`structuredContent`. With the platform example on port 8788, connect to
+`http://127.0.0.1:8788/mcp` using a token from that project. Sam can call
+`quote`, `estimate` and `review`.
+
+**Streamable HTTP** describes how MCP messages travel. UF replies with JSON.
+Functions that yield a sequence stream records through HTTP NDJSON and the
+CLI. UF leaves these functions out of the MCP tool list.
 
 ## Configure a native function
 
@@ -134,8 +179,8 @@ uf key
 docker compose -p uf-exec up -d --wait
 uf build
 export UF_TOKEN="$(uf token sam)"
-uf quote --units 3 --price 4
-uf installments --units 3 --price 4
+uf run quote --units 3 --price 4
+uf run installments --units 3 --price 4
 uf check
 uf serve --port 8788
 ```
@@ -150,14 +195,14 @@ The [offline reference](examples/platform/reference.html) and
 | Plain result or Lwt result | 200 with JSON | Structured result |
 | `[@@execution Stream]` with `Seq.t` | One JSON record per line | Omitted |
 | `[@@execution Durable]` | 202 with run ID and state | Same receipt |
-| `[@@execution Scheduled]` | Receipt plus a required start-time header on the request | Same receipt when public |
+| `[@@execution Scheduled]` | 202 receipt, requires `X-UF-Run-At` | Same receipt when public |
 | `[@@execution Workflow]` | Receipt for the whole chain | Same receipt |
 
 `[@@exposure Http]` keeps a function callable locally and over HTTP.
 `[@@exposure Internal]` restricts a registered function to workflow steps.
 Public is the default for marked functions. Private helpers use plain `let`.
 Direct calls such as `estimate q` execute the handler immediately in trusted
-OCaml code. Use `uf call` for authorization, validation and queue semantics.
+OCaml code. Both `uf run` and `uf call` apply authorization, validation and queue semantics.
 
 ## Submit once across transports
 
@@ -179,7 +224,7 @@ submit locally and retry over HTTP. Both responses contain the same run ID.
 ```sh
 export UF_TOKEN="$(uf token sam)"
 order='{"units":3,"price":4}'
-uf estimate --units 3 --price 4 --key order-17
+uf run estimate --units 3 --price 4 --key order-17
 curl -s http://127.0.0.1:8788/estimate \
   -H "Authorization: Bearer $UF_TOKEN" -H 'Content-Type: application/json' \
   -H 'Idempotency-Key: order-17' -d "$order"
@@ -191,10 +236,10 @@ the result. The playground has a **Refresh run** button. MCP adds
 `idempotency_key` to the arguments. Reusing a key for the same subject
 and operation with different arguments, schedule or build returns HTTP 409.
 
-- **Schedule** with `uf later --units 3 --price 4 --key order-18 --at $(($(date +%s)+30))`.
+- **Schedule** with `uf run later --units 3 --price 4 --key order-18 --at $(($(date +%s)+30))`.
   HTTP uses `X-UF-Run-At` in Unix seconds. Public scheduled tools use
   `run_at`. The sample selects HTTP exposure for `later`.
-- **Review** with `uf review --units 3 --price 4 --key order-19`.
+- **Review** with `uf run review --units 3 --price 4 --key order-19`.
   The trusted local operator runs `uf approve <run_id>` or `uf reject <run_id>`.
   After approval, one worker invocation checkpoints the internal
   `normalize` step. Another finishes the calculation. Run `uf worker`
@@ -274,7 +319,7 @@ end
   `savings_timeline` and `preview_debit`.
 - **IDs** are unique across the whole build. Use lowercase identifiers such as
   `preview_debit`. The ID becomes the OpenAPI `operationId`, route segment,
-  tool name, client method and grant key. Changing it requires updating
+  CLI command, eligible tool name, client method and grant key. Changing it requires updating
   callers, example keys and any live grant rows. Duplicate IDs fail the build.
 - **Mounted RPCs** accept `group` and `operation_id` inside the mount entry.
   The key in `mount` still selects the original database RPC. Its SQL must
@@ -370,7 +415,7 @@ ownership, so Sam cannot read another user's balance by changing the ID.
    audience `uf`, expiry, nonempty subject and optional start time.
    The demo token's database role is `member_user`.
 3. **Authorize** — standalone functions require the signed scope.
-   With a mount, the [runtime](runtime/main.ml) forwards the bearer token to
+   In the bank example, the [runtime](runtime/registry.ml) forwards the bearer token to
    `POST /rpc/capabilities` on every protected request. It expects a JSON
    map from function name to scope. Both native and mounted functions
    require the exact scope in the JWT and the current map.
@@ -437,12 +482,10 @@ in `result.structuredContent`. The actual balance stays at 100.
 
 To customize examples, add [requests.json](examples/bank/requests.json) in
 the project root. Map public IDs to sample input objects. The build validates
-them and embeds them in the OpenAPI request bodies. HTTP, cURL and MCP share
+them and embeds them in the OpenAPI request bodies. The CLI, HTTP, cURL and MCP tabs share
 these examples. Use fictional data because the offline file includes them.
 
-For an MCP client choose Streamable HTTP, set the endpoint to
-`http://127.0.0.1:8787/mcp` and configure the same bearer header.
-Calling a hidden tool by name also fails.
+UF checks authorization again on invocation, including calls made by name.
 
 ## Grant and revoke without rebuilding
 
