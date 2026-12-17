@@ -1,19 +1,44 @@
 # Universal Functions
 
-Write a typed OCaml function with a description and a scope. Run `uf build`
-to get a CLI command, a REST endpoint, an MCP tool for eligible operations,
-a typed client and an interactive OpenAPI reference. Start with a single
-file. Add PostgreSQL for live grants or durable work.
+**Write the business logic once in OCaml. Call it locally, from a terminal,
+over HTTP or from an agent.** UF builds those interfaces from the function
+you already test.
 
-[Orders and errors](#model-orders-and-errors) · [OIDC](#connect-keycloak-or-another-oidc-issuer) · [CLI](#call-functions-from-the-terminal) · [Serve and connect MCP](#serve-the-api-and-connect-an-mcp-client) · [Durable jobs](#submit-once-across-transports) · [PostgREST](#mount-postgrest) · [Design](design.md)
+Consider splitting 100 credits among three people. The rule for the leftover
+credit belongs in one place.
+
+```ocaml
+type request = { total : int; people : int }
+type receipt = { each : int; remainder : int }
+
+let%universal split : request -> (receipt, string) result =
+ fun q ->
+  if q.total < 0 || q.people <= 0 then Error "Invalid group or total"
+  else Ok { each = q.total / q.people; remainder = q.total mod q.people }
+[@@description "Split whole credits evenly and report the remainder."]
+[@@scope "quote:read"]
+```
+
+Run `uf build`. Each of these callers gets 33 credits per person and a
+remainder of 1.
+
+| Caller | Invocation |
+| --- | --- |
+| OCaml | `split { total = 100; people = 3 }` |
+| Terminal | `uf run split --total 100 --people 3` |
+| HTTP client | `POST /split` with `{"total":100,"people":3}` |
+| MCP agent | Call the `split` tool with the same JSON object |
+
+The direct OCaml call runs trusted code. The CLI, HTTP and MCP adapters
+check the caller's token and `quote:read` scope before invoking the handler.
+UF also generates the typed client, OpenAPI document and playground.
+
+[Quickstart](#start-with-one-function) · [Surface engineering](#surface-engineering-with-people-and-agents) · [Orders and errors](#model-orders-and-errors) · [OIDC](#connect-keycloak-or-another-oidc-issuer) · [CLI](#call-functions-from-the-terminal) · [Serve and connect MCP](#serve-the-api-and-connect-an-mcp-client) · [Durable jobs](#submit-once-across-transports) · [PostgREST](#mount-postgrest) · [Design](design.md)
 
 ## Start with one function
 
-For the 0.5 orders example, external authentication and developer commands,
-use this checkout. From its root, run `export PATH="$PWD:$PATH"` and confirm
-`uf --version` prints `uf 0.5.0`.
-
-The public Homebrew formula currently installs 0.4.
+Install UF 0.5 with Homebrew. For a source install, clone the repository
+and run `export PATH="$PWD:$PATH"` from its root instead.
 
 ```sh
 brew tap percolation-labs/uf https://github.com/Percolation-Labs/uf.git
@@ -21,6 +46,7 @@ brew install percolation-labs/uf/uf
 uf --version
 ```
 
+For an existing installation, run `brew update` and `brew upgrade percolation-labs/uf/uf`.
 If Homebrew asks for trust, review [the formula](Formula/uf.rb), then run
 `brew trust --formula percolation-labs/uf/uf` and retry the install.
 
@@ -50,6 +76,45 @@ function and explicitly mounted RPC. The live playground adds **Run request**
 and filters the list using the current token. Open **CLI** on a function to
 copy its `uf run` command. Run it from the project directory with `UF_TOKEN` set. Use **Download JSON**
 for the matching OpenAPI 3.1 document.
+
+## Surface engineering with people and agents
+
+A **surface** is the contract another person, program or agent can depend
+on. Agree on the inputs, results, possible errors, access rules and execution
+behavior first. Then the people building each side can work independently.
+
+Take the [orders example](examples/orders/functions.ml). The team agrees
+that requesting 11 units of tea must return `Insufficient_stock "tea"`.
+That single example lets three contributors work in parallel.
+
+| Owner | Work they can do against the agreed contract |
+| --- | --- |
+| Function author | Implement the stock rule and test it with a direct OCaml call. |
+| Client author | Handle the typed error and show which item needs attention. |
+| Test author | Record the rejected order in [checks.json](examples/orders/checks.json) and verify the response across CLI, REST and MCP. |
+
+If the error gains a second piece of information, OCaml flags incompatible
+uses when you recompile. Exhaustiveness warnings point to missing cases
+in pattern matches. The compiler cannot tell whether the stock threshold
+should be 10 or 100. The shared example catches that mistake.
+
+Use `uf diff` to review changes to the published contract and `uf check`
+to replay examples. Teams using BotBoard can record ownership, decisions
+and test evidence on the board. UF works independently of BotBoard.
+
+### Where the same code runs
+
+Use a direct call for fast domain tests, `uf run` for a local command and
+`uf serve` for an API. The same native executable also runs `uf worker`
+for the optional PostgreSQL job queue. Build for the target OS and CPU
+when moving between a laptop, server and container. You choose the database
+and deployment environment.
+
+Execution is part of the contract. The [platform example](examples/platform/functions.ml)
+shares one calculation across an async quote, a durable estimate and a
+one-off scheduled job. Each declares the behavior its callers should
+expect. A quote returns a value. A job returns a run ID. A worker can
+finish that job after the submitting process exits.
 
 ## Call functions from the terminal
 
@@ -124,18 +189,6 @@ CLI. UF leaves these functions out of the MCP tool list.
 
 Edit [functions.ml](examples/functions.ml). Use `let%universal` for each
 function you want to publish. Ordinary `let` helpers stay private.
-
-```ocaml
-type request = { total : int; people : int }
-type receipt = { each : int; remainder : int }
-
-let%universal split : request -> (receipt, string) result =
- fun q ->
-  if q.total < 0 || q.people <= 0 then Error "Invalid group or total"
-  else Ok { each = q.total / q.people; remainder = q.total mod q.people }
-[@@description "Split whole credits evenly and report the remainder."]
-[@@scope "quote:read"]
-```
 
 The build discovers each marked declaration and derives codecs and schemas
 from the records. Add another declaration to publish another function.
@@ -387,6 +440,7 @@ the result. The playground has a **Refresh run** button. MCP adds
 and operation with different arguments, schedule or build returns HTTP 409.
 
 - **Schedule** with `uf run later --units 3 --price 4 --key order-18 --at $(($(date +%s)+30))`.
+  This schedules one run. Start `uf worker` in the same project to process it when due.
   HTTP uses `X-UF-Run-At` in Unix seconds. Public scheduled tools use
   `run_at`. The sample selects HTTP exposure for `later`.
 - **Review** with `uf run review --units 3 --price 4 --key order-19`.
@@ -399,6 +453,7 @@ and operation with different arguments, schedule or build returns HTTP 409.
   Retries require `[@@idempotent]`. The developer must make repeated
   effects safe. A single run ID can still involve multiple attempts.
 
+Recurring schedules and independent job identities are outside UF 0.5.
 The platform example sets `"durable": true` in [uf.json](examples/platform/uf.json)
 and installs [platform.sql](examples/platform/platform.sql) when creating
 its database. Use a fresh example database. Building applies no migrations.
@@ -670,10 +725,10 @@ and a `~submit` callback with `~key` and optional scheduling controls for jobs.
 
 | Symptom | Check |
 | --- | --- |
-| 401 | Mint a fresh token in the directory where you started the server. |
+| 401 | Use a fresh token from the configured issuer or run `uf token` in the local demo directory. |
 | 403 | Compare the JWT scopes, registered scope and subject's grant row. |
 | 404 on account lookup | Check the account ID and ownership. |
-| 422 | Check required fields and types. Send integers without quotes. |
+| 422 | Inspect the declared business error or check required fields and types. |
 | 502 | Check PostgREST availability and the declared output fields. |
 
 Stop the server with Ctrl-C. Run `docker compose -p uf-bank down` to remove

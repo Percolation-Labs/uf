@@ -9,6 +9,38 @@ contract. The smallest app stays a single file and needs no database or model.
             → immediate result | stream | durable submission
                 → leased step → checkpoint → next step or terminal result
 
+## Designing a surface before implementation
+
+For each published operation, settle the contract a caller can observe.
+The [order preview](examples/orders/functions.ml) illustrates the decisions.
+
+| Decision | Agreement for `preview` |
+| --- | --- |
+| Identity and authority | The operation ID is `preview`. The caller needs `orders:read`. |
+| Data | An order contains a delivery address, line items and a priority. The caller may omit notes. |
+| Outcomes | Success returns a receipt. An empty order, invalid quantity and insufficient stock are distinct errors. |
+| Effects and timing | The call returns immediately and reserves no inventory. A client can safely repeat it. |
+| Acceptance | Three units succeed. Eleven units on one line identify the rejected SKU. |
+
+The function owner maintains the OCaml types and declaration. A consumer
+can implement against an agreed example while the handler is in progress.
+The test owner records the expected result independently of the handler.
+Once the declaration builds, compile the consumer with the generated
+client and replay the same examples against the adapters. The
+[consumer test](test/contracts.py) shows how to do both.
+
+For example, changing the stock error from a string payload to a record
+affects pattern matches, serialized errors and the generated client. Agree
+on the change with consumers, rebuild, and compare the new catalog with
+the previous one. A local refactor that preserves all of those interfaces
+can stay within the function owner's implementation.
+
+With BotBoard, put the agreed interface, owner and sample outcomes on a
+shared card. A consumer can request a provider change there and continue
+against the agreed example. Link the provider's build and the consumer's
+checks before closing the card. This is a team practice. UF has no board
+dependency and does not coordinate agents automatically.
+
 ## One local contract
 
 Start with the behavior a local caller needs. An Lwt promise resolves to a

@@ -13,21 +13,62 @@ td,th{padding:10px;text-align:left;border-bottom:1px solid #cad3cd}table{width:1
 body{overflow-wrap:anywhere}pre code{font-size:15px}li{margin-bottom:14px}th{background:#e3ebe3}p code,li code,td code{background:#e5ece4;padding:2px 4px;border-radius:4px}
 </style><small id="top">uf / 0.5.0 &nbsp; · &nbsp; Developer guide</small>
 <h1 id="universal-functions">Universal Functions</h1>
-<p>Write a typed OCaml function with a description and a scope. Run <code>uf build</code>
-to get a CLI command, a REST endpoint, an MCP tool for eligible operations,
-a typed client and an interactive OpenAPI reference. Start with a single
-file. Add PostgreSQL for live grants or durable work.</p>
-<p><a href="#model-orders-and-errors">Orders and errors</a> · <a href="#connect-keycloak-or-another-oidc-issuer">OIDC</a> · <a href="#call-functions-from-the-terminal">CLI</a> · <a href="#serve-the-api-and-connect-an-mcp-client">Serve and connect MCP</a> · <a href="#submit-once-across-transports">Durable jobs</a> · <a href="#mount-postgrest">PostgREST</a> · <a href="design.md">Design</a></p>
+<p><strong>Write the business logic once in OCaml. Call it locally, from a terminal,
+over HTTP or from an agent.</strong> UF builds those interfaces from the function
+you already test.</p>
+<p>Consider splitting 100 credits among three people. The rule for the leftover
+credit belongs in one place.</p>
+<pre><code class="language-ocaml">type request = { total : int; people : int }
+type receipt = { each : int; remainder : int }
+
+let%universal split : request -&gt; (receipt, string) result =
+ fun q -&gt;
+  if q.total &lt; 0 || q.people &lt;= 0 then Error &quot;Invalid group or total&quot;
+  else Ok { each = q.total / q.people; remainder = q.total mod q.people }
+[@@description &quot;Split whole credits evenly and report the remainder.&quot;]
+[@@scope &quot;quote:read&quot;]
+</code></pre>
+<p>Run <code>uf build</code>. Each of these callers gets 33 credits per person and a
+remainder of 1.</p>
+<table>
+<thead>
+<tr>
+<th>Caller</th>
+<th>Invocation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>OCaml</td>
+<td><code>split { total = 100; people = 3 }</code></td>
+</tr>
+<tr>
+<td>Terminal</td>
+<td><code>uf run split --total 100 --people 3</code></td>
+</tr>
+<tr>
+<td>HTTP client</td>
+<td><code>POST /split</code> with <code>{"total":100,"people":3}</code></td>
+</tr>
+<tr>
+<td>MCP agent</td>
+<td>Call the <code>split</code> tool with the same JSON object</td>
+</tr>
+</tbody>
+</table>
+<p>The direct OCaml call runs trusted code. The CLI, HTTP and MCP adapters
+check the caller's token and <code>quote:read</code> scope before invoking the handler.
+UF also generates the typed client, OpenAPI document and playground.</p>
+<p><a href="#start-with-one-function">Quickstart</a> · <a href="#surface-engineering-with-people-and-agents">Surface engineering</a> · <a href="#model-orders-and-errors">Orders and errors</a> · <a href="#connect-keycloak-or-another-oidc-issuer">OIDC</a> · <a href="#call-functions-from-the-terminal">CLI</a> · <a href="#serve-the-api-and-connect-an-mcp-client">Serve and connect MCP</a> · <a href="#submit-once-across-transports">Durable jobs</a> · <a href="#mount-postgrest">PostgREST</a> · <a href="design.md">Design</a></p>
 <h2 id="start-with-one-function">Start with one function</h2>
-<p>For the 0.5 orders example, external authentication and developer commands,
-use this checkout. From its root, run <code>export PATH="$PWD:$PATH"</code> and confirm
-<code>uf --version</code> prints <code>uf 0.5.0</code>.</p>
-<p>The public Homebrew formula currently installs 0.4.</p>
+<p>Install UF 0.5 with Homebrew. For a source install, clone the repository
+and run <code>export PATH="$PWD:$PATH"</code> from its root instead.</p>
 <pre><code class="language-sh">brew tap percolation-labs/uf https://github.com/Percolation-Labs/uf.git
 brew install percolation-labs/uf/uf
 uf --version
 </code></pre>
-<p>If Homebrew asks for trust, review <a href="Formula/uf.rb">the formula</a>, then run
+<p>For an existing installation, run <code>brew update</code> and <code>brew upgrade percolation-labs/uf/uf</code>.
+If Homebrew asks for trust, review <a href="Formula/uf.rb">the formula</a>, then run
 <code>brew trust --formula percolation-labs/uf/uf</code> and retry the install.</p>
 <p>The build driver uses Python 3.13 and opam. The server runs as a native OCaml executable.
 Use an active opam switch (tested on OCaml 5.4.1).
@@ -51,6 +92,53 @@ function and explicitly mounted RPC. The live playground adds <strong>Run reques
 and filters the list using the current token. Open <strong>CLI</strong> on a function to
 copy its <code>uf run</code> command. Run it from the project directory with <code>UF_TOKEN</code> set. Use <strong>Download JSON</strong>
 for the matching OpenAPI 3.1 document.</p>
+<h2 id="surface-engineering-with-people-and-agents">Surface engineering with people and agents</h2>
+<p>A <strong>surface</strong> is the contract another person, program or agent can depend
+on. Agree on the inputs, results, possible errors, access rules and execution
+behavior first. Then the people building each side can work independently.</p>
+<p>Take the <a href="examples/orders/functions.ml">orders example</a>. The team agrees
+that requesting 11 units of tea must return <code>Insufficient_stock "tea"</code>.
+That single example lets three contributors work in parallel.</p>
+<table>
+<thead>
+<tr>
+<th>Owner</th>
+<th>Work they can do against the agreed contract</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Function author</td>
+<td>Implement the stock rule and test it with a direct OCaml call.</td>
+</tr>
+<tr>
+<td>Client author</td>
+<td>Handle the typed error and show which item needs attention.</td>
+</tr>
+<tr>
+<td>Test author</td>
+<td>Record the rejected order in <a href="examples/orders/checks.json">checks.json</a> and verify the response across CLI, REST and MCP.</td>
+</tr>
+</tbody>
+</table>
+<p>If the error gains a second piece of information, OCaml flags incompatible
+uses when you recompile. Exhaustiveness warnings point to missing cases
+in pattern matches. The compiler cannot tell whether the stock threshold
+should be 10 or 100. The shared example catches that mistake.</p>
+<p>Use <code>uf diff</code> to review changes to the published contract and <code>uf check</code>
+to replay examples. Teams using BotBoard can record ownership, decisions
+and test evidence on the board. UF works independently of BotBoard.</p>
+<h3 id="where-the-same-code-runs">Where the same code runs</h3>
+<p>Use a direct call for fast domain tests, <code>uf run</code> for a local command and
+<code>uf serve</code> for an API. The same native executable also runs <code>uf worker</code>
+for the optional PostgreSQL job queue. Build for the target OS and CPU
+when moving between a laptop, server and container. You choose the database
+and deployment environment.</p>
+<p>Execution is part of the contract. The <a href="examples/platform/functions.ml">platform example</a>
+shares one calculation across an async quote, a durable estimate and a
+one-off scheduled job. Each declares the behavior its callers should
+expect. A quote returns a value. A job returns a run ID. A worker can
+finish that job after the submitting process exits.</p>
 <h2 id="call-functions-from-the-terminal">Call functions from the terminal</h2>
 <p>After <code>uf build</code>, run these in the project directory. The local command
 uses the compiled application directly. You can leave the HTTP server off.</p>
@@ -130,16 +218,6 @@ CLI. UF leaves these functions out of the MCP tool list.</p>
 <h2 id="configure-a-native-function">Configure a native function</h2>
 <p>Edit <a href="examples/functions.ml">functions.ml</a>. Use <code>let%universal</code> for each
 function you want to publish. Ordinary <code>let</code> helpers stay private.</p>
-<pre><code class="language-ocaml">type request = { total : int; people : int }
-type receipt = { each : int; remainder : int }
-
-let%universal split : request -&gt; (receipt, string) result =
- fun q -&gt;
-  if q.total &lt; 0 || q.people &lt;= 0 then Error &quot;Invalid group or total&quot;
-  else Ok { each = q.total / q.people; remainder = q.total mod q.people }
-[@@description &quot;Split whole credits evenly and report the remainder.&quot;]
-[@@scope &quot;quote:read&quot;]
-</code></pre>
 <p>The build discovers each marked declaration and derives codecs and schemas
 from the records. Add another declaration to publish another function.
 Use named records for input and output. Rebuild and
@@ -416,6 +494,7 @@ the result. The playground has a <strong>Refresh run</strong> button. MCP adds
 and operation with different arguments, schedule or build returns HTTP 409.</p>
 <ul>
 <li><strong>Schedule</strong> with <code>uf run later --units 3 --price 4 --key order-18 --at $(($(date +%s)+30))</code>.
+  This schedules one run. Start <code>uf worker</code> in the same project to process it when due.
   HTTP uses <code>X-UF-Run-At</code> in Unix seconds. Public scheduled tools use
   <code>run_at</code>. The sample selects HTTP exposure for <code>later</code>.</li>
 <li><strong>Review</strong> with <code>uf run review --units 3 --price 4 --key order-19</code>.
@@ -428,7 +507,8 @@ and operation with different arguments, schedule or build returns HTTP 409.</p>
   Retries require <code>[@@idempotent]</code>. The developer must make repeated
   effects safe. A single run ID can still involve multiple attempts.</li>
 </ul>
-<p>The platform example sets <code>"durable": true</code> in <a href="examples/platform/uf.json">uf.json</a>
+<p>Recurring schedules and independent job identities are outside UF 0.5.
+The platform example sets <code>"durable": true</code> in <a href="examples/platform/uf.json">uf.json</a>
 and installs <a href="examples/platform/platform.sql">platform.sql</a> when creating
 its database. Use a fresh example database. Building applies no migrations.
 Stop the sample with <code>docker compose -p uf-exec down</code>.</p>
@@ -730,7 +810,7 @@ and a <code>~submit</code> callback with <code>~key</code> and optional scheduli
 <tbody>
 <tr>
 <td>401</td>
-<td>Mint a fresh token in the directory where you started the server.</td>
+<td>Use a fresh token from the configured issuer or run <code>uf token</code> in the local demo directory.</td>
 </tr>
 <tr>
 <td>403</td>
@@ -742,7 +822,7 @@ and a <code>~submit</code> callback with <code>~key</code> and optional scheduli
 </tr>
 <tr>
 <td>422</td>
-<td>Check required fields and types. Send integers without quotes.</td>
+<td>Inspect the declared business error or check required fields and types.</td>
 </tr>
 <tr>
 <td>502</td>
