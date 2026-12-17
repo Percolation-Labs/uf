@@ -16,7 +16,8 @@ import time
 import urllib.request
 from pathlib import Path
 
-from runtime import cli
+from runtime import cli, client, development
+from runtime import config as project_config
 
 ROOT = Path(__file__).resolve().parent
 OUT = Path(".uf")
@@ -80,9 +81,8 @@ def schema(config, offline, update):
     if not config.get("mount"):
         return {}
     if not offline:
-        req = urllib.request.Request(
-            base + "/", headers={"Authorization": "Bearer " + token("sam", "")}
-        )
+        bearer = os.environ["UF_TOKEN"] if "auth" in config else token("sam", "")
+        req = urllib.request.Request(base + "/", headers={"Authorization": "Bearer " + bearer})
         with urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect).open(
             req, timeout=5
         ) as r:
@@ -102,7 +102,7 @@ def schema(config, offline, update):
 
 
 def mounted(config, offline, update=False):
-    if not config:
+    if not (config.keys() - {"auth"}):
         return 'let base = ""\nlet functions _ = []\n'
     rpc = schema(config, offline, update)
     code = ["let base = " + json.dumps(config["postgrest"])]
@@ -125,41 +125,10 @@ let {name} token q =
  ~description:{json.dumps(desc.get("summary", name), ensure_ascii=False)}
  ~input:(Ppx_deriving_jsonschema_runtime.json_schema {inp}_jsonschema)
  ~output:(Ppx_deriving_jsonschema_runtime.json_schema {out}_jsonschema)
- {inp}_of_yojson {out}_to_yojson ({name} token)""")
+ {inp}_of_yojson {out}_to_yojson (Operation.map_error (fun s -> Domain.Invalid s) ({name} token))""")
     if not registrations:
         return "\n".join(code + ["let functions _ = []\n"])
     return "\n".join(code + ["let functions token = [" + ";\n".join(registrations) + "]\n"])
-
-
-def client(entries):
-    if any(t["execution"] not in {"immediate", "stream"} for t in entries):
-        yield "type uf_receipt = { run_id : string; state : string } [@@deriving yojson]"
-    for t in entries:
-        name = ident(t["name"])
-        if name == "mcp":
-            raise SystemExit("mcp is a reserved route")
-        for kind in ("input", "output"):
-            obj = t[kind]
-            if set(obj["properties"]) != set(obj["required"]):
-                raise SystemExit("Optional fields are unsupported")
-            yield f"type {name}_{kind} = " + record(
-                {k: v["type"] for k, v in obj["properties"].items()}
-            )
-        mode = t["execution"]
-        if mode == "stream":
-            yield f"""let {name} ~stream q =
-  stream "/{name}" ({name}_input_to_yojson q) {name}_output_of_yojson"""
-        elif mode != "immediate":
-            at = "~at " if mode == "scheduled" else ""
-            yield f"""let {name} ~submit ~key {at}q =
-  let open Lwt.Syntax in
-  let+ raw=submit ~key {at}"/{name}" ({name}_input_to_yojson q) in
-  uf_receipt_of_yojson raw"""
-        else:
-            yield f"""let {name} ~post q =
-  let open Lwt.Syntax in
-  let+ raw = post "/{name}" ({name}_input_to_yojson q) in
-  {name}_output_of_yojson raw"""
 
 
 def fingerprint(code):
@@ -170,6 +139,7 @@ def fingerprint(code):
 
 
 def build(config, offline):
+    oidc = project_config.identity(config)
     code = mounted(config, offline)
     APP.mkdir(parents=True, exist_ok=True)
     for p in (ROOT / "runtime").iterdir():
@@ -182,8 +152,13 @@ def build(config, offline):
         raise SystemExit("Expected requests.json to map operation IDs to objects")
     encoded = json.dumps(json.dumps(samples))
     durable = config.get("durable") is True
+    if oidc != "None":
+        docs = docs.replace(
+            "Run <code>uf token</code> in your project directory. Paste the one-hour token below.",
+            "Paste an access token from your configured identity provider.",
+        )
     (APP / "page.ml").write_text(
-        f'let durable = {str(durable).lower()}\nlet build = "{fingerprint(code)}"\n'
+        f'let oidc : (string * string * string) option = {oidc}\nlet durable = {str(durable).lower()}\nlet build = "{fingerprint(code)}"\n'
         + "let html = {ufpage|"
         + docs
         + "|ufpage}\nlet samples = Yojson.Safe.from_string "
@@ -201,7 +176,7 @@ def build(config, offline):
     entries = json.loads(catalog)
     if samples.keys() - {e["name"] for e in entries}:
         raise SystemExit("Unknown operation ID in requests.json")
-    (APP / "client.ml").write_text("\n".join(client(entries)) + "\n")
+    (APP / "client.ml").write_text("\n".join(client.generate(entries, ident)) + "\n")
     subprocess.run(run + ["main.exe"], cwd=APP, check=True)
     for name, data in [
         ("openapi", json.loads(api)),
@@ -212,24 +187,22 @@ def build(config, offline):
     embedded = api.replace("<", r"\u003c")
     page = docs.replace("<!--catalog-->", embedded)
     (OUT / "index.html").write_text(page)
+    (OUT / "auth.json").write_text(json.dumps(config.get("auth")))
     shutil.copy(APP / "client.ml", OUT)
     shutil.copy(binary, OUT / "next")
     (OUT / "next").replace(OUT / "server")
-    print(
-        "Built",
-        ", ".join(t["name"] for t in entries),
-        "→ .uf/",
-    )
+    print("Built", ", ".join(t["name"] for t in entries), "→ .uf/")
 
 
 def main():
     os.umask(0o077)
     parser = argparse.ArgumentParser(prog="uf", description=__doc__)
-    parser.add_argument("--version", action="version", version="uf 0.4.0")
+    parser.add_argument("--version", action="version", version="uf 0.5.0")
     commands = parser.add_subparsers(dest="cmd", required=True)
     init = commands.add_parser("init")
     init.add_argument("directory", type=Path)
     example = init.add_mutually_exclusive_group()
+    example.add_argument("--orders", action="store_true")
     example.add_argument("--bank", action="store_true")
     example.add_argument("--platform", action="store_true")
     call = commands.add_parser("call", help="invoke a built function locally with JSON on stdin")
@@ -244,6 +217,12 @@ def main():
     for name in ("key", "setup", "lock"):
         commands.add_parser(name)
     commands.add_parser("build").add_argument("--offline", action="store_true")
+    commands.add_parser("diff", help="compare the build against a saved functions.json").add_argument(
+        "baseline", type=Path
+    )
+    commands.add_parser("dev", help="build, serve and reload on edits").add_argument(
+        "--port", type=int, default=8787
+    )
     commands.add_parser("serve").add_argument("--port", type=int, default=8787)
     auth = commands.add_parser("token")
     auth.add_argument("subject", nargs="?", default="sam")
@@ -251,7 +230,10 @@ def main():
     args, payload = cli.parse(parser, commands, OUT / "functions.json")
     if args.cmd == "init":
         args.directory.mkdir()
-        if args.platform or args.bank:
+        if args.orders:
+            for file in ["functions.ml", "requests.json", "checks.json"]:
+                shutil.copy(ROOT / "examples/orders" / file, args.directory)
+        elif args.platform or args.bank:
             source = ROOT / "examples" / ("platform" if args.platform else "bank")
             files = ["functions.ml", "uf.json", "compose.yaml", "init.sql"]
             files += ["platform.sql", "checks.json"] if args.platform else ["uf.lock", "requests.json"]
@@ -260,6 +242,10 @@ def main():
         else:
             shutil.copy(ROOT / "examples/functions.ml", args.directory)
         (args.directory / ".gitignore").write_text(".uf/\n.env\n")
+    elif args.cmd == "diff":
+        development.diff(args.baseline)
+    elif args.cmd == "dev":
+        development.watch(ROOT / "uf", args.port)
     elif args.cmd == "setup":
         subprocess.run(
             ["opam", "install", "--deps-only", str(ROOT / "runtime/uf.opam")],
@@ -268,21 +254,15 @@ def main():
     elif args.cmd == "key":
         key()
     elif args.cmd == "token":
+        if "auth" in project_config.project():
+            raise SystemExit("Use an access token issued by your OIDC provider")
         entries = json.loads((OUT / "functions.json").read_text())
         scopes = sorted({f["scope"] for f in entries})
         print(token(args.subject, " ".join(scopes) if args.scopes is None else args.scopes))
-    elif args.cmd in {
-        "check",
-        "call",
-        "worker",
-        "agent",
-        "status",
-        "approve",
-        "reject",
-    }:
+    elif args.cmd in {"check", "call", "worker", "agent", "status", "approve", "reject"}:
         if args.cmd in {"check", "call", "agent", "status"} and not os.getenv("UF_TOKEN"):
             raise SystemExit("Set UF_TOKEN to a bearer JWT")
-        os.environ["UF_SECRET"] = key()
+        project_config.credentials(OUT, key)
         if args.cmd == "check":
             os.execv(sys.executable, [sys.executable, ROOT / "runtime/verify.py"])
         params = []
@@ -301,10 +281,10 @@ def main():
             raise SystemExit(result.returncode)
         os.execv(OUT / "server", ["uf", args.cmd, *params])
     elif args.cmd == "serve":
-        os.environ["UF_SECRET"] = key()
+        project_config.credentials(OUT, key)
         os.execv(OUT / "server", ["uf", "serve", str(args.port)])
     else:
-        config = json.loads(Path("uf.json").read_text()) if Path("uf.json").exists() else {}
+        config = project_config.project()
         if args.cmd == "lock":
             if not config:
                 raise SystemExit("Expected uf.json")

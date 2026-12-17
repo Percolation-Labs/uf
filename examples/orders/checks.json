@@ -1,0 +1,6 @@
+[
+  {"operation": "preview", "input": {"customer": "Sam", "delivery": {"city": "Bath", "postcode": "BA1"}, "items": [{"sku": "tea", "quantity": 3}], "priority": "Normal"}, "expected": {"destination": {"city": "Bath", "postcode": "BA1"}, "priority": "Normal", "units": 3}},
+  {"operation": "preview", "input": {"customer": "Sam", "delivery": {"city": "Bath", "postcode": "BA1"}, "items": [{"sku": "tea", "quantity": 3}], "priority": "Normal", "notes": "Gift"}, "expected": {"destination": {"city": "Bath", "postcode": "BA1"}, "priority": "Normal", "units": 3, "note": "Gift"}},
+  {"operation": "preview", "input": {"customer": "Sam", "delivery": {"city": "Bath", "postcode": "BA1"}, "items": [], "priority": "Normal"}, "error": {"code": "Empty_order"}},
+  {"operation": "preview", "input": {"customer": "Sam", "delivery": {"city": "Bath", "postcode": "BA1"}, "items": [{"sku": "tea", "quantity": 11}], "priority": "Normal"}, "error": {"code": "Insufficient_stock", "details": "tea"}}
+]

@@ -11,7 +11,12 @@ let tool pending dispatch t =
           (fun () ->
             let+ result = dispatch t.name args key at in
             match result with
-            | Error msg -> Tool.error_text msg
+            | Error (Domain.Invalid msg) -> Tool.error_text msg
+            | Error (Domain.Rejected _ as err) ->
+                {
+                  (Tool.error_text (Domain.render err)) with
+                  structured_content = Some (Domain.body err);
+                }
             | Ok (Invoke.Value (_, value)) -> Tool.Typed.result Fun.id value
             | Ok (Invoke.Items _) -> Tool.error_text "Use HTTP streaming");
       Error "deferred")

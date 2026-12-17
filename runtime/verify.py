@@ -7,11 +7,12 @@ import subprocess
 import time
 import urllib.request
 from pathlib import Path
+from urllib.error import HTTPError
 
 SERVER = ".uf/server"
 
 
-def post(base, path, payload, controls):
+def post(base, path, payload, controls, rejected=False):
     req = urllib.request.Request(
         base + path,
         json.dumps(payload).encode(),
@@ -21,8 +22,25 @@ def post(base, path, payload, controls):
             **controls,
         },
     )
-    with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=15) as response:
-        return response.read().decode()
+    try:
+        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(
+            req, timeout=15
+        ) as response:
+            if rejected:
+                raise ValueError("expected HTTP 422")
+            return response.read().decode()
+    except HTTPError as error:
+        if rejected and error.code == 422:
+            return error.read().decode()
+        raise
+
+
+def check_missing_fields(base, entry, args):
+    for field in entry["input"]["required"]:
+        incomplete = {k: v for k, v in args.items() if k != field}
+        rejection = json.loads(post(base, "/" + entry["name"], incomplete, {}, True))
+        if rejection.get("error") != "Invalid arguments":
+            raise ValueError(f"expected validation failure without {field}")
 
 
 def check(base, case, entry):
@@ -34,6 +52,9 @@ def check(base, case, entry):
     headers = {}
     extra = {}
     deferred = entry["execution"] not in ("stream", "immediate")
+    rejected = "error" in case
+    if rejected and (not entry.get("errors") or "expected" in case):
+        raise ValueError("expected a single declared business error")
     if deferred:
         if "expected" in case:
             raise ValueError("deferred checks compare run IDs only")
@@ -41,8 +62,18 @@ def check(base, case, entry):
         if entry["execution"] == "scheduled":
             extra["run_at"] = case["at"]
             headers["X-UF-Run-At"] = env["UF_AT"] = str(case["at"])
-    raw = subprocess.check_output([SERVER, "call", name], input=json.dumps(args), text=True, env=env)
-    remote = post(base, "/" + name, args, headers)
+    call = subprocess.run(
+        [SERVER, "call", name],
+        input=json.dumps(args),
+        text=True,
+        env=env,
+        capture_output=True,
+        check=False,
+    )
+    if call.returncode != int(rejected):
+        raise ValueError("unexpected local exit status")
+    raw = call.stderr if rejected else call.stdout
+    remote = post(base, "/" + name, args, headers, rejected)
     parse = json.loads
     if entry["execution"] == "stream":
 
@@ -57,12 +88,17 @@ def check(base, case, entry):
             "id": 1,
             "params": {"name": name, "arguments": args | extra},
         }
-        observations.append(json.loads(post(base, "/mcp", message, {}))["result"]["structuredContent"])
+        result = json.loads(post(base, "/mcp", message, {}))["result"]
+        if result.get("isError", False) != rejected:
+            raise ValueError("unexpected MCP error state")
+        observations.append(result["structuredContent"])
     if deferred:
         ids = {item["run_id"] for item in observations}
         if len(ids) != 1:
             raise ValueError("deferred checks compare run IDs only")
-    elif any(item != case["expected"] for item in observations):
+    elif any(
+        item != ({"error": case["error"]} if rejected else case["expected"]) for item in observations
+    ):
         raise ValueError("response differs from expected result")
     print(
         name,
@@ -93,9 +129,14 @@ def main():
                     time.sleep(0.03)
             else:
                 raise ValueError("server unavailable")
+            checked = set()
             for i, case in enumerate(cases, 1):
                 try:
-                    check(base, case, entries[case["operation"]])
+                    name = case["operation"]
+                    check(base, case, entries[name])
+                    if name not in checked:
+                        check_missing_fields(base, entries[name], case["input"])
+                        checked.add(name)
                 except (
                     TypeError,
                     KeyError,

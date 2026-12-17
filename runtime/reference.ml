@@ -101,7 +101,14 @@ let path t =
               ("404", response "Missing");
               ("502", response "RPC error");
               ("400", response "Malformed JSON");
-              ("422", response "Invalid arguments");
+              ( "422",
+                if t.errors = [] then response "Invalid arguments"
+                else
+                  `Assoc
+                    [
+                      ("description", `String "Invalid arguments or a declared business error");
+                      ("content", content (Domain.schema t.errors));
+                    ] );
               ("500", response "Contract failure");
             ] );
       ]
@@ -115,7 +122,7 @@ let openapi entries =
   `Assoc
     [
       ("openapi", `String "3.1.0");
-      ("info", `Assoc [ ("title", `String "Universal Functions"); ("version", `String "0.4.0") ]);
+      ("info", `Assoc [ ("title", `String "Universal Functions"); ("version", `String "0.5.0") ]);
       ( "components",
         `Assoc
           [
@@ -128,6 +135,13 @@ let openapi entries =
                         ("type", `String "http");
                         ("scheme", `String "bearer");
                         ("bearerFormat", `String "JWT");
+                        ( "description",
+                          `String
+                            (match Page.oidc with
+                            | None -> "Local access token issued by uf token"
+                            | Some (issuer, audience, scope) ->
+                                Printf.sprintf "RS256 access token from %s for %s with grants in %s"
+                                  issuer audience scope) );
                       ] );
                 ] );
           ] );

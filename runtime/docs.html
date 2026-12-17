@@ -10,7 +10,7 @@
 [hidden]{display:none!important}
 body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
 a{color:inherit;text-decoration:none}
-button,input,.link{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:10px 13px;min-width:0}
+button,input,select,textarea,.link{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:10px 13px;min-width:0}
 button,.link{display:inline-flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;font-size:13px;font-weight:550}
 button:hover,.link:hover,input:focus{border-color:var(--accent)}
 button:disabled{opacity:.6;cursor:wait}
@@ -88,7 +88,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;padding:21px;margin:0;min-height
 .caption{border-top:1px solid #37384c;padding:11px 18px;font:11px/1.55 var(--mono);color:#bfc1d8;overflow-wrap:anywhere}
 .run{align-items:flex-end;margin-top:18px}
 .run label{display:grid;gap:6px;flex:1;min-width:100px;font:12px/1.5 var(--mono);overflow-wrap:anywhere}
-.run input{font-size:14px}
+.run input,.run select,.run textarea{font-size:14px;width:100%}.run textarea{resize:vertical;line-height:1.45}
 @media(max-width:1160px){.layout{gap:3vw}.grid{gap:20px}aside{padding-right:16px}.tabs{padding:0 7px}.tabs button{font-size:12px;padding-inline:4px}}
 @media(max-width:990px){.layout{display:block}aside{position:static;padding:22px 0 0}aside:after,nav{display:none}main{padding-top:26px}.layout:has(#search[hidden]) main{margin:0 auto}}
 @media(max-width:760px){.grid{grid-template-columns:1fr}#wave{display:none}#intro{max-width:none}.bar .row{gap:7px}.brand{font-size:16px}.logo{width:30px;height:30px;font-size:25px}.link{font-size:12px}.bar{min-height:60px}.bar .link{padding:8px 10px}#theme{padding:8px}section{padding:18px}.row{gap:8px}h3{margin-top:20px;font-size:30px}.tabs{gap:2px}pre{padding:16px;font-size:13px}#filters button{font-size:13px;padding:9px 6px}.tag{margin-left:0}}
@@ -141,12 +141,46 @@ function button(parent,title,action){
  const b=add(parent,'button',title);b.type='button';b.onclick=action;return b
 }
 function example(schema){
- return Object.fromEntries(Object.entries(schema.properties).map(([k,v])=>[k,v.example??(v.type==='integer'?1:'string')]))
+ if(schema.enum)return schema.enum[0];
+ if(schema.type==='object')return Object.fromEntries(Object.entries(schema.properties).filter(([k])=>schema.required.includes(k)).map(([k,v])=>[k,example(v)]));
+ if(schema.type==='array')return [example(schema.items)];
+ if(schema.type==='boolean')return true;
+ return schema.type==='string'?'string':1
+}
+function labelType(v){
+ if(v.enum)return v.enum.join(' | ');
+ if(v.type==='array')return labelType(v.items)+'[]';
+ return v.type
 }
 function fields(parent,title,schema){
  const box=add(parent,'div','','fields');add(box,'small',title);
  for(const [key,v] of Object.entries(schema.properties)){
-  const row=add(box,'div',key,'field');add(row,'span',v.type+(schema.required.includes(key)?' · required':''))
+  const row=add(box,'div',key,'field');add(row,'span',labelType(v)+(schema.required.includes(key)?' · required':' · optional'));
+  const nested=v.type==='array'?v.items:v;
+  if(nested.type==='object'){
+   const inner=add(box,'details');add(inner,'summary',key+' fields');fields(inner,'',nested)
+  }
+ }
+}
+function inputField(form,body,name,v,required,update){
+ const nested=['object','array'].includes(v.type), numeric=['integer','number'].includes(v.type);
+ const choices=v.enum??(v.type==='boolean'?['true','false']:null);
+ const label=add(form,'label',name+(required?'':' (optional)'));
+ const el=add(label,choices?'select':nested?'textarea':'input');
+ el.required=required;el.name=name;
+ if(choices){
+  if(!required)add(el,'option','');
+  for(const value of choices)add(el,'option',value)
+ }else if(nested){label.style.flexBasis='100%';el.rows=4}
+ else if(numeric){el.type='number';el.step=v.type==='integer'?'1':'any'}
+ el.value=body[name]===undefined?'':nested?JSON.stringify(body[name],null,2):String(body[name]);
+ el.oninput=()=>{
+  el.setCustomValidity('');
+  try{
+   if(!required&&el.value==='')delete body[name];
+   else body[name]=numeric?el.valueAsNumber:nested?JSON.parse(el.value):v.type==='boolean'?el.value==='true':el.value;
+   update()
+  }catch{el.setCustomValidity('Enter valid JSON')}
  }
 }
 function highlight(pre,text){
@@ -190,8 +224,9 @@ function panel(parent,path,input,output,headers,op){
   if(queued){flags.push('--key='+quote(controls['Idempotency-Key']));reserved.add('key')}
   if('X-UF-Run-At' in controls){flags.push('--at='+quote(controls['X-UF-Run-At']));reserved.add('at')}
   for(const name of Object.keys(input.properties)){
+   if(!Object.hasOwn(body,name))continue;
    const flag=reserved.has(name)?'field.'+name:name.replaceAll('_','-');
-   flags.push('--'+flag+'='+quote(body[name]))
+   flags.push('--'+flag+'='+quote(typeof body[name]==='object'?JSON.stringify(body[name]):body[name]))
   }
   show('CLI',flags.join(' '),'Run in the project directory with UF_TOKEN set.')
  }
@@ -208,8 +243,7 @@ function panel(parent,path,input,output,headers,op){
  if(offline)return;
  const form=add(wrap,'form','','run');
  for(const [name,v] of Object.entries(input.properties)){
-  const el=add(add(form,'label',name),'input');el.name=name;el.type=v.type==='integer'?'number':'text';
-  el.required=true;el.value=body[name];el.oninput=()=>{body[name]=el.type==='number'?el.valueAsNumber:el.value;updateExample()}
+  inputField(form,body,name,v,input.required.includes(name),updateExample)
  }
  for(const param of params){
   const field=add(add(form,'label',param.name),'input');field.value=controls[param.name];field.required=true;
@@ -251,6 +285,14 @@ function section(path,op,headers){
  const input=op.requestBody.content['application/json'].schema,output=Object.values((op.responses[200]||op.responses[202]).content)[0].schema;
  fields(meta,'Request body',input);fields(meta,op.responses[202]?'Receipt · 202':op['x-execution']==='stream'?'Stream item · NDJSON':'Response · 200',output);
  if(op.responses[202]){add(meta,'p','Required headers: '+op.parameters.map(p=>p.name).join(', '));fields(meta,'Completed result',op['x-result-schema'])}
+ const errors=op.responses[422]?.content?.['application/json']?.schema.properties.error.oneOf;
+ if(errors){
+  const box=add(meta,'div','','fields');add(box,'small','Business errors · 422');
+  for(const item of errors.filter(e=>e.properties)){
+   const row=add(box,'div',item.properties.code.const,'field');
+   if(item.properties.details)add(row,'span',labelType(item.properties.details))
+  }
+ }
  const details=add(meta,'details');add(details,'summary','Error responses');
  for(const [code,r] of Object.entries(op.responses))if(code!=='200'&&code!=='202')add(details,'p',code+' · '+r.description);
  panel(grid,path,input,output,headers,op);return section

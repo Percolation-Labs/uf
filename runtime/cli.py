@@ -12,6 +12,12 @@ class Once(argparse.Action):
         setattr(namespace, self.dest, values)
 
 
+def boolean(value):
+    if value not in ("true", "false"):
+        raise argparse.ArgumentTypeError("expected true or false")
+    return value == "true"
+
+
 def function_parser(commands, entry):
     mode = entry.get("execution", "immediate")
     description = entry["description"]
@@ -40,9 +46,18 @@ def function_parser(commands, entry):
         parser.add_argument(
             *flags,
             dest="field_" + name,
-            type={"integer": int, "string": str}[kind],
+            type={
+                "integer": int,
+                "string": str,
+                "boolean": boolean,
+                "number": float,
+                "object": json.loads,
+                "array": json.loads,
+            }[kind],
+            choices=schema.get("enum"),
+            help=" | ".join(schema["enum"]) if "enum" in schema else None,
             metavar=kind.upper(),
-            required=True,
+            required=name in entry["input"]["required"],
             action=Once,
         )
 
@@ -73,6 +88,10 @@ def parse(parser, commands, catalog):
     args = parser.parse_args()
     if not hasattr(args, "fields"):
         return args, None
-    payload = {name: getattr(args, "field_" + name) for name in args.fields}
+    payload = {
+        name: getattr(args, "field_" + name)
+        for name in args.fields
+        if getattr(args, "field_" + name) is not None
+    }
     args.cmd = "call"
     return args, json.dumps(payload).encode()

@@ -16,7 +16,7 @@ let export () =
 
 let mcp actor entries msg =
   let pending = ref None in
-  let server = Server.create ~name:"uf" ~version:"0.4.0" () in
+  let server = Server.create ~name:"uf" ~version:"0.5.0" () in
   let server =
     Result.get_ok
       (Server.add_tools server
@@ -47,7 +47,7 @@ let invoke actor entries req args =
       (header req "X-UF-Run-At")
   in
   match result with
-  | Error message -> error 422 message
+  | Error message -> json 422 (Domain.body message)
   | Ok (Invoke.Value (code, body)) -> json code body
   | Ok (Invoke.Items seq) ->
       Dream.stream
@@ -76,14 +76,12 @@ let dispatch token actor req =
   | _ -> error 404 "Unknown route"
 
 let serve port =
-  let verify = Auth.jwt ~secret:(Sys.getenv "UF_SECRET") ~issuer:"uf-local" ~audience:"uf" in
   let handler req =
     match Dream.headers req "Authorization" with
     | [ s ] when String.starts_with ~prefix:"Bearer " s -> (
         let token = String.sub s 7 (String.length s - 7) in
-        match verify token with
-        | Some scopes -> dispatch token scopes req
-        | _ -> error 401 "Unauthorized")
+        let* actor = Auth.verify token in
+        match actor with Some scopes -> dispatch token scopes req | _ -> error 401 "Unauthorized")
     | _ -> error 401 "Unauthorized"
   in
   let secure req =

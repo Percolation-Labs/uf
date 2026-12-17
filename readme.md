@@ -5,11 +5,15 @@ to get a CLI command, a REST endpoint, an MCP tool for eligible operations,
 a typed client and an interactive OpenAPI reference. Start with a single
 file. Add PostgreSQL for live grants or durable work.
 
-[CLI](#call-functions-from-the-terminal) · [Serve and connect MCP](#serve-the-api-and-connect-an-mcp-client) · [Durable jobs](#submit-once-across-transports) · [PostgREST](#mount-postgrest) · [Design](design.md)
+[Orders and errors](#model-orders-and-errors) · [OIDC](#connect-keycloak-or-another-oidc-issuer) · [CLI](#call-functions-from-the-terminal) · [Serve and connect MCP](#serve-the-api-and-connect-an-mcp-client) · [Durable jobs](#submit-once-across-transports) · [PostgREST](#mount-postgrest) · [Design](design.md)
 
 ## Start with one function
 
-Install UF 0.4 with Homebrew.
+For the 0.5 orders example, external authentication and developer commands,
+use this checkout. From its root, run `export PATH="$PWD:$PATH"` and confirm
+`uf --version` prints `uf 0.5.0`.
+
+The public Homebrew formula currently installs 0.4.
 
 ```sh
 brew tap percolation-labs/uf https://github.com/Percolation-Labs/uf.git
@@ -20,8 +24,7 @@ uf --version
 If Homebrew asks for trust, review [the formula](Formula/uf.rb), then run
 `brew trust --formula percolation-labs/uf/uf` and retry the install.
 
-For a source install, clone the repository and run `export PATH="$PWD:$PATH"`
-from its root. The build driver uses Python 3.13 and opam. The server runs as a native OCaml executable.
+The build driver uses Python 3.13 and opam. The server runs as a native OCaml executable.
 Use an active opam switch (tested on OCaml 5.4.1).
 If you are new to opam, run `opam init --bare` and
 `opam switch create uf-demo 5.4.1` first.
@@ -136,7 +139,7 @@ let%universal split : request -> (receipt, string) result =
 
 The build discovers each marked declaration and derives codecs and schemas
 from the records. Add another declaration to publish another function.
-Keep the records flat, with required string or integer fields. Rebuild and
+Use named records for input and output. Rebuild and
 restart after changing the code, description or scope.
 
 | You write | The build generates |
@@ -153,6 +156,153 @@ Give each entry point the permissions needed for the work it performs.
 **Upgrading from 0.1** — use the declaration above, remove the explicit
 deriving attributes and registration list, and move the scope onto each
 function. Run `uf setup`, rebuild and restart. Existing names keep their routes.
+
+## Model orders and errors
+
+The [orders example](examples/orders/functions.ml) runs without Docker, a database
+or an identity provider. Start in a fresh directory with UF 0.5.
+
+```sh
+uf init --orders orders
+cd orders
+uf build
+export UF_TOKEN="$(uf token sam)"
+uf run preview --customer Sam --priority Urgent \
+  --delivery '{"city":"Bath","postcode":"BA1"}' \
+  --items '[{"sku":"tea","quantity":3}]'
+uf check
+uf dev --port 8789
+```
+
+The result includes three units, the chosen priority and the destination.
+Open [the playground](http://127.0.0.1:8789/docs) and use a token from this
+project. Change the quantity to 11 and run the request again. You can also
+inspect the [offline reference](examples/orders/reference.html) and
+[OpenAPI contract](examples/orders/openapi.json).
+
+```ocaml
+type priority = Normal | Urgent
+type address = { city : string; postcode : string }
+type item = { sku : string; quantity : int }
+type order = {
+  customer : string;
+  delivery : address;
+  items : item list;
+  priority : priority;
+  notes : string option;
+}
+
+type order_error =
+  | Empty_order
+  | Invalid_quantity of string
+  | Insufficient_stock of string
+```
+
+The operation's signature is `order -> (receipt, order_error) result`.
+The compiler follows the types referenced by the input, output and error.
+Declare named types separately, in dependency order. Keep input and output
+records at the top level of each function signature.
+
+| OCaml field | JSON and generated CLI |
+| --- | --- |
+| `int`, `float`, `bool`, `string` | Scalar values. Boolean flags take `true` or `false`. |
+| Nested record | Object. Pass the CLI a quoted JSON object. |
+| `item list` | Array. Pass the CLI a quoted JSON array. |
+| `Normal \| Urgent` | Case-sensitive string enum, such as `"Urgent"`. |
+| `string option` | Omit the field or flag for `None`. Explicit JSON `null` is invalid. |
+
+Use a named variant for typed errors on synchronous or Lwt immediate
+functions. Each constructor takes zero or one payload. A rejected order
+produces the following body.
+
+```json
+{"error":{"code":"Insufficient_stock","details":"tea"}}
+```
+
+HTTP returns 422. The CLI writes the JSON to stderr and exits with code 1.
+MCP sets `isError` and includes the body in `structuredContent` and text.
+Input validation errors retain the string format, such as
+`{"error":"Invalid arguments"}`. The OpenAPI 422 response describes both.
+For streams and deferred operations, keep the existing string error type.
+
+In the generated OCaml client, supply a `~post` callback that returns
+`(status, body)` in Lwt for a function with typed errors. Match a failure
+with ``Error (`Domain (Insufficient_stock sku))``. Other failures are tagged
+`Decode` or `Http`. Functions with string errors keep the body-only callback.
+See the [compiled consumer test](test/contracts.py).
+
+## Connect Keycloak or another OIDC issuer
+
+UF verifies bearer access tokens. Your provider handles login, consent,
+token issuance and renewal. With a Keycloak realm named `shop`, configure
+an audience mapper for `uf-orders` and a client scope named `orders:read`
+that is included in the token's scope. In the orders project add `uf.json`.
+
+```json
+{
+  "auth": {
+    "issuer": "https://auth.example.com/realms/shop",
+    "audience": "uf-orders",
+    "scope_claim": "scope"
+  }
+}
+```
+
+Replace the issuer with your realm's exact issuer URL. Use HTTPS. Plain HTTP
+is allowed for local tests on `127.0.0.1`. Run `uf build` and restart the
+service. Supply the provider's access token as `UF_TOKEN` for local commands,
+as `Authorization: Bearer <token>` for HTTP and MCP, or paste it into the
+playground. Use your secret manager to set the environment variable.
+`uf token` is disabled when external authentication is configured.
+
+- The verifier reads the issuer's [discovery document](https://www.keycloak.org/securing-apps/oidc-layers)
+  and loads signing keys from a same-origin `jwks_uri`. It accepts RS256
+  access tokens with a `kid`, an `at+jwt` or `application/at+jwt` header
+  type, or the Keycloak access-token marker `typ: Bearer` in the payload
+  with a JWT or absent header type. ID tokens and opaque tokens are unsupported.
+- The signed issuer must match exactly. The audience must equal the configured
+  value or include it in an array. UF requires a nonempty subject and expiry
+  and checks `nbf` when supplied. Set `scope_claim` to a top-level claim
+  containing a space-separated string or a list of strings.
+- Invalid credentials return HTTP 401. A valid caller lacking the operation
+  scope receives HTTP 403 on a direct REST call. Discovery hides the operation.
+  The CLI's static help describes the build. Execution always checks grants.
+- External authentication works without a database. A mounted PostgREST
+  service must independently accept the issuer's tokens, expose the expected
+  capabilities RPC and enforce row permissions. Set `UF_TOKEN` for online
+  lock and build operations against such a mount. The included database
+  demos use local credentials. The demo durable queue requires local auth.
+
+Run `python3 test/keycloak.py` from the checkout with Docker to issue and use
+a real service account token in a temporary realm. Run `uv run test/oidc.py`
+for local key rotation and rejection cases.
+
+## Develop and check compatibility
+
+`uf dev` watches `functions.ml`, `uf.json`, `uf.lock` and `requests.json`.
+It stops the current server before rebuilding, then serves the new build.
+On a build failure it prints the error and waits for another edit. Use
+`uf serve` to serve the last build without watching files.
+
+```sh
+uf build
+cp .uf/functions.json baseline.json
+# Edit functions.ml and rebuild
+uf build
+uf diff baseline.json
+```
+
+`uf diff` exits with code 1 for potential breaks. It detects removed operations,
+lost tool access, changed scopes, execution or approval requirements, removed
+input fields, newly required fields, narrowed enums, and changed output or
+error schemas. Output and error comparisons are conservative. The check
+cannot detect changes to handler behavior, issuer settings or database grants.
+
+`uf check` replays [shared examples](examples/orders/checks.json) and removes
+each required top-level input in turn to verify HTTP validation. Use
+`"expected"` for a successful result or `"error"` for the inner business error
+object. Run `uv run test/contracts.py` to exercise a separate compiled OCaml
+client, the watcher and the compatibility check.
 
 ## Run locally, then serve the same build
 
@@ -173,8 +323,8 @@ Compose. PostgreSQL stores grants and durable runs. Async functions and
 streams also work in standalone projects without PostgreSQL.
 
 ```sh
-uf init --platform orders
-cd orders
+uf init --platform platform
+cd platform
 uf key
 docker compose -p uf-exec up -d --wait
 uf build
@@ -185,7 +335,7 @@ uf check
 uf serve --port 8788
 ```
 
-Expect `{"amount":12}` followed by three installment records. In another terminal in `orders`, run `uf token sam`
+Expect `{"amount":12}` followed by three installment records. In another terminal in `platform`, run `uf token sam`
 and paste the token into the [playground](http://127.0.0.1:8788/docs).
 The [offline reference](examples/platform/reference.html) and
 [OpenAPI document](examples/platform/openapi.json) show the same operations.
@@ -389,7 +539,7 @@ the balance. [uf.json](examples/bank/uf.json) selects the RPCs to expose.
   and `bank.accounts` with Sam's balance. These tables stay private.
   Editing the seed file affects fresh databases. Apply SQL directly for live changes.
 
-## How authentication works
+## How local bank authentication works
 
 Run these commands in another terminal in the same bank directory.
 
@@ -514,7 +664,7 @@ call_double
 The `.uf/` directory contains `server`, `functions.json`, `openapi.json`, `mcp.json`,
 `index.html` and `client.ml`. These files describe the whole build.
 The live playground and discovery endpoints show the caller's current access.
-For immediate calls, pass the generated OCaml client a `~post` callback that adds the bearer header,
+For immediate calls with string errors, pass the generated OCaml client a `~post` callback that adds the bearer header,
 accepts a path and JSON body, and returns JSON in Lwt. The client takes a `~stream` callback for streams
 and a `~submit` callback with `~key` and optional scheduling controls for jobs.
 

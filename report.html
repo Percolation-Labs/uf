@@ -11,23 +11,25 @@ a{color:#086358;text-underline-offset:4px}code{font-size:.9em}li{margin:8px 0}
 nav{display:flex;flex-wrap:wrap;gap:8px 18px;font:600 15px system-ui;margin:24px 0}h2{font-size:17px;letter-spacing:.03em;scroll-margin:16px}
 td,th{padding:10px;text-align:left;border-bottom:1px solid #cad3cd}table{width:100%;border-collapse:collapse;font-size:16px}
 body{overflow-wrap:anywhere}pre code{font-size:15px}li{margin-bottom:14px}th{background:#e3ebe3}p code,li code,td code{background:#e5ece4;padding:2px 4px;border-radius:4px}
-</style><small id="top">uf / 0.4.0 &nbsp; · &nbsp; Developer guide</small>
+</style><small id="top">uf / 0.5.0 &nbsp; · &nbsp; Developer guide</small>
 <h1 id="universal-functions">Universal Functions</h1>
 <p>Write a typed OCaml function with a description and a scope. Run <code>uf build</code>
 to get a CLI command, a REST endpoint, an MCP tool for eligible operations,
 a typed client and an interactive OpenAPI reference. Start with a single
 file. Add PostgreSQL for live grants or durable work.</p>
-<p><a href="#call-functions-from-the-terminal">CLI</a> · <a href="#serve-the-api-and-connect-an-mcp-client">Serve and connect MCP</a> · <a href="#submit-once-across-transports">Durable jobs</a> · <a href="#mount-postgrest">PostgREST</a> · <a href="design.md">Design</a></p>
+<p><a href="#model-orders-and-errors">Orders and errors</a> · <a href="#connect-keycloak-or-another-oidc-issuer">OIDC</a> · <a href="#call-functions-from-the-terminal">CLI</a> · <a href="#serve-the-api-and-connect-an-mcp-client">Serve and connect MCP</a> · <a href="#submit-once-across-transports">Durable jobs</a> · <a href="#mount-postgrest">PostgREST</a> · <a href="design.md">Design</a></p>
 <h2 id="start-with-one-function">Start with one function</h2>
-<p>Install UF 0.4 with Homebrew.</p>
+<p>For the 0.5 orders example, external authentication and developer commands,
+use this checkout. From its root, run <code>export PATH="$PWD:$PATH"</code> and confirm
+<code>uf --version</code> prints <code>uf 0.5.0</code>.</p>
+<p>The public Homebrew formula currently installs 0.4.</p>
 <pre><code class="language-sh">brew tap percolation-labs/uf https://github.com/Percolation-Labs/uf.git
 brew install percolation-labs/uf/uf
 uf --version
 </code></pre>
 <p>If Homebrew asks for trust, review <a href="Formula/uf.rb">the formula</a>, then run
 <code>brew trust --formula percolation-labs/uf/uf</code> and retry the install.</p>
-<p>For a source install, clone the repository and run <code>export PATH="$PWD:$PATH"</code>
-from its root. The build driver uses Python 3.13 and opam. The server runs as a native OCaml executable.
+<p>The build driver uses Python 3.13 and opam. The server runs as a native OCaml executable.
 Use an active opam switch (tested on OCaml 5.4.1).
 If you are new to opam, run <code>opam init --bare</code> and
 <code>opam switch create uf-demo 5.4.1</code> first.</p>
@@ -140,7 +142,7 @@ let%universal split : request -&gt; (receipt, string) result =
 </code></pre>
 <p>The build discovers each marked declaration and derives codecs and schemas
 from the records. Add another declaration to publish another function.
-Keep the records flat, with required string or integer fields. Rebuild and
+Use named records for input and output. Rebuild and
 restart after changing the code, description or scope.</p>
 <table>
 <thead>
@@ -174,6 +176,151 @@ Give each entry point the permissions needed for the work it performs.</p>
 <p><strong>Upgrading from 0.1</strong> — use the declaration above, remove the explicit
 deriving attributes and registration list, and move the scope onto each
 function. Run <code>uf setup</code>, rebuild and restart. Existing names keep their routes.</p>
+<h2 id="model-orders-and-errors">Model orders and errors</h2>
+<p>The <a href="examples/orders/functions.ml">orders example</a> runs without Docker, a database
+or an identity provider. Start in a fresh directory with UF 0.5.</p>
+<pre><code class="language-sh">uf init --orders orders
+cd orders
+uf build
+export UF_TOKEN=&quot;$(uf token sam)&quot;
+uf run preview --customer Sam --priority Urgent \
+  --delivery '{&quot;city&quot;:&quot;Bath&quot;,&quot;postcode&quot;:&quot;BA1&quot;}' \
+  --items '[{&quot;sku&quot;:&quot;tea&quot;,&quot;quantity&quot;:3}]'
+uf check
+uf dev --port 8789
+</code></pre>
+<p>The result includes three units, the chosen priority and the destination.
+Open <a href="http://127.0.0.1:8789/docs">the playground</a> and use a token from this
+project. Change the quantity to 11 and run the request again. You can also
+inspect the <a href="examples/orders/reference.html">offline reference</a> and
+<a href="examples/orders/openapi.json">OpenAPI contract</a>.</p>
+<pre><code class="language-ocaml">type priority = Normal | Urgent
+type address = { city : string; postcode : string }
+type item = { sku : string; quantity : int }
+type order = {
+  customer : string;
+  delivery : address;
+  items : item list;
+  priority : priority;
+  notes : string option;
+}
+
+type order_error =
+  | Empty_order
+  | Invalid_quantity of string
+  | Insufficient_stock of string
+</code></pre>
+<p>The operation's signature is <code>order -&gt; (receipt, order_error) result</code>.
+The compiler follows the types referenced by the input, output and error.
+Declare named types separately, in dependency order. Keep input and output
+records at the top level of each function signature.</p>
+<table>
+<thead>
+<tr>
+<th>OCaml field</th>
+<th>JSON and generated CLI</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>int</code>, <code>float</code>, <code>bool</code>, <code>string</code></td>
+<td>Scalar values. Boolean flags take <code>true</code> or <code>false</code>.</td>
+</tr>
+<tr>
+<td>Nested record</td>
+<td>Object. Pass the CLI a quoted JSON object.</td>
+</tr>
+<tr>
+<td><code>item list</code></td>
+<td>Array. Pass the CLI a quoted JSON array.</td>
+</tr>
+<tr>
+<td><code>Normal</code> or <code>Urgent</code></td>
+<td>Case-sensitive string enum, such as <code>"Urgent"</code>.</td>
+</tr>
+<tr>
+<td><code>string option</code></td>
+<td>Omit the field or flag for <code>None</code>. Explicit JSON <code>null</code> is invalid.</td>
+</tr>
+</tbody>
+</table>
+<p>Use a named variant for typed errors on synchronous or Lwt immediate
+functions. Each constructor takes zero or one payload. A rejected order
+produces the following body.</p>
+<pre><code class="language-json">{&quot;error&quot;:{&quot;code&quot;:&quot;Insufficient_stock&quot;,&quot;details&quot;:&quot;tea&quot;}}
+</code></pre>
+<p>HTTP returns 422. The CLI writes the JSON to stderr and exits with code 1.
+MCP sets <code>isError</code> and includes the body in <code>structuredContent</code> and text.
+Input validation errors retain the string format, such as
+<code>{"error":"Invalid arguments"}</code>. The OpenAPI 422 response describes both.
+For streams and deferred operations, keep the existing string error type.</p>
+<p>In the generated OCaml client, supply a <code>~post</code> callback that returns
+<code>(status, body)</code> in Lwt for a function with typed errors. Match a failure
+with <code>Error (`Domain (Insufficient_stock sku))</code>. Other failures are tagged
+<code>Decode</code> or <code>Http</code>. Functions with string errors keep the body-only callback.
+See the <a href="test/contracts.py">compiled consumer test</a>.</p>
+<h2 id="connect-keycloak-or-another-oidc-issuer">Connect Keycloak or another OIDC issuer</h2>
+<p>UF verifies bearer access tokens. Your provider handles login, consent,
+token issuance and renewal. With a Keycloak realm named <code>shop</code>, configure
+an audience mapper for <code>uf-orders</code> and a client scope named <code>orders:read</code>
+that is included in the token's scope. In the orders project add <code>uf.json</code>.</p>
+<pre><code class="language-json">{
+  &quot;auth&quot;: {
+    &quot;issuer&quot;: &quot;https://auth.example.com/realms/shop&quot;,
+    &quot;audience&quot;: &quot;uf-orders&quot;,
+    &quot;scope_claim&quot;: &quot;scope&quot;
+  }
+}
+</code></pre>
+<p>Replace the issuer with your realm's exact issuer URL. Use HTTPS. Plain HTTP
+is allowed for local tests on <code>127.0.0.1</code>. Run <code>uf build</code> and restart the
+service. Supply the provider's access token as <code>UF_TOKEN</code> for local commands,
+as <code>Authorization: Bearer &lt;token&gt;</code> for HTTP and MCP, or paste it into the
+playground. Use your secret manager to set the environment variable.
+<code>uf token</code> is disabled when external authentication is configured.</p>
+<ul>
+<li>The verifier reads the issuer's <a href="https://www.keycloak.org/securing-apps/oidc-layers">discovery document</a>
+  and loads signing keys from a same-origin <code>jwks_uri</code>. It accepts RS256
+  access tokens with a <code>kid</code>, an <code>at+jwt</code> or <code>application/at+jwt</code> header
+  type, or the Keycloak access-token marker <code>typ: Bearer</code> in the payload
+  with a JWT or absent header type. ID tokens and opaque tokens are unsupported.</li>
+<li>The signed issuer must match exactly. The audience must equal the configured
+  value or include it in an array. UF requires a nonempty subject and expiry
+  and checks <code>nbf</code> when supplied. Set <code>scope_claim</code> to a top-level claim
+  containing a space-separated string or a list of strings.</li>
+<li>Invalid credentials return HTTP 401. A valid caller lacking the operation
+  scope receives HTTP 403 on a direct REST call. Discovery hides the operation.
+  The CLI's static help describes the build. Execution always checks grants.</li>
+<li>External authentication works without a database. A mounted PostgREST
+  service must independently accept the issuer's tokens, expose the expected
+  capabilities RPC and enforce row permissions. Set <code>UF_TOKEN</code> for online
+  lock and build operations against such a mount. The included database
+  demos use local credentials. The demo durable queue requires local auth.</li>
+</ul>
+<p>Run <code>python3 test/keycloak.py</code> from the checkout with Docker to issue and use
+a real service account token in a temporary realm. Run <code>uv run test/oidc.py</code>
+for local key rotation and rejection cases.</p>
+<h2 id="develop-and-check-compatibility">Develop and check compatibility</h2>
+<p><code>uf dev</code> watches <code>functions.ml</code>, <code>uf.json</code>, <code>uf.lock</code> and <code>requests.json</code>.
+It stops the current server before rebuilding, then serves the new build.
+On a build failure it prints the error and waits for another edit. Use
+<code>uf serve</code> to serve the last build without watching files.</p>
+<pre><code class="language-sh">uf build
+cp .uf/functions.json baseline.json
+# Edit functions.ml and rebuild
+uf build
+uf diff baseline.json
+</code></pre>
+<p><code>uf diff</code> exits with code 1 for potential breaks. It detects removed operations,
+lost tool access, changed scopes, execution or approval requirements, removed
+input fields, newly required fields, narrowed enums, and changed output or
+error schemas. Output and error comparisons are conservative. The check
+cannot detect changes to handler behavior, issuer settings or database grants.</p>
+<p><code>uf check</code> replays <a href="examples/orders/checks.json">shared examples</a> and removes
+each required top-level input in turn to verify HTTP validation. Use
+<code>"expected"</code> for a successful result or <code>"error"</code> for the inner business error
+object. Run <code>uv run test/contracts.py</code> to exercise a separate compiled OCaml
+client, the watcher and the compatibility check.</p>
 <h2 id="run-locally-then-serve-the-same-build">Run locally, then serve the same build</h2>
 <p>An asynchronous function keeps its OCaml signature. UF recognizes <code>Lwt.t</code>
 and waits for the result in each adapter. You write one function and one
@@ -187,8 +334,8 @@ example. You can run both before starting the web server.</p>
 <p>Try the <a href="examples/platform/functions.ml">complete example</a> with Docker
 Compose. PostgreSQL stores grants and durable runs. Async functions and
 streams also work in standalone projects without PostgreSQL.</p>
-<pre><code class="language-sh">uf init --platform orders
-cd orders
+<pre><code class="language-sh">uf init --platform platform
+cd platform
 uf key
 docker compose -p uf-exec up -d --wait
 uf build
@@ -198,7 +345,7 @@ uf run installments --units 3 --price 4
 uf check
 uf serve --port 8788
 </code></pre>
-<p>Expect <code>{"amount":12}</code> followed by three installment records. In another terminal in <code>orders</code>, run <code>uf token sam</code>
+<p>Expect <code>{"amount":12}</code> followed by three installment records. In another terminal in <code>platform</code>, run <code>uf token sam</code>
 and paste the token into the <a href="http://127.0.0.1:8788/docs">playground</a>.
 The <a href="examples/platform/reference.html">offline reference</a> and
 <a href="examples/platform/openapi.json">OpenAPI document</a> show the same operations.</p>
@@ -445,7 +592,7 @@ the balance. <a href="examples/bank/uf.json">uf.json</a> selects the RPCs to exp
   and <code>bank.accounts</code> with Sam's balance. These tables stay private.
   Editing the seed file affects fresh databases. Apply SQL directly for live changes.</li>
 </ul>
-<h2 id="how-authentication-works">How authentication works</h2>
+<h2 id="how-local-bank-authentication-works">How local bank authentication works</h2>
 <p>Run these commands in another terminal in the same bank directory.</p>
 <pre><code class="language-sh">base=http://127.0.0.1:8787
 full=$(uf token sam)
@@ -570,7 +717,7 @@ call_double
 <p>The <code>.uf/</code> directory contains <code>server</code>, <code>functions.json</code>, <code>openapi.json</code>, <code>mcp.json</code>,
 <code>index.html</code> and <code>client.ml</code>. These files describe the whole build.
 The live playground and discovery endpoints show the caller's current access.
-For immediate calls, pass the generated OCaml client a <code>~post</code> callback that adds the bearer header,
+For immediate calls with string errors, pass the generated OCaml client a <code>~post</code> callback that adds the bearer header,
 accepts a path and JSON body, and returns JSON in Lwt. The client takes a <code>~stream</code> callback for streams
 and a <code>~submit</code> callback with <code>~key</code> and optional scheduling controls for jobs.</p>
 <table>
@@ -607,10 +754,10 @@ and a <code>~submit</code> callback with <code>~key</code> and optional scheduli
 the disposable bank containers. For tests, run <code>uv run test/check.py</code> in the
 source checkout. Add <code>--bank</code> only against this checkout's seeded test
 database. It temporarily removes and restores a grant.</p>
-<h2>Inside the banking build</h2>
-<p>Three native functions and two PostgREST RPCs share one catalog.
-<a href="examples/bank/reference.html">Browse all five</a> · <a href="examples/bank/openapi.json">OpenAPI JSON</a></p>
-<h2>What passed</h2>
-<ul><li>Local, HTTP and MCP submissions shared a run ID. Workers resumed an approved workflow from its checkpoint.</li><li>Local, HTTP and MCP submissions shared a run ID. Workers resumed an approved workflow from its checkpoint.</li><li>Local, HTTP and MCP submissions shared a run ID. Workers resumed an approved workflow from its checkpoint.</li><li>Local, HTTP and MCP submissions shared a run ID. Workers resumed an approved workflow from its checkpoint.</li><li>Local, HTTP and MCP submissions shared a run ID. Workers resumed an approved workflow from its checkpoint.</li><li>HTTP and an independent MCP client returned identical results for the banking and standalone examples.</li>
-<li>Revoking the account grant removed the tool and blocked calls. Restoring it re-enabled the same JWT.</li>
-<li>A changed RPC contract stopped the build. The reviewed lock also supported an offline build.</li></ul><p><a href="#top">Back to top ↑</a></p></html>
+<h2>Example references</h2>
+<ul>
+<li><a href="examples/orders/reference.html">Orders</a> · Nested inputs, optional fields and business errors</li>
+<li><a href="examples/bank/reference.html">Banking</a> · Native functions and mounted PostgreSQL RPCs</li>
+<li><a href="examples/platform/reference.html">Platform</a> · Async functions, streams and durable runs</li>
+</ul>
+<p><a href="#top">Back to top ↑</a></p></html>

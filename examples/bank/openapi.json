@@ -2,14 +2,15 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Universal Functions",
-    "version": "0.4.0"
+    "version": "0.5.0"
   },
   "components": {
     "securitySchemes": {
       "bearer": {
         "type": "http",
         "scheme": "bearer",
-        "bearerFormat": "JWT"
+        "bearerFormat": "JWT",
+        "description": "Local access token issued by uf token"
       }
     }
   },

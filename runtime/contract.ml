@@ -32,7 +32,10 @@ let input t =
             (name, field ty))
           controls
       in
-      object_schema (fields @ extra)
+      let required = member "required" t.input |> to_list in
+      `Assoc
+        (("required", `List (required @ List.map (fun (k, _) -> `String k) extra))
+        :: List.remove_assoc "required" (to_assoc (object_schema (fields @ extra))))
 
 let split t args =
   let open Yojson.Safe.Util in

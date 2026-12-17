@@ -7,7 +7,7 @@ let call actor entries name args key at =
   let t = try Registry.find entries name with Not_found -> raise (Remote.Rpc 403) in
   Trace.span name (Policy.mode t.policy) Result.is_ok (fun () ->
       if Result.is_error (Mcp_kit.Schema.validate_input t.input args) then
-        Lwt.return (Error "Invalid arguments")
+        Lwt.return (Error (Domain.Invalid "Invalid arguments"))
       else if Policy.deferred t.policy then
         let+ receipt = Jobs.submit actor t args key at in
         Ok (Value (202, receipt))

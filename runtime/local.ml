@@ -4,7 +4,7 @@ let print j = print_endline (Yojson.Safe.to_string j)
 
 let finish = function
   | Error msg ->
-      prerr_endline msg;
+      prerr_endline (Domain.render msg);
       exit 1
   | Ok (Invoke.Value (_, j)) ->
       print j;
@@ -20,14 +20,13 @@ let finish = function
 let command argv =
   let token = Option.value (Sys.getenv_opt "UF_TOKEN") ~default:"" in
   let actor () =
-    match Auth.jwt ~secret:(Sys.getenv "UF_SECRET") ~issuer:"uf-local" ~audience:"uf" token with
-    | None -> raise (Remote.Rpc 401)
-    | Some a -> a
+    let+ verified = Auth.verify token in
+    match verified with None -> raise (Remote.Rpc 401) | Some a -> a
   in
   let stdin () = In_channel.input_all In_channel.stdin in
   match argv with
   | [| _; "call"; name |] ->
-      let who = actor () in
+      let* who = actor () in
       let* entries = Registry.visible token who in
       let args = Yojson.Safe.from_string (stdin ()) in
       let* result =
@@ -35,10 +34,11 @@ let command argv =
       in
       finish result
   | [| _; "agent" |] ->
-      let* result = Agent.run token (actor ()) (stdin ()) in
+      let* who = actor () in
+      let* result = Agent.run token who (stdin ()) in
       finish result
   | [| _; "status"; id |] ->
-      let who = actor () in
+      let* who = actor () in
       let* entries = Registry.visible token who in
       let+ job = Jobs.status who entries id in
       print job

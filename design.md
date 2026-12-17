@@ -38,6 +38,23 @@ The platform suite owns wire formats, visibility, stale leases, races and
 retry accounting. Application tests own business rules, effect deduplication
 and meaningful checkpoints. A matching receipt alone proves no final result.
 
+## Core and optional services
+
+The core depends on a compiled OCaml application and its generated catalog.
+A project can use external identity, nested contracts, typed rejections and
+all immediate adapters without any database. Application owners choose
+persistence and deployment. The PostgREST and durable examples are optional.
+Durable execution with an external issuer is deferred until a delegated
+worker identity and renewal policy are defined.
+
+The [PPX](runtime/ppx_types.ml) follows the dependencies of named records,
+including nested records and lists. A missing optional field means None.
+Nullary variants use their constructor names on the wire. Immediate business
+errors have a stable code and at most one payload. Changing a constructor's
+name changes the public contract. The [client](runtime/client.py) recovers
+the OCaml variant from the status and body. Check [the orders example](examples/orders/functions.ml)
+and its [fixtures](examples/orders/checks.json) when extending this boundary.
+
 ## Visibility and authority
 
 Ordinary OCaml helpers stay private. Public is the compatible default for
@@ -46,6 +63,21 @@ can be named by workflows. Exclude them from public catalogs, generated
 clients, OpenAPI, MCP, model tools and direct routes. Http excludes MCP and model tools.
 A direct OCaml call remains trusted code. Only the runtime dispatch boundary
 applies grants. Keep the role, identity and grant checks out of model output.
+
+### Identity providers
+
+Build one verifier per service. Local mode uses HS256 and the demo's database
+role. External mode pins the issuer and audience at build time, discovers a
+same-origin signing key set and accepts only RS256 access tokens. Both modes
+produce the same subject, scopes and authorization deadline. Changing auth
+settings requires a rebuild. A provider failure cannot enable local JWTs.
+
+The [key cache](runtime/oidc.ml) is per process. Refresh after five minutes
+or on an unknown key ID, with at least two seconds between refresh attempts.
+A removed key can remain trusted until refresh or token expiry. A failed
+refresh cannot extend the key lifetime. A CLI invocation starts a fresh
+process. There is no token introspection, refresh-token storage or browser
+login flow.
 
 ## Execution contracts
 
@@ -82,7 +114,7 @@ applies grants. Keep the role, identity and grant checks out of model output.
 The runtime can emit OTLP HTTP spans without request bodies or credentials.
 A model may select a single explicitly opted-in immediate operation, subject
 to the same authorization and input checks. A local model service is optional.
-UF 0.4 keeps these adapters as source modules in the generated
+UF 0.5 keeps these adapters as source modules in the generated
 executable. Independent packages, recurring schedules, arbitrary workflow
 graphs, distributed cancellation, production identity and key rotation are
 future work.
