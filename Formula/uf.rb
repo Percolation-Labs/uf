@@ -2,8 +2,8 @@ class Uf < Formula
   desc "Build typed OCaml functions into CLI, HTTP and MCP interfaces"
   homepage "https://github.com/Percolation-Labs/uf"
   url "https://github.com/Percolation-Labs/uf.git",
-      revision: "28ebca5e9c4d73a12da1f2a5de36aeaa303f62cf"
-  version "0.4.0"
+      revision: "0215b1391f616cd0a0feb7f849ceda7019e5714a"
+  version "0.5.0"
 
   depends_on "opam"
   depends_on "python@3.13"
@@ -19,9 +19,11 @@ class Uf < Formula
   end
 
   test do
-    assert_match "uf 0.4.0", shell_output("#{bin}/uf --version")
+    assert_match "uf 0.5.0", shell_output("#{bin}/uf --version")
     assert_match "uf run", shell_output("#{bin}/uf run --help")
     system bin/"uf", "init", "demo"
+    system bin/"uf", "init", "--orders", "orders"
+    assert_path_exists testpath/"orders/checks.json"
     assert_path_exists testpath/"demo/functions.ml"
     assert_match "let%universal", (testpath/"demo/functions.ml").read
   end
