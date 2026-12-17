@@ -2,9 +2,9 @@ class Uf < Formula
   desc "Build typed OCaml functions into HTTP and MCP services"
   homepage "https://github.com/Percolation-Labs/uf"
   url "https://github.com/Percolation-Labs/uf.git",
-      tag: "v0.3.0",
-      revision: "bdee54c4da3091882f5b60ac6a40cba7cc1a0db3"
+      revision: "10c7422067ca9a84aa2f86221b00e4a8ba0c80b5"
   version "0.3.0"
+  revision 1
 
   depends_on "opam"
   depends_on "python@3.13"
