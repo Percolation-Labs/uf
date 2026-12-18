@@ -65,7 +65,7 @@ let register buf rpc (name, settings) =
 |}
     n n n n;
   sprintf
-    {|Operation.make ~source:Operation.Postgres ~scope:%S
+    {|Operation.make ~policy:(Policy.apply Functions.uf_default None Policy.default) ~source:Operation.Postgres ~scope:%S
  ~group:%S ~name:%S ~description:%S
  ~input:(Ppx_deriving_jsonschema_runtime.json_schema %s_input_jsonschema)
  ~output:(Ppx_deriving_jsonschema_runtime.json_schema %s_output_jsonschema)

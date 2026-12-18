@@ -101,7 +101,9 @@ def generated_cli():
 
 
 def parity(http):
-    assert "normalize" not in {e["name"] for e in json.loads(Path(".uf/functions.json").read_text())}
+    assert "normalize" not in {
+        e["name"] for e in json.loads(Path(".uf/functions.json").read_text())
+    }
     assert "normalize" not in Path(".uf/client.ml").read_text()
     assert "/normalize" not in http.get("/openapi.json").json()["paths"]
     assert {t["name"] for t in json.loads(Path(".uf/mcp.json").read_text())} == {
@@ -126,6 +128,10 @@ def parity(http):
     assert stream.headers["content-type"].startswith("application/x-ndjson")
     assert rows == stream.text.splitlines() and len(rows) == 3
     assert sum(json.loads(row)["amount"] for row in rows) == expected["amount"]
+    limited = {"Authorization": "Bearer " + cli("token", "--scopes", "quote:read")}
+    paths = http.get("/openapi.json", headers=limited).json()["paths"]
+    assert "/review" not in paths and "/estimate" not in paths and "/quote" in paths
+    assert http.post("/estimate", json=ORDER, headers=limited).status_code == 403
     assert http.post("/estimate", json=ORDER).status_code == 400
     ref = local("estimate", "--key", "one")["run_id"]
     assert json.loads(cli("estimate", *FLAGS, "--key", "one"))["run_id"] == ref
@@ -198,8 +204,10 @@ def transitions(http):
     sql("delete from uf.grants where fn='normalize'")
     assert work()["state"] == "failed"
     assert http.get("/runs/" + revoked).status_code == 403
-    assert http.post("/review", json=ORDER, headers={"Idempotency-Key": "revoked"}).status_code == 403
-    sql("insert into uf.grants values('sam','normalize','quote:read')")
+    assert (
+        http.post("/review", json=ORDER, headers={"Idempotency-Key": "revoked"}).status_code == 403
+    )
+    sql("insert into uf.grants values('sam','normalize','promotions:read quote:read')")
     assert status(revoked)["error"] == "revoked"
     print("Scheduled start, approval, restart at checkpoint and revocation passed")
 
@@ -248,7 +256,9 @@ def integrations():
     with ThreadingHTTPServer(("127.0.0.1", 0), Mock) as server:
         threading.Thread(target=server.serve_forever, daemon=True).start()
         base = f"http://127.0.0.1:{server.server_port}"
-        os.environ.update(UF_MODEL_URL=base + "/v1/chat/completions", UF_OTLP_URL=base + "/v1/traces")
+        os.environ.update(
+            UF_MODEL_URL=base + "/v1/chat/completions", UF_OTLP_URL=base + "/v1/traces"
+        )
         assert json.loads(cli("agent", body="quote")) == local("quote")
         Mock.target = "normalize"
         assert "403" in cli("agent", body="quote", deny=True)
@@ -258,12 +268,30 @@ def integrations():
     print("Model allowlist, by-name rejection and redacted OTLP passed")
 
 
+def policy_fixture(source, original):
+    Path("policies.ml").write_text(
+        'let staff = Security.require ["staff"]\n'
+        'let pool = Pool.named "reports" ~concurrency:8 ~timeout:4\n'
+        "let reports = Policy.create ~security:staff ~pool\n"
+    )
+    source.write_text(
+        original.replace(
+            "[@@execution Durable]", "[@@execution Durable]\n[@@policy Policies.reports]"
+        ).replace(
+            "[@@exposure Internal]",
+            '[@@exposure Internal]\n[@@security Security.require ["promotions:read"]]',
+        )
+    )
+    sql("update uf.grants set scope='quote:read staff' where fn='estimate'")
+    sql("update uf.grants set scope='promotions:read quote:read' where fn='normalize'")
+
+
 def exercise():
     source = Path("functions.ml")
     original = source.read_text()
     source.write_text(original.replace("@@exposure Internal", "@@exposre Internal"))
     assert "Unknown universal attribute exposre" in cli("build", deny=True)
-    source.write_text(original)
+    policy_fixture(source, original)
     cli("build")
     generated_cli()
     os.environ["UF_TOKEN"] = cli("token")
@@ -308,7 +336,9 @@ if __name__ == "__main__":
         for filename in ["uf.json", "compose.yaml"]:
             p = Path(filename)
             p.write_text(
-                p.read_text().replace("http://127.0.0.1:3392", rest).replace("127.0.0.1:3392", rest[7:])
+                p.read_text()
+                .replace("http://127.0.0.1:3392", rest)
+                .replace("127.0.0.1:3392", rest[7:])
             )
         try:
             compose("up", "-d", "--wait")

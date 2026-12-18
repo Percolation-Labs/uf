@@ -3,8 +3,9 @@ open Lwt.Syntax
 open Operation
 
 let tool pending dispatch t =
-  Tool.make ~description:t.description ~input_schema:(Contract.input t)
-    ~output_schema:(Contract.output t) t.name (fun input ->
+  let input_schema = Operation.input_schema t (Contract.input t) in
+  Tool.make ~description:t.description ~input_schema ~output_schema:(Contract.output t) t.name
+    (fun input ->
       let args, key, at = Contract.split t input in
       pending :=
         Some

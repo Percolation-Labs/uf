@@ -17,14 +17,56 @@ changing them.
 - Keep lazy `Seq.t` producers independent of thread-local state. Each pull can run
   on a different thread. Use a finite sequence and keep each row small.
 - A direct OCaml call runs in the caller's context. CLI calls and durable steps
-  execute in their own process context. Server deadlines do not apply to them.
+  execute in their own process context. The server deadline applies only when serving. Explicit policy limits also apply to CLI calls and worker steps.
 
 The [Lwt thread pool documentation](https://ocsigen.org/lwt/latest/api/Lwt_preemptive)
 explains which operations can run safely on detached threads. This model keeps
 blocking waits off the event loop. It offers no process isolation, hard CPU quotas
 or guarantee of parallel execution for CPU-heavy OCaml code.
 
-## 2. Bound work before accepting more
+## 2. Set the defaults once
+
+Keep shared decisions in [policies.ml](../examples/policies/policies.ml).
+Use a small project default for requirements every entry point shares,
+then narrow individual modules or functions. Put the default before the
+first operation. The [finance example](../examples/policies/functions.ml)
+illustrates both levels.
+
+| Design decision | Review check |
+| --- | --- |
+| Project access | Verify the default also applies to every mounted RPC. |
+| Module access | Remove one grant at a time. Discovery must hide the function and invocation must fail. |
+| Private steps | Check the union of workflow grants and the live grant for each step. |
+| Shared dependencies | Bind one `Pool.named` value per bottleneck. Select the same value in each consumer. |
+| Function overrides | Lower the timeout or argument budget for cheaper calls. Try an invalid increase during review. |
+| Deployments | Compare `uf diff` against the previous catalog. Drain jobs with their original build. |
+
+Use stable, case-sensitive grants. A caller needs every grant, in any order.
+For the database capability map, store each operation's own grants in sorted
+order separated by one space. The [bank example](../examples/bank/init.sql)
+checks all grant tokens before returning a capability. A direct OCaml call
+bypasses the adapters. Keep helper functions private and apply the necessary
+grants to the entry point that calls them.
+
+Size a shared pool against downstream capacity across all replicas. For
+example, two server processes with a pool of three can admit six calls.
+Independent CLI and worker processes add their own load. Pool limits are
+ceilings. A four-slot pool still competes for the four global synchronous
+handler slots. Acquiring a second pool never releases the first one.
+Submission and worker execution are separate admissions. An active stream
+holds capacity until its producer finishes, including outstanding detached work.
+
+Keep policy values deterministic. UF snapshots effective security and resource
+settings at build time and refuses to start on drift. A build failure leaves
+the previous binary available. Ensure obsolete binaries stop serving when
+tightening access. Only the current database grants can revoke access live
+in the supplied database examples.
+
+Read [OAuth scope syntax](https://www.rfc-editor.org/rfc/rfc6749.html#section-3.3)
+and [OWASP authorization guidance](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html#deny-by-default).
+UF's all-grants rule and canonical database format are local decisions.
+
+## 3. Bound work before accepting more
 
 The defaults live in [limits.ml](limits.ml) and [main.ml](main.ml).
 
@@ -54,7 +96,7 @@ the final shutdown deadline.
 See [Google SRE on overload](https://sre.google/sre-book/handling-overload/)
 and [Lwt cancellation semantics](https://ocsigen.org/lwt/latest/api/Lwt#VALprotected).
 
-## 3. Keep failures predictable
+## 4. Keep failures predictable
 
 Reject invalid UTF-8, duplicate JSON keys at any level, non-finite numbers and
 values nested more than 64 levels below the root. UF checks the nesting depth
@@ -78,7 +120,7 @@ The status guidance follows [HTTP semantics](https://www.rfc-editor.org/rfc/rfc9
 [JSON interoperability guidance](https://www.rfc-editor.org/rfc/rfc8259.html#section-4)
 explains why duplicate names are ambiguous.
 
-## 4. Separate submission, execution and recovery
+## 5. Separate submission, execution and recovery
 
 1. Generate one idempotency key per logical submission. Persist it before sending.
    If the response is lost, repeat the same operation, identity, key, arguments,
@@ -108,7 +150,7 @@ retry policy. Review [jobs.ml](jobs.ml) and the
 See [AWS on retry safety and jitter](https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/)
 and [Google Cloud on idempotent functions](https://docs.cloud.google.com/run/docs/tips/functions-best-practices#write_idempotent_functions).
 
-## 5. Verify every change at the failure boundary
+## 6. Verify every change at the failure boundary
 
 Run these from the repository root after setting up the OCaml switch.
 Python here is an independent test client. The shipped CLI and runtime use OCaml.
@@ -116,6 +158,7 @@ Python here is an independent test client. The shipped CLI and runtime use OCaml
 | Check | Evidence |
 | --- | --- |
 | `./uf --version` then `UF_BIN="$PWD/_build/uf-bootstrap" test/native.sh` | Clean project, no Python on PATH, build, call, check and diff |
+| `python3 test/policies.py` | Cumulative grants, exposure, pool contention, streaming, timeout retention, invalid overrides, mounted defaults and startup drift |
 | `python3 test/hardening.py` | Dropped connection, HTTP 503, stale finish, shutdown during finish, permanent refusal, malformed input, chunked overflow, interrupted stream, saturation, recovery and a real 30-second timeout |
 | `uv run test/execution.py` with Docker | 100 submissions across eight callers, competing workers, lease recovery, revocation, checkpoints, retry budget and trace redaction against the platform fixture |
 | `uv run test/contracts.py` and `uv run test/check.py` | Generated client, typed errors, local, HTTP and MCP behavior |

@@ -281,7 +281,13 @@ function section(path,op,headers){
  add(section,'p',op.summary);
  const grid=add(section,'div','','grid'),meta=add(grid,'div');
  add(meta,'span','operationId · '+op.operationId,'opid');
- add(meta,'span','Scope · '+op['x-scope'],'scope');
+ add(meta,'span',(op['x-scopes']?'All scopes · '+op['x-scopes'].join(' + '):'Scope · '+op['x-scope']),'scope');
+ const resources=op['x-resources'];
+ if(resources){
+   for(const p of resources.pools)add(meta,'span',p.name+' · '+p.concurrency+' shared slots','opid');
+   if(resources.timeout_seconds)add(meta,'span',resources.timeout_seconds+'s deadline','opid');
+   if(resources.max_input_bytes)add(meta,'span',resources.max_input_bytes+' B input','opid');
+ }
  const input=op.requestBody.content['application/json'].schema,output=Object.values((op.responses[200]||op.responses[202]).content)[0].schema;
  fields(meta,'Request body',input);fields(meta,op.responses[202]?'Receipt · 202':op['x-execution']==='stream'?'Stream item · NDJSON':'Response · 200',output);
  if(op.responses[202]){add(meta,'p','Required headers: '+op.parameters.map(p=>p.name).join(', '));fields(meta,'Completed result',op['x-result-schema'])}

@@ -134,7 +134,9 @@ let describe entry fields controls =
         (if required then "" else " (optional)")
         enum)
     fields;
-  Printf.printf "%s · %s · requires UF_TOKEN with scope %s\n" (lookup "group" entry)
+  if has "resources" entry then
+    Printf.printf "Resources %s\n" (Json.to_string (member "resources" entry));
+  Printf.printf "%s · %s · requires UF_TOKEN with all scopes %s\n" (lookup "group" entry)
     (lookup "execution" entry) (lookup "scope" entry)
 
 let operation name args =

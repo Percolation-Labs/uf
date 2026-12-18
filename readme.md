@@ -33,7 +33,7 @@ The direct OCaml call runs trusted code. The CLI, HTTP and MCP adapters
 check the caller's token and `quote:read` scope before invoking the handler.
 UF also generates the typed client, OpenAPI document and playground.
 
-[Quickstart](#start-with-one-function) · [Surface engineering](#surface-engineering-with-people-and-agents) · [Orders and errors](#model-orders-and-errors) · [OIDC](#connect-keycloak-or-another-oidc-issuer) · [CLI](#call-functions-from-the-terminal) · [Serve and connect MCP](#serve-the-api-and-connect-an-mcp-client) · [Durable jobs](#submit-once-across-transports) · [PostgREST](#mount-postgrest) · [Reliability guide](runtime/best-practices.md) · [Design](design.md)
+[Quickstart](#start-with-one-function) · [Surface engineering](#surface-engineering-with-people-and-agents) · [Shared policies](#share-grants-and-resource-pools) · [Orders and errors](#model-orders-and-errors) · [OIDC](#connect-keycloak-or-another-oidc-issuer) · [CLI](#call-functions-from-the-terminal) · [Serve and connect MCP](#serve-the-api-and-connect-an-mcp-client) · [Durable jobs](#submit-once-across-transports) · [PostgREST](#mount-postgrest) · [Reliability guide](runtime/best-practices.md) · [Design](design.md)
 
 ## Start with one function
 
@@ -218,6 +218,95 @@ Give each entry point the permissions needed for the work it performs.
 deriving attributes and registration list, and move the scope onto each
 function. Run `uf setup`, rebuild and restart. Existing names keep their routes.
 
+## Share grants and resource pools
+
+A finance team can require `staff` for the whole project and `finance:access`
+for every function in its finance module. An audit also requires `audit:read`.
+Both operations share a single slot for the reporting service.
+
+Define the shared values in optional [policies.ml](examples/policies/policies.ml).
+
+```ocaml
+let standard = Policy.security (Security.require [ "staff" ])
+let finance = Security.require [ "finance:access" ]
+let compute = Pool.named "compute" ~concurrency:1 ~timeout:5 ~max_input_bytes:4096
+let reporting = Policy.create ~security:finance ~pool:compute
+```
+
+In [functions.ml](examples/policies/functions.ml), put one `[@@@policy ...]`
+before the first published declaration at each level. The project default also
+covers mounted RPCs. A module's policy stays inside that module.
+
+```ocaml
+open Policies
+[@@@policy standard]
+
+type invoice = { amount : int; paid : int }
+type balance = { due : int }
+type finding = { overpaid : bool }
+
+module Finance = struct
+  [@@@policy reporting]
+
+  let%universal balance : invoice -> (balance, string) result =
+   fun q ->
+    if q.amount < 0 || q.paid < 0 then Error "Expected nonnegative amounts"
+    else Ok { due = max 0 (q.amount - q.paid) }
+  [@@description "Calculate outstanding credits on an invoice."]
+
+  let%universal audit : invoice -> (finding, string) result =
+   fun q -> Result.map (fun _ -> { overpaid = q.paid > q.amount }) (balance q)
+  [@@description "Flag an overpaid invoice."]
+  [@@scope "audit:read"]
+  [@@timeout 2]
+  [@@max_input_bytes 512]
+end
+```
+
+| Function | Every required grant | Shared pool | Time | Argument bytes |
+| --- | --- | --- | --- | --- |
+| `balance` | `staff`, `finance:access` | compute | 5 s | 4096 |
+| `audit` | `staff`, `finance:access`, `audit:read` | compute | 2 s | 512 |
+
+From the source checkout, try the [example](examples/policies) with two different tokens.
+
+```sh
+cd examples/policies
+uf build
+export UF_TOKEN=$(uf token)
+uf check
+uf run audit --amount 80 --paid 90
+export UF_TOKEN=$(uf token sam --scopes "staff finance:access")
+uf run balance --amount 80 --paid 40
+uf run audit --amount 80 --paid 90  # denied, missing audit:read
+```
+
+### Resolve a policy
+
+- Use `[@@policy reporting]` on one function, `[@@security finance]` for grants
+  alone or `[@@pool compute]` for capacity alone. `Policy.pool compute` creates
+  a pool-only default. Existing declarations with just `[@@scope "..."]` still work.
+- Each level adds grants. Every published function needs at least one.
+  `Security.require ~exposure:Http ["staff"]` keeps a group out of MCP.
+  An explicit function exposure may narrow the inherited one.
+- Additional pools impose additional limits. A call must fit all of them.
+  Reusing the same pool twice consumes one slot. Capacity is shared per
+  process. A pool limits parallel calls and reserves no CPU or memory.
+- The tightest inherited time and byte limits apply. A function can lower
+  them further. UF rejects invalid limits, duplicate pool names and wider
+  function overrides at build time. Keep policies deterministic. Each process
+  checks the resolved policy against the compiled snapshot before running.
+- Pool timeouts apply to execution and separately to stream production.
+  Input limits measure compact JSON arguments after separating protocol
+  controls. The server also checks the entire request against its own cap.
+  See [runtime limits](runtime/best-practices.md) for concurrency and timeout behavior.
+
+Inspect `uf run audit --help`, the [reference](examples/policies/reference.html)
+or the [OpenAPI file](examples/policies/openapi.json). The `x-scopes` array
+lists the grants for a security context or a multi-grant operation. `x-resources` describes the pools and limits.
+The MCP tool input schema includes the same extensions. Discovery and
+invocation check the same effective grants.
+
 ## Model orders and errors
 
 The [orders example](examples/orders/functions.ml) runs without Docker, a database
@@ -340,7 +429,7 @@ for local key rotation and rejection cases.
 
 ## Develop and check compatibility
 
-`uf dev` watches `functions.ml`, `uf.json`, `uf.lock` and `requests.json`.
+`uf dev` watches `functions.ml`, `policies.ml`, `uf.json`, `uf.lock` and `requests.json`.
 It stops the current server before rebuilding, then serves the new build.
 On a build failure it prints the error and waits for another edit. Use
 `uf serve` to serve the last build without watching files.
@@ -631,14 +720,17 @@ ownership, so Sam cannot read another user's balance by changing the ID.
    The [server](runtime/auth.ml) checks the signature, issuer `uf-local`,
    audience `uf`, expiry, nonempty subject and optional start time.
    The demo token's database role is `member_user`.
-3. **Authorize** — standalone functions require the signed scope.
+3. **Authorize** — standalone functions require every effective scope in the token.
    In the bank example, the [runtime](runtime/registry.ml) forwards the bearer token to
    `POST /rpc/capabilities` on every protected request. It expects a JSON
-   map from function name to scope. Both native and mounted functions
-   require the exact scope in the JWT and the current map.
+   map from operation ID to the sorted, space-separated grant string.
+   For example, store `finance:access staff` for `balance`. Existing single
+   grants stay unchanged. For multiple grants, update the database capability
+   query to check all of them as in [bank SQL](examples/bank/init.sql).
+   Each database entry must match the operation's own grants exactly.
    In durable mode the runtime uses a service credential for `uf_access`
    and queue operations. The signed subject must hold live grants for the
-   workflow and all its steps. Include any distinct internal scopes with
+   workflow and all its steps. The workflow catalog includes the union. To set explicit scopes use
    `uf token sam --scopes "quote:read promotion:apply"`.
 4. **Check the resource** — the bank RPC checks the grant again and compares
    the row owner with the signed subject. When adding an RPC, enforce its

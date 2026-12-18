@@ -1,11 +1,26 @@
 open Operation
 open Lwt.Syntax
 
-let all token = Functions.uf_exports @ Mounted.functions token
 let find entries name = List.find (fun t -> t.name = name) entries
 let public entries = List.filter (fun t -> t.policy.exposure <> Internal) entries
 let steps entries t = List.map (find entries) t.policy.steps
 let required entries t = t :: steps entries t
+
+let all token =
+  let entries = Functions.uf_exports @ Mounted.functions token in
+  List.map
+    (fun t ->
+      if t.policy.steps = [] then t
+      else
+        let scopes =
+          try
+            required entries t
+            |> List.concat_map (fun op -> op.scopes)
+            |> List.sort_uniq String.compare
+          with Not_found -> invalid_arg "Unknown workflow step"
+        in
+        { t with scopes })
+    entries
 
 let validate_step entries root name =
   let step = try find entries name with Not_found -> invalid_arg ("Unknown step " ^ name) in
@@ -20,11 +35,8 @@ let validate entries =
     failwith "Empty registry or duplicate operation_id";
   List.iter
     (fun t ->
-      if
-        String.trim t.group = ""
-        || String.trim t.description = ""
-        || t.scope = "" || String.contains t.scope ' '
-      then invalid_arg "Expected a group, description and one scope";
+      if String.trim t.group = "" || String.trim t.description = "" || t.scopes = [] then
+        invalid_arg "Expected a group, description and at least one scope";
       Policy.validate t.policy;
       if t.policy.execution = Stream <> Option.is_some t.stream then
         invalid_arg "Invalid stream declaration";
@@ -32,6 +44,29 @@ let validate entries =
         invalid_arg "Enable durable in uf.json and install platform.sql";
       List.iter (validate_step entries t) t.policy.steps)
     entries
+
+(* Compare resolved declarations, including private workflow steps, before serving. *)
+let snapshot entries =
+  let entry t =
+    let p = t.policy in
+    let exposure =
+      match p.exposure with Public -> "public" | Http -> "http" | Internal -> "internal"
+    in
+    `List
+      [
+        `String t.name;
+        `String t.scope;
+        `String exposure;
+        `String (Policy.mode p);
+        `Bool p.approval;
+        `Bool p.idempotent;
+        `Bool p.agent;
+        `Int p.retries;
+        `List (List.map (fun s -> `String s) p.steps);
+        Policy.describe p.context;
+      ]
+  in
+  Yojson.Safe.to_string (`List (List.map entry entries))
 
 let visible token (actor : Auth.actor) =
   let entries = all token in
@@ -45,7 +80,7 @@ let visible token (actor : Auth.actor) =
       Some doc
   in
   let allowed t =
-    List.mem t.scope actor.scopes
+    List.for_all (fun s -> List.mem s actor.scopes) t.scopes
     &&
     match grants with
     | None -> true

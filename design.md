@@ -1,6 +1,6 @@
 # Universal Functions design
 
-A developer declares a typed function, a description and a scope. The compiler
+A developer declares a typed function, a description and declared or inherited grants. The compiler
 produces one operation with a stable ID. Each adapter derives its own public
 contract. The smallest app stays a single file and needs no database or model.
 
@@ -8,6 +8,21 @@ contract. The smallest app stays a single file and needs no database or model.
         → exposure ∩ signed scopes ∩ live subject grants
             → immediate result | stream | durable submission
                 → leased step → checkpoint → next step or terminal result
+
+## Policy resolution
+
+The PPX binds the project default and each module default once. Operations
+compose these with function refinements. [Policy](runtime/policy.ml) combines
+grant requirements, restricts exposure and keeps every distinct pool.
+The registry includes private step grants in workflow discovery. Queue records
+keep each operation's own canonical grant string for live reauthorization.
+[The build](cli/build.ml) includes the optional policies source in the worker
+fingerprint and freezes effective policies for startup checks.
+
+[Admission](runtime/budget.ml) checks the argument budget and acquires shared
+slots together. A detached thread or stream retains its reservation through
+completion. Quotas are process-local. [The example](examples/policies/functions.ml)
+shows the difference between project, module and operation declarations.
 
 ## Designing a surface before implementation
 

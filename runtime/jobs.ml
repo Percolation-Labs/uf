@@ -65,8 +65,11 @@ let execute job =
   let targets = Registry.steps entries root @ [ root ] in
   let step = member "step" job |> to_int in
   let op = List.nth targets step in
+  let input = member "input" job in
+  let context = Policy.combine root.policy.context op.policy.context in
   let+ result =
-    Trace.span op.name "worker" Result.is_ok (fun () -> invoke op (member "input" job))
+    Budget.run context input (fun () ->
+        Trace.span op.name "worker" Result.is_ok (fun () -> invoke op input))
   in
   match result with
   | Error _ -> ("rejected_input", `Null)
@@ -77,7 +80,11 @@ let once ~continuous () =
   if member "lease" job = `Null then Lwt.return job
   else
     let* outcome, value =
-      Lwt.catch (fun () -> execute job) (fun _ -> Lwt.return ("exception", `Null))
+      Lwt.catch
+        (fun () -> execute job)
+        (function
+          | Remote.Rpc 413 -> Lwt.return ("rejected_input", `Null)
+          | _ -> Lwt.return ("exception", `Null))
     in
     let finish () =
       rpc "finish"
@@ -95,5 +102,6 @@ let once ~continuous () =
       | exn -> Lwt.fail exn)
 
 let worker continuous =
-  let step = once ~continuous in
+  (* A timed-out thread can still own the next job's pool. Do not claim ahead. *)
+  let step () = if Limits.slots.active > 0 then Lwt.return (`Assoc []) else once ~continuous () in
   if continuous then Poll.run step else step ()

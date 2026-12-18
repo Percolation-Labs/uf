@@ -21,7 +21,7 @@ set search_path=pg_catalog as $$
  select coalesce(jsonb_object_agg(g.fn,g.scope),'{}') from uf.grants g,claims
  where j->>'sub'=g.subject and j->>'iss'='uf-local' and j->>'aud'='uf'
  and (j->>'exp')::bigint>extract(epoch from statement_timestamp())
- and g.scope=any(string_to_array(j->>'scope',' '))
+ and string_to_array(g.scope,' ') <@ string_to_array(j->>'scope',' ')
 $$;
 grant execute on function api.capabilities() to member_user;
 
@@ -29,7 +29,7 @@ create function api.get_account(account_id integer) returns jsonb
 language plpgsql stable security definer set search_path=pg_catalog as $$
 declare result jsonb;
 begin
- if api.capabilities()->>'get_account' is distinct from 'accounts:read' then
+ if not coalesce('accounts:read'=any(string_to_array(api.capabilities()->>'get_account',' ')),false) then
    raise insufficient_privilege;
  end if;
  select jsonb_build_object('owner',a.owner,'balance',a.balance,'currency',s.value)
@@ -50,7 +50,7 @@ create function api.preview_debit(account_id integer, amount integer) returns js
 language plpgsql stable security definer set search_path=pg_catalog as $$
 declare available integer;
 begin
- if api.capabilities()->>'preview_debit' is distinct from 'payments:preview' then
+ if not coalesce('payments:preview'=any(string_to_array(api.capabilities()->>'preview_debit',' ')),false) then
    raise insufficient_privilege;
  end if;
  if amount is null or amount <= 0 then raise sqlstate 'PT422' using message='invalid amount'; end if;

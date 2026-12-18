@@ -16,7 +16,8 @@ let export () =
   let emit doc = print_endline (Yojson.Safe.to_string doc) in
   emit (`List (List.map Operation.describe entries));
   print_endline (Reference.openapi entries);
-  emit (`List (Adapter.describe entries))
+  emit (`List (Adapter.describe entries));
+  print_endline (Registry.snapshot all)
 
 let mcp actor entries msg =
   let pending = ref None in
@@ -34,6 +35,7 @@ let mcp actor entries msg =
       let* result =
         Lwt.catch run (function
           | Limits.Busy -> Lwt.return (Tool.error_text "Server busy")
+          | Lwt_unix.Timeout -> Lwt.return (Tool.error_text "Execution deadline exceeded")
           | Remote.Rpc code -> Lwt.return (Tool.error_text (Printf.sprintf "RPC failed (%d)" code))
           | _ -> Lwt.return (Tool.error_text "RPC failed"))
       in
@@ -59,7 +61,6 @@ let invoke actor entries req args =
   | Error message -> json 422 (Domain.body message)
   | Ok (Invoke.Value (code, body)) -> json code body
   | Ok (Invoke.Items seq) ->
-      let release = Limits.acquire Limits.streams in
       let emit out line =
         if String.length line > Limits.response_bytes then raise Limits.Oversize;
         let* () = Dream.write out line in
@@ -68,16 +69,12 @@ let invoke actor entries req args =
       Dream.stream
         ~headers:[ ("Content-Type", "application/x-ndjson") ]
         (fun out ->
-          Lwt.finalize
-            (fun () ->
-              Lwt.catch
-                (fun () ->
-                  Lwt_unix.with_timeout Limits.deadline (fun () -> Invoke.write (emit out) seq))
-                (fun _ ->
-                  prerr_endline "uf: stream interrupted";
-                  Dream.abort_stream out (Failure "Stream interrupted");
-                  Lwt.return_unit))
-            release)
+          Lwt.catch
+            (fun () -> Lwt_unix.with_timeout Limits.deadline (fun () -> seq (emit out)))
+            (fun _ ->
+              prerr_endline "uf: stream interrupted";
+              Dream.abort_stream out (Failure "Stream interrupted");
+              Lwt.return_unit))
 
 let dispatch token actor req =
   let entries () = Registry.visible token actor in
@@ -142,6 +139,11 @@ let serve port =
        ]
 
 let () =
+  Option.iter
+    (fun expected ->
+      if Registry.snapshot (Registry.all "") <> expected then
+        failwith "Resolved policies differ from build. Use deterministic policies and rebuild.")
+    Frozen.expected;
   match Sys.argv with
   | [| _; "build" |] -> export ()
   | [| _; "serve"; port |] -> serve (int_of_string port)

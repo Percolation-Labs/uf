@@ -29,10 +29,39 @@ let within gate work =
   let release = acquire gate in
   Lwt.finalize work release
 
-(* A caller timing out cannot stop an OS thread. Release its slot on real completion. *)
+(* Retain the same pool reservation while detached work or a stream outlives
+   its caller. Only the event loop updates the reference count. *)
+type lease = { gates : gate list; mutable users : int }
+
+let current : lease Lwt.key = Lwt.new_key ()
+
+let reserve gates =
+  if List.exists (fun g -> g.active >= g.capacity) gates then raise Busy;
+  List.iter (fun g -> g.active <- g.active + 1) gates;
+  { gates; users = 1 }
+
+let release l () =
+  l.users <- l.users - 1;
+  if l.users = 0 then List.iter (fun g -> g.active <- g.active - 1) l.gates;
+  Lwt.return_unit
+
+let use gates work =
+  let l = reserve gates in
+  Lwt.with_value current (Some l) (fun () -> Lwt.finalize work (release l))
+
+let retain work =
+  match Lwt.get current with
+  | None -> work
+  | Some l ->
+      l.users <- l.users + 1;
+      fun arg ->
+        Lwt.with_value current (Some l) (fun () -> Lwt.finalize (fun () -> work arg) (release l))
+
 let offload gate f arg =
-  if not !serving then Lwt.return (f arg)
-  else Lwt.protected (within gate (fun () -> Lwt_preemptive.detach f arg))
+  if (not !serving) && Lwt.get current = None then Lwt.return (f arg)
+  else
+    let work x = within gate (fun () -> Lwt_preemptive.detach f x) in
+    Lwt.protected (retain work arg)
 
 let blocking f arg = offload slots f arg
 let pull seq = offload pulls seq ()

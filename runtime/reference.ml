@@ -64,7 +64,7 @@ let status_path =
       ] )
 
 let path t =
-  let input = t.input and output = t.output in
+  let input = input_schema t t.input and output = t.output in
   let sample = List.assoc_opt t.name (Yojson.Safe.Util.to_assoc Page.samples) in
   let deferred = Policy.deferred t.policy in
   let media =
@@ -78,43 +78,44 @@ let path t =
   in
   let post =
     `Assoc
-      [
-        ("tags", `List [ `String t.group ]);
-        ("x-source", `String (label t.source));
-        ("x-scope", `String t.scope);
-        ("security", secured);
-        ("x-execution", `String (Policy.mode t.policy));
-        ("x-mcp", `Bool (Policy.mcp t.policy));
-        ("x-approval", `Bool t.policy.approval);
-        ("x-result-schema", output);
-        ("parameters", `List (List.map parameter (Contract.params t)));
-        ("operationId", `String t.name);
-        ("summary", `String t.description);
-        ("requestBody", `Assoc [ ("required", `Bool true); ("content", content ?sample input) ]);
-        ( "responses",
-          `Assoc
-            [
-              ((if deferred then "202" else "200"), ok);
-              ("409", response "Idempotency conflict");
-              ("401", response "Unauthorized");
-              ("403", response "Forbidden");
-              ("404", response "Missing");
-              ("413", response "Request too large");
-              ("502", response "RPC error");
-              ("503", response "Busy or deadline exceeded");
-              ("504", response "Dependency timeout");
-              ("400", response "Malformed JSON");
-              ( "422",
-                if t.errors = [] then response "Invalid arguments"
-                else
-                  `Assoc
-                    [
-                      ("description", `String "Invalid arguments or a declared business error");
-                      ("content", content (Domain.schema t.errors));
-                    ] );
-              ("500", response "Contract failure");
-            ] );
-      ]
+      (metadata "x-" t
+      @ [
+          ("tags", `List [ `String t.group ]);
+          ("x-source", `String (label t.source));
+          ("x-scope", `String (grants t));
+          ("security", secured);
+          ("x-execution", `String (Policy.mode t.policy));
+          ("x-mcp", `Bool (Policy.mcp t.policy));
+          ("x-approval", `Bool t.policy.approval);
+          ("x-result-schema", output);
+          ("parameters", `List (List.map parameter (Contract.params t)));
+          ("operationId", `String t.name);
+          ("summary", `String t.description);
+          ("requestBody", `Assoc [ ("required", `Bool true); ("content", content ?sample input) ]);
+          ( "responses",
+            `Assoc
+              [
+                ((if deferred then "202" else "200"), ok);
+                ("409", response "Idempotency conflict");
+                ("401", response "Unauthorized");
+                ("403", response "Forbidden");
+                ("404", response "Missing");
+                ("413", response "Request too large");
+                ("502", response "RPC error");
+                ("503", response "Busy or deadline exceeded");
+                ("504", response "Dependency timeout");
+                ("400", response "Malformed JSON");
+                ( "422",
+                  if t.errors = [] then response "Invalid arguments"
+                  else
+                    `Assoc
+                      [
+                        ("description", `String "Invalid arguments or a declared business error");
+                        ("content", content (Domain.schema t.errors));
+                      ] );
+                ("500", response "Contract failure");
+              ] );
+        ])
   in
   ("/" ^ t.name, `Assoc [ ("post", post) ])
 

@@ -12,6 +12,7 @@ type t = {
   name : string;
   description : string;
   scope : string;
+  scopes : string list;
   input : json;
   output : json;
   run : json -> (json, Domain.failure) result Lwt.t;
@@ -22,15 +23,30 @@ let map_error f handler q = Lwt.map (Result.map_error f) (handler q)
 
 let make ?(errors = []) ?(policy = Policy.default) ?(source = Native) ?(group = "General") ~name
     ~description ~scope ~input ~output decode encode handler =
+  let scope = Security.scope policy.context.security scope in
   let run args =
     match decode args with
     | Error _ -> Lwt.return (Error (Domain.Invalid "Invalid arguments"))
     | Ok q -> Lwt.map (Result.map encode) (handler q)
   in
-  { errors; policy; stream = None; source; group; name; description; scope; input; output; run }
+  {
+    errors;
+    policy;
+    stream = None;
+    source;
+    group;
+    name;
+    description;
+    scope;
+    scopes = String.split_on_char ' ' scope;
+    input;
+    output;
+    run;
+  }
 
 let make_stream ~errors ~policy ~group ~name ~description ~scope ~input ~output decode encode
     handler =
+  let scope = Security.scope policy.Policy.context.security scope in
   let stream args =
     match decode args with
     | Error _ -> Lwt.return (Error (Domain.Invalid "Invalid arguments"))
@@ -46,29 +62,48 @@ let make_stream ~errors ~policy ~group ~name ~description ~scope ~input ~output 
     name;
     description;
     scope;
+    scopes = String.split_on_char ' ' scope;
     input;
     output;
     run;
   }
 
+let grants t = String.concat " " t.scopes
+
+let metadata prefix t =
+  let c = t.policy.context in
+  let grants =
+    if c.security.grants <> [] || List.length t.scopes > 1 then
+      [ (prefix ^ "scopes", `List (List.map (fun s -> `String s) t.scopes)) ]
+    else []
+  in
+  if c.pools = [] && c.timeout = None && c.max_input_bytes = None then grants
+  else (prefix ^ "resources", Policy.describe c) :: grants
+
+let input_schema t schema =
+  match metadata "x-" t with
+  | [] -> schema
+  | fields -> `Assoc (fields @ Yojson.Safe.Util.to_assoc schema)
+
 let describe t =
   `Assoc
-    [
-      ("name", `String t.name);
-      ("operation_id", `String t.name);
-      ("group", `String t.group);
-      ("source", `String (label t.source));
-      ("description", `String t.description);
-      ("scope", `String t.scope);
-      ("execution", `String (Policy.mode t.policy));
-      ("mcp", `Bool (Policy.mcp t.policy));
-      ("agent", `Bool t.policy.agent);
-      ("approval", `Bool t.policy.approval);
-      ("retry", `Int t.policy.retries);
-      ("input", t.input);
-      ("output", t.output);
-      ("errors", `List t.errors);
-    ]
+    (metadata "" t
+    @ [
+        ("name", `String t.name);
+        ("operation_id", `String t.name);
+        ("group", `String t.group);
+        ("source", `String (label t.source));
+        ("description", `String t.description);
+        ("scope", `String (grants t));
+        ("execution", `String (Policy.mode t.policy));
+        ("mcp", `Bool (Policy.mcp t.policy));
+        ("agent", `Bool t.policy.agent);
+        ("approval", `Bool t.policy.approval);
+        ("retry", `Int t.policy.retries);
+        ("input", input_schema t t.input);
+        ("output", t.output);
+        ("errors", `List t.errors);
+      ])
 
 let invoke t args =
   let open Lwt.Syntax in

@@ -9,7 +9,7 @@ let files () =
       || List.mem name [ "dune"; "dune-project"; "docs.html"; "uf.opam"; ".ocamlformat" ])
   |> List.sort compare
 
-let fingerprint code =
+let fingerprint code policies =
   let module Hash = Digestif.SHA256 in
   let sources =
     "functions.ml"
@@ -19,7 +19,7 @@ let fingerprint code =
   in
   List.fold_left
     (fun h path -> Hash.feed_string h (Filename.basename path ^ "\000" ^ read path ^ "\000"))
-    (Hash.feed_string Hash.empty code)
+    (Hash.feed_string Hash.empty (code ^ policies))
     sources
   |> Hash.get |> Hash.to_hex
 
@@ -35,6 +35,8 @@ let prepare config mounted =
         "Paste an access token from your configured identity provider." docs
   in
   let samples = if Sys.file_exists "requests.json" then json "requests.json" else `Assoc [] in
+  let policies = if Sys.file_exists "policies.ml" then read "policies.ml" else "" in
+  write (app / "policies.ml") policies;
   let page =
     Printf.sprintf
       {|let oidc : (string * string * string) option = %s
@@ -45,11 +47,12 @@ let samples = Yojson.Safe.from_string %S
 |}
       oidc
       (member "durable" config = `Bool true)
-      (fingerprint mounted) docs (Json.to_string samples)
+      (fingerprint mounted policies) docs (Json.to_string samples)
   in
   write (app / "page.ml") page;
   write (app / "mounted.ml") mounted;
   write (app / "functions.ml") (read "functions.ml");
+  write (app / "frozen.ml") "let expected = None\n";
   write (app / "client.ml") "";
   (docs, names samples)
 
@@ -61,9 +64,9 @@ let build offline =
   let compile () = run [ "opam"; "exec"; "--"; "dune"; "build"; "--root"; app; "main.exe" ] in
   compile ();
   let binary = app / "_build/default/main.exe" in
-  let catalog, api, tools =
+  let catalog, api, tools, policies =
     match capture [ binary; "build" ] |> String.split_on_char '\n' with
-    | [ a; b; c; "" ] -> (Json.from_string a, b, Json.from_string c)
+    | [ a; b; c; p; "" ] -> (Json.from_string a, b, Json.from_string c, p)
     | _ -> failwith "Invalid build metadata"
   in
   let entries = to_list catalog in
@@ -71,8 +74,10 @@ let build offline =
   if List.exists (fun n -> not (List.mem n ids)) samples then
     failwith "Unknown operation ID in requests.json";
   let client = Client.generate entries in
+  write (app / "frozen.ml") (Printf.sprintf "let expected = Some %S\n" policies);
   write (app / "client.ml") client;
   compile ();
+  ignore (capture [ binary; "build" ]);
   save ".uf/functions.json" catalog;
   save ".uf/openapi.json" (Json.from_string api);
   save ".uf/mcp.json" tools;

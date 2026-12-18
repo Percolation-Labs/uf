@@ -44,7 +44,7 @@ let diff path =
             (fun k ->
               let prev = if k = "errors" && not (has k before) then `List [] else member k before in
               if not (Json.equal prev (member k after)) then warn (name ^ " changed " ^ k))
-            [ "scope"; "execution"; "approval"; "output"; "errors" ];
+            [ "scope"; "resources"; "execution"; "approval"; "output"; "errors" ];
           List.iter
             (fun k ->
               if member k before = `Bool true && member k after <> `Bool true then
@@ -58,7 +58,7 @@ let watch port =
   let stamp () =
     List.map
       (fun f -> if Sys.file_exists f then (Unix.stat f).Unix.st_mtime else 0.)
-      [ "functions.ml"; "uf.json"; "uf.lock"; "requests.json" ]
+      [ "functions.ml"; "policies.ml"; "uf.json"; "uf.lock"; "requests.json" ]
   in
   let child = ref None and previous = ref [] in
   let cleanup () =

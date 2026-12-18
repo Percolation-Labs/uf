@@ -20,7 +20,10 @@ let token args =
   let scopes =
     match List.assoc_opt "--scopes" fields with
     | Some s -> s
-    | None -> entries () |> List.map (lookup "scope") |> List.sort_uniq compare |> String.concat " "
+    | None ->
+        entries ()
+        |> List.concat_map (fun entry -> String.split_on_char ' ' (lookup "scope" entry))
+        |> List.sort_uniq compare |> String.concat " "
   in
   print_endline (Config.token subject scopes)
 

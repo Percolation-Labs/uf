@@ -1,0 +1,4 @@
+[
+  {"operation":"balance","input":{"amount":80,"paid":40},"expected":{"due":40}},
+  {"operation":"audit","input":{"amount":80,"paid":90},"expected":{"overpaid":true}}
+]

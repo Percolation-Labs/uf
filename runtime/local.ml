@@ -10,12 +10,10 @@ let finish = function
       print j;
       Lwt.return_unit
   | Ok (Invoke.Items seq) ->
-      Invoke.write
-        (fun line ->
+      seq (fun line ->
           print_string line;
           flush stdout;
           Lwt.return_unit)
-        seq
 
 let command argv =
   let token = Option.value (Sys.getenv_opt "UF_TOKEN") ~default:"" in
@@ -54,6 +52,9 @@ let command argv =
 
 let run argv =
   try Lwt_main.run (command argv) with
+  | Lwt_unix.Timeout ->
+      prerr_endline "uf: execution deadline exceeded";
+      exit 1
   | Limits.Invalid_json ->
       prerr_endline "uf: malformed JSON";
       exit 1
