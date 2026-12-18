@@ -48,6 +48,7 @@ let main = function
   | "run" :: name :: args -> invoke name args
   | cmd :: args when List.mem cmd commands && help args -> usage cmd
   | [ "build" ] -> Build.build false
+  | [ "bundle"; "--node"; file; name ] -> Desktop.standalone file name
   | [ "build"; "--offline" ] -> Build.build true
   | [ "lock" ] ->
       let config = Config.project () in

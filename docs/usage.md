@@ -5,6 +5,7 @@
 - [Start with one function](#start-with-one-function)
 - [Call functions from the terminal](#call-functions-from-the-terminal)
 - [Serve the API and connect an MCP client](#serve-the-api-and-connect-an-mcp-client)
+- [Install the Claude Desktop extension](#install-the-claude-desktop-extension)
 - [Build outputs and troubleshooting](#build-outputs-and-troubleshooting)
 
 ## Start with one function
@@ -126,10 +127,42 @@ Connect and list tools. For the standalone project, call `split` with
 Functions that yield a sequence stream records through HTTP NDJSON and the
 CLI. UF leaves these functions out of the MCP tool list.
 
+## Install the Claude Desktop extension
+
+The source checkout writes `.uf/desktop.mcpb` on every successful build.
+Run `uf setup` after upgrading the source driver to install the camlzip
+dependency. Building the bundle needs no Node installation. Its two files
+are a manifest and a small Node entry point for the desktop host.
+
+1. Launch `uf serve` in the built project.
+2. Open `.uf/desktop.mcpb` in Claude Desktop. On macOS, run
+   `open .uf/desktop.mcpb` from the project directory. Review the local
+   extension and confirm installation.
+3. Set the port to the one used by your trusted UF server (default 8787).
+   Enter a scoped token in the sensitive access token field without a
+   Bearer prefix. For the starter, run `uf token sam --scopes quote:read`
+   in another terminal. Replace the demo token after one hour. For OIDC,
+   use your issuer's token.
+4. Ask Claude to list the tools and split 100 credits between 3 people.
+
+The desktop host starts the adapter over stdio. It forwards messages only
+to `127.0.0.1` on the configured port at `/mcp`. It never starts a
+server, follows a redirect, mints a token or retries a call. UF still filters
+discovery and execution for the caller. Rebuild, restart UF and reconnect the
+client to refresh tools. The bundle name uses the project folder name.
+Use distinct names and ports for projects you connect simultaneously.
+
+For an existing Node stdio server outside UF, run
+`uf bundle --node entry.cjs my-server` in a separate packaging directory.
+It writes the same output path and packages exactly that self-contained
+CommonJS file with a generated manifest. Bundle dependencies first.
+Inspect the file for credentials and trust its behavior before installing.
+It runs directly and owns its own authentication and access policy.
+
 ## Build outputs and troubleshooting
 
 The `.uf/` directory contains `server`, `functions.json`, `openapi.json`, `mcp.json`,
-`index.html` and `client.ml`. These files describe the whole build.
+`desktop.mcpb`, `index.html` and `client.ml`.
 The live playground and discovery endpoints show the caller's current access.
 For immediate calls with string errors, pass the generated OCaml client a `~post` callback that adds the bearer header,
 accepts a path and JSON body, and returns JSON in Lwt. The client takes a `~stream` callback for streams

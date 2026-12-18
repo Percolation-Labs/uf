@@ -85,5 +85,6 @@ let build offline =
   write ".uf/client.ml" client;
   write ".uf/next" (read binary);
   Unix.chmod ".uf/next" 0o700;
+  Desktop.build ();
   Sys.rename ".uf/next" server;
-  Printf.printf "Built %s → .uf/\n%!" (String.concat ", " ids)
+  Printf.printf "Built %s → .uf/ (Claude Desktop: .uf/desktop.mcpb)\n%!" (String.concat ", " ids)

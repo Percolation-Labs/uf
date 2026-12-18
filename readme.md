@@ -58,6 +58,10 @@ To try the same call over HTTP, run `uf token sam`, copy the token, then
 run `uf serve`. Paste the token into the [playground](http://127.0.0.1:8787/docs)
 and click **Load functions**.
 
+The source build also generates a [Claude Desktop extension](docs/usage.md#install-the-claude-desktop-extension)
+at `.uf/desktop.mcpb`. Install it locally and supply the port and a scoped
+token in the extension settings. It discovers tools from the running server.
+
 ## Work from a shared contract
 
 Agree on inputs, results, errors and access rules before building the client

@@ -15,6 +15,7 @@ let commands =
     "setup";
     "lock";
     "build";
+    "bundle";
     "diff";
     "dev";
     "serve";
@@ -47,6 +48,7 @@ let usage cmd =
     match cmd with
     | "init" -> "[--bank | --platform | --workflows | --orders] DIRECTORY"
     | "build" -> "[--offline]"
+    | "bundle" -> "--node FILE NAME"
     | "serve" | "dev" -> "[--port PORT]"
     | "token" -> "[SUBJECT] [--scopes SCOPES]"
     | "worker" -> "[--once]"

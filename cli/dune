@@ -1,4 +1,4 @@
 (executable
  (name main)
  (modules (:standard \ bootstrap))
- (libraries unix str yojson digestif uri jose cohttp-lwt-unix lwt.unix))
+ (libraries unix str zip yojson digestif uri jose cohttp-lwt-unix lwt.unix))
