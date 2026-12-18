@@ -2,15 +2,17 @@ class Uf < Formula
   desc "Build typed OCaml functions into CLI, HTTP and MCP interfaces"
   homepage "https://github.com/Percolation-Labs/uf"
   url "https://github.com/Percolation-Labs/uf.git",
-      revision: "0215b1391f616cd0a0feb7f849ceda7019e5714a"
+      revision: "9e797a689eb5a298e06041227feb767854024ba7"
   version "0.5.0"
+  revision 1
 
   depends_on "opam"
-  depends_on "python@3.13"
+  depends_on "ocaml" => :build
 
   def install
-    inreplace "uf", "#!/usr/bin/env python3", "#!#{Formula["python@3.13"].opt_bin}/python3.13"
-    libexec.install "uf", "runtime", "examples", "readme.md", "report.html", "design.md"
+    system "ocamlopt", "-I", "+unix", "-c", "cli/bootstrap.ml", "-o", "bootstrap.cmx"
+    system "ocamlopt", "-I", "+unix", "unix.cmxa", "bootstrap.cmx", "-o", "uf"
+    libexec.install "uf", "cli", "runtime", "examples", "readme.md", "report.html", "design.md"
     bin.install_symlink libexec/"uf"
   end
 
