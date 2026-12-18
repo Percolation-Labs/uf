@@ -99,7 +99,10 @@ let path t =
               ("401", response "Unauthorized");
               ("403", response "Forbidden");
               ("404", response "Missing");
+              ("413", response "Request too large");
               ("502", response "RPC error");
+              ("503", response "Busy or deadline exceeded");
+              ("504", response "Dependency timeout");
               ("400", response "Malformed JSON");
               ( "422",
                 if t.errors = [] then response "Invalid arguments"

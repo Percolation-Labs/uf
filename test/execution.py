@@ -161,6 +161,21 @@ def parity(http):
     print("Local, HTTP, MCP, privacy, streams, atomic replay, worker race and ownership passed")
 
 
+def concurrent_replay(http):
+    def submit(_):
+        reply = http.post("/estimate", json=ORDER, headers={"Idempotency-Key": "race"})
+        assert reply.status_code == 202
+        return reply.json()["run_id"]
+
+    with ThreadPoolExecutor(8) as pool:
+        ids = set(pool.map(submit, range(100)))
+    assert len(ids) == 1
+    assert sql("select count(*) from uf.runs where request_key='race'") == "1"
+    assert work()["run_id"] in ids
+    assert work() == {}
+    print("100 submissions across eight concurrent callers produced one run")
+
+
 def transitions(http):
     scheduled = json.loads(
         cli("later", *FLAGS, "--key", "schedule", "--at", str(int(time.time()) + 90))
@@ -275,6 +290,7 @@ def exercise():
                     except httpx.ConnectError:
                         time.sleep(0.1)
                 parity(http)
+                concurrent_replay(http)
                 transitions(http)
                 recovery()
                 integrations()

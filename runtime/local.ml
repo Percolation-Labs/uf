@@ -28,7 +28,7 @@ let command argv =
   | [| _; "call"; name |] ->
       let* who = actor () in
       let* entries = Registry.visible token who in
-      let args = Yojson.Safe.from_string (stdin ()) in
+      let args = Limits.parse (stdin ()) in
       let* result =
         Invoke.call who entries name args (Sys.getenv_opt "UF_KEY") (Sys.getenv_opt "UF_AT")
       in
@@ -54,6 +54,9 @@ let command argv =
 
 let run argv =
   try Lwt_main.run (command argv) with
+  | Limits.Invalid_json ->
+      prerr_endline "uf: malformed JSON";
+      exit 1
   | Remote.Rpc code ->
       Printf.eprintf "uf: request rejected (%d)\n" code;
       exit 1

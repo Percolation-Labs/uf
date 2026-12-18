@@ -17,7 +17,7 @@ type t = {
   run : json -> (json, Domain.failure) result Lwt.t;
 }
 
-let sync f x = Lwt.return (f x)
+let sync = Limits.blocking
 let map_error f handler q = Lwt.map (Result.map_error f) (handler q)
 
 let make ?(errors = []) ?(policy = Policy.default) ?(source = Native) ?(group = "General") ~name

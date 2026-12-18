@@ -110,8 +110,17 @@
           "404": {
             "description": "Missing"
           },
+          "413": {
+            "description": "Request too large"
+          },
           "502": {
             "description": "RPC error"
+          },
+          "503": {
+            "description": "Busy or deadline exceeded"
+          },
+          "504": {
+            "description": "Dependency timeout"
           },
           "400": {
             "description": "Malformed JSON"
@@ -230,8 +239,17 @@
           "404": {
             "description": "Missing"
           },
+          "413": {
+            "description": "Request too large"
+          },
           "502": {
             "description": "RPC error"
+          },
+          "503": {
+            "description": "Busy or deadline exceeded"
+          },
+          "504": {
+            "description": "Dependency timeout"
           },
           "400": {
             "description": "Malformed JSON"
@@ -337,8 +355,17 @@
           "404": {
             "description": "Missing"
           },
+          "413": {
+            "description": "Request too large"
+          },
           "502": {
             "description": "RPC error"
+          },
+          "503": {
+            "description": "Busy or deadline exceeded"
+          },
+          "504": {
+            "description": "Dependency timeout"
           },
           "400": {
             "description": "Malformed JSON"
@@ -455,8 +482,17 @@
           "404": {
             "description": "Missing"
           },
+          "413": {
+            "description": "Request too large"
+          },
           "502": {
             "description": "RPC error"
+          },
+          "503": {
+            "description": "Busy or deadline exceeded"
+          },
+          "504": {
+            "description": "Dependency timeout"
           },
           "400": {
             "description": "Malformed JSON"
@@ -570,8 +606,17 @@
           "404": {
             "description": "Missing"
           },
+          "413": {
+            "description": "Request too large"
+          },
           "502": {
             "description": "RPC error"
+          },
+          "503": {
+            "description": "Busy or deadline exceeded"
+          },
+          "504": {
+            "description": "Dependency timeout"
           },
           "400": {
             "description": "Malformed JSON"

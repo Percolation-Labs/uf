@@ -1,0 +1,129 @@
+# Running reliable Universal Functions
+
+Use this guide when writing a function, reviewing a runtime change or preparing a release.
+The default limits below apply per `uf serve` process. They are starting values for a
+small loopback service. Measure with your own payloads and downstream latency before
+changing them.
+
+## 1. Keep the function small and explicit
+
+- Give each operation a stable ID. Keep helpers private. Use a typed error for an
+  expected business refusal. An unexpected exception is an execution failure.
+- Prefer immutable inputs and outputs. Keep mutable state local to a call. Concurrent
+  requests can enter the same synchronous function from different threads.
+- Write blocking code as a synchronous function. UF runs it on a bounded thread pool
+  when serving HTTP or MCP. A function returning `Lwt.t` must yield while waiting.
+  Wrapping a blocking call in `Lwt.return` still blocks the server.
+- Keep lazy `Seq.t` producers independent of thread-local state. Each pull can run
+  on a different thread. Use a finite sequence and keep each row small.
+- A direct OCaml call runs in the caller's context. CLI calls and durable steps
+  execute in their own process context. Server deadlines do not apply to them.
+
+The [Lwt thread pool documentation](https://ocsigen.org/lwt/latest/api/Lwt_preemptive)
+explains which operations can run safely on detached threads. This model keeps
+blocking waits off the event loop. It offers no process isolation, hard CPU quotas
+or guarantee of parallel execution for CPU-heavy OCaml code.
+
+## 2. Bound work before accepting more
+
+The defaults live in [limits.ml](limits.ml) and [main.ml](main.ml).
+
+| Boundary | Default | Behavior at the boundary |
+| --- | ---: | --- |
+| Authenticated routes, including authentication and body reads | 32 active requests | Reject excess requests with HTTP 503 |
+| Synchronous handler calls | 4 active | Reject excess work before entering the handler |
+| NDJSON responses | 4 active streams, 4 concurrent pulls | Separate capacity for generating rows |
+| POST body, including MCP envelope | 1 MiB | Count incoming chunks and return 413 on overflow |
+| JSON result or individual NDJSON line | 4 MiB | Check after encoding, before writing |
+| PostgREST and model responses | 4 MiB | Count bytes while reading |
+| HTTP request through response creation | 30 seconds | Return 503 on deadline |
+| NDJSON production after response creation | 30 seconds | Interrupt the stream |
+| Each PostgREST round trip | 5 seconds | Report a dependency timeout |
+
+The request gate releases when the handler returns a response. Streams have a
+separate lifetime. Discovery documents and static HTML have separate serving paths
+from function results. These limits do not bound allocations inside a handler,
+the memory needed to encode its output, open sockets or HTTP headers.
+
+A timed-out synchronous call keeps its slot until it actually returns. Never
+assume a timeout canceled a payment, email or other side effect. Set shorter
+timeouts on downstream calls and retain capacity for recovery. If all four
+threads hang indefinitely, replace the process. A supervisor should enforce
+the final shutdown deadline.
+
+See [Google SRE on overload](https://sre.google/sre-book/handling-overload/)
+and [Lwt cancellation semantics](https://ocsigen.org/lwt/latest/api/Lwt#VALprotected).
+
+## 3. Keep failures predictable
+
+Reject invalid UTF-8, duplicate JSON keys at any level, non-finite numbers and
+values nested more than 64 levels below the root. UF checks the nesting depth
+after parsing. The byte budget applies while reading HTTP input. The JSON checks
+also apply to `uf call` and model-selected arguments.
+
+| Observation | Caller action |
+| --- | --- |
+| 400, 413 or 422 | Correct the input. Inspect a declared business error before trying again. |
+| 401 or 403 | Check the token and current grants. Avoid a retry loop. |
+| 409 on submission | Check whether the same key was used with a different input, schedule or build. |
+| 500 | Investigate handler failure or excessive output. Keep exception text out of responses. |
+| 502, 503 or 504 | Inspect dependencies and capacity. Retry only when repeating the operation is safe. |
+
+MCP callers must check the transport status and the tool's `isError` flag.
+Once NDJSON headers have been sent, a failure can leave the consumer with a
+prefix of the result. Check expected counts or application-level completeness
+before committing downstream effects. Avoid logging tokens, arguments and results.
+
+The status guidance follows [HTTP semantics](https://www.rfc-editor.org/rfc/rfc9110.html#section-15).
+[JSON interoperability guidance](https://www.rfc-editor.org/rfc/rfc8259.html#section-4)
+explains why duplicate names are ambiguous.
+
+## 4. Separate submission, execution and recovery
+
+1. Generate one idempotency key per logical submission. Persist it before sending.
+   If the response is lost, repeat the same operation, identity, key, arguments,
+   schedule and build. Record the returned run ID.
+2. Handle repeated execution independently. A database lease fences the completion
+   record. It cannot undo an external write. Pass a stable business key to the
+   destination or enforce uniqueness there before declaring `[@@idempotent]`.
+3. Keep each step comfortably below its 30-second lease and the original token
+   expiry, including the final database call. The database checks grants again
+   at claim and completion. Late completion loses its lease.
+4. Keep the old worker binary running until its build's jobs drain. Rebuilding
+   after a runtime source change produces a new fingerprint.
+
+[Continuous workers](poll.ml) back off after transient dependency failures.
+The delay starts between 250 and 500 ms. Its upper bound doubles to 15 seconds,
+with jitter on every failure. A successful poll resets the delay. The worker
+resumes polling without replaying an uncertain finish. A stale finish receives
+409 and is discarded. A refused claim stops the worker on 401 or 403.
+`uf worker --once` returns failures to its caller.
+
+Send SIGTERM or SIGINT for a graceful worker stop. Allow the in-flight poll,
+step and completion to finish. A claim already in flight can still return a job.
+If a forced stop interrupts a step, recovery follows the database lease and
+retry policy. Review [jobs.ml](jobs.ml) and the
+[transactional queue](../examples/platform/platform.sql) together.
+
+See [AWS on retry safety and jitter](https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/)
+and [Google Cloud on idempotent functions](https://docs.cloud.google.com/run/docs/tips/functions-best-practices#write_idempotent_functions).
+
+## 5. Verify every change at the failure boundary
+
+Run these from the repository root after setting up the OCaml switch.
+Python here is an independent test client. The shipped CLI and runtime use OCaml.
+
+| Check | Evidence |
+| --- | --- |
+| `./uf --version` then `UF_BIN="$PWD/_build/uf-bootstrap" test/native.sh` | Clean project, no Python on PATH, build, call, check and diff |
+| `python3 test/hardening.py` | Dropped connection, HTTP 503, stale finish, shutdown during finish, permanent refusal, malformed input, chunked overflow, interrupted stream, saturation, recovery and a real 30-second timeout |
+| `uv run test/execution.py` with Docker | 100 submissions across eight callers, competing workers, lease recovery, revocation, checkpoints, retry budget and trace redaction against the platform fixture |
+| `uv run test/contracts.py` and `uv run test/check.py` | Generated client, typed errors, local, HTTP and MCP behavior |
+| `uv run test/oidc.py` and `python3 test/keycloak.py` with Docker | Key rotation, issuer, audience, token lifetime and real issuer integration |
+
+For each new failure, write the smallest reproducer, assert the observable
+outcome and verify that the next valid call succeeds. Update this table and
+the relevant generated contract in the same change. When changing capacity,
+measure tail latency, memory and rejected calls under representative load.
+These regression tests establish behavior under specific failures. They do
+not establish a production throughput target.

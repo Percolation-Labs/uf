@@ -33,7 +33,7 @@ The direct OCaml call runs trusted code. The CLI, HTTP and MCP adapters
 check the caller's token and `quote:read` scope before invoking the handler.
 UF also generates the typed client, OpenAPI document and playground.
 
-[Quickstart](#start-with-one-function) · [Surface engineering](#surface-engineering-with-people-and-agents) · [Orders and errors](#model-orders-and-errors) · [OIDC](#connect-keycloak-or-another-oidc-issuer) · [CLI](#call-functions-from-the-terminal) · [Serve and connect MCP](#serve-the-api-and-connect-an-mcp-client) · [Durable jobs](#submit-once-across-transports) · [PostgREST](#mount-postgrest) · [Design](design.md)
+[Quickstart](#start-with-one-function) · [Surface engineering](#surface-engineering-with-people-and-agents) · [Orders and errors](#model-orders-and-errors) · [OIDC](#connect-keycloak-or-another-oidc-issuer) · [CLI](#call-functions-from-the-terminal) · [Serve and connect MCP](#serve-the-api-and-connect-an-mcp-client) · [Durable jobs](#submit-once-across-transports) · [PostgREST](#mount-postgrest) · [Reliability guide](runtime/best-practices.md) · [Design](design.md)
 
 ## Start with one function
 
@@ -169,6 +169,12 @@ curl -sS http://127.0.0.1:8787/split \
   -H 'Content-Type: application/json' \
   -d '{"total":100,"people":3}'
 ```
+
+The server accepts up to 32 active requests and runs up to four synchronous
+handlers concurrently. Keep shared state thread-safe. Use nonblocking I/O in
+`Lwt.t` handlers. Requests have a 1 MiB body limit and a 30-second deadline.
+A timed-out handler can still finish. Check the [runtime limits and retry guidance](runtime/best-practices.md)
+before retrying an operation with side effects.
 
 In your MCP client, choose **Streamable HTTP**. Use
 `http://127.0.0.1:8787/mcp` as the server URL. Set the header to
@@ -435,6 +441,10 @@ curl -s http://127.0.0.1:8788/estimate \
   -H 'Idempotency-Key: order-17' -d "$order"
 uf worker --once
 ```
+
+A continuous worker backs off after a temporary database outage and discards
+late completions. SIGTERM lets the current poll or step finish. Keep the old
+worker available to drain earlier builds. See the [recovery guide](runtime/best-practices.md).
 
 Use `uf status <run_id>` or authenticated `GET /runs/<run_id>` to read
 the result. The playground has a **Refresh run** button. MCP adds

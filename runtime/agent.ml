@@ -31,16 +31,16 @@ let select prompt entries =
   let headers = Cohttp.Header.of_list [ ("Content-Type", "application/json") ] in
   let body = Cohttp_lwt.Body.of_string (Yojson.Safe.to_string data) in
   let* response, body = Cohttp_lwt_unix.Client.post ~headers ~body uri in
-  let+ raw = Cohttp_lwt.Body.to_string body in
+  let+ raw = Limits.response body in
   if Cohttp.Response.status response <> `OK then raise (Remote.Rpc 502);
   let calls =
-    Yojson.Safe.from_string raw |> member "choices" |> index 0 |> member "message"
-    |> member "tool_calls" |> to_list
+    Limits.parse raw |> member "choices" |> index 0 |> member "message" |> member "tool_calls"
+    |> to_list
   in
   match calls with
   | [ call ] ->
       let fn = member "function" call in
-      (member "name" fn |> to_string, member "arguments" fn |> to_string |> Yojson.Safe.from_string)
+      (member "name" fn |> to_string, member "arguments" fn |> to_string |> Limits.parse)
   | _ -> raise (Remote.Rpc 422)
 
 let run token actor prompt =

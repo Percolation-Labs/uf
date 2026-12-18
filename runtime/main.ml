@@ -2,7 +2,11 @@ open Mcp_kit
 open Lwt.Syntax
 open Yojson.Safe.Util
 
-let json code body = Dream.json ~code (Yojson.Safe.to_string body)
+let json code body =
+  let raw = Yojson.Safe.to_string body in
+  if String.length raw > Limits.response_bytes then raise (Remote.Rpc 500);
+  Dream.json ~code raw
+
 let error code message = json code (`Assoc [ ("error", `String message) ])
 
 let export () =
@@ -27,7 +31,12 @@ let mcp actor entries msg =
   let frame = Server.dispatch_http_json server msg in
   match (!pending, frame) with
   | Some run, Some _ ->
-      let* result = Lwt.catch run (fun _ -> Lwt.return (Tool.error_text "RPC failed")) in
+      let* result =
+        Lwt.catch run (function
+          | Limits.Busy -> Lwt.return (Tool.error_text "Server busy")
+          | Remote.Rpc code -> Lwt.return (Tool.error_text (Printf.sprintf "RPC failed (%d)" code))
+          | _ -> Lwt.return (Tool.error_text "RPC failed"))
+      in
       json 200
         (`Assoc
            [
@@ -50,32 +59,57 @@ let invoke actor entries req args =
   | Error message -> json 422 (Domain.body message)
   | Ok (Invoke.Value (code, body)) -> json code body
   | Ok (Invoke.Items seq) ->
+      let release = Limits.acquire Limits.streams in
+      let emit out line =
+        if String.length line > Limits.response_bytes then raise Limits.Oversize;
+        let* () = Dream.write out line in
+        Dream.flush out
+      in
       Dream.stream
         ~headers:[ ("Content-Type", "application/x-ndjson") ]
         (fun out ->
-          Invoke.write
-            (fun line ->
-              let* () = Dream.write out line in
-              Dream.flush out)
-            seq)
+          Lwt.finalize
+            (fun () ->
+              Lwt.catch
+                (fun () ->
+                  Lwt_unix.with_timeout Limits.deadline (fun () -> Invoke.write (emit out) seq))
+                (fun _ ->
+                  prerr_endline "uf: stream interrupted";
+                  Dream.abort_stream out (Failure "Stream interrupted");
+                  Lwt.return_unit))
+            release)
 
 let dispatch token actor req =
-  let* entries = Registry.visible token actor in
+  let entries () = Registry.visible token actor in
   match (Dream.method_ req, Dream.target req) with
-  | `GET, "/openapi.json" -> Dream.json (Reference.openapi entries)
+  | `GET, "/openapi.json" ->
+      let* visible = entries () in
+      Dream.json (Reference.openapi visible)
   | `GET, path when String.starts_with ~prefix:"/runs/" path ->
+      let* entries = entries () in
       let* job = Jobs.status actor entries (Dream.param req "id") in
       json 200 job
   | `POST, path -> (
-      let* raw = Dream.body req in
-      match Yojson.Safe.from_string raw with
-      | exception Yojson.Json_error _ -> error 400 "Malformed JSON"
-      | `Assoc _ as args when path = "/mcp" -> mcp actor entries args
-      | `Assoc _ as args -> invoke actor entries req args
+      let* raw = Limits.request req in
+      match Limits.parse raw with
+      | `Assoc _ as args ->
+          if Unix.gettimeofday () >= float_of_int actor.Auth.expires then raise (Remote.Rpc 401);
+          let* entries = entries () in
+          if path = "/mcp" then mcp actor entries args else invoke actor entries req args
       | _ -> error 422 "Expected an object")
   | _ -> error 404 "Unknown route"
 
+let failure = function
+  | Remote.Rpc code -> error code "RPC rejected"
+  | Limits.Invalid_json -> error 400 "Malformed JSON"
+  | Limits.Oversize -> error 413 "Request too large"
+  | Limits.Busy -> error 503 "Server busy"
+  | Lwt_unix.Timeout -> error 503 "Request deadline exceeded"
+  | _ -> error 500 "Execution failed"
+
 let serve port =
+  Limits.serving := true;
+  Lwt_preemptive.init 0 (Limits.slots.capacity + Limits.pulls.capacity) prerr_endline;
   let handler req =
     match Dream.headers req "Authorization" with
     | [ s ] when String.starts_with ~prefix:"Bearer " s -> (
@@ -90,9 +124,10 @@ let serve port =
     else
       let+ res =
         Lwt.catch
-          (fun () -> handler req)
-          (function
-            | Remote.Rpc code -> error code "RPC rejected" | _ -> error 502 "Service unavailable")
+          (fun () ->
+            Lwt_unix.with_timeout Limits.deadline (fun () ->
+                Limits.within Limits.requests (fun () -> handler req)))
+          failure
       in
       Dream.set_header res "Cache-Control" "private, no-store";
       res

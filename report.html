@@ -59,7 +59,7 @@ remainder of 1.</p>
 <p>The direct OCaml call runs trusted code. The CLI, HTTP and MCP adapters
 check the caller's token and <code>quote:read</code> scope before invoking the handler.
 UF also generates the typed client, OpenAPI document and playground.</p>
-<p><a href="#start-with-one-function">Quickstart</a> · <a href="#surface-engineering-with-people-and-agents">Surface engineering</a> · <a href="#model-orders-and-errors">Orders and errors</a> · <a href="#connect-keycloak-or-another-oidc-issuer">OIDC</a> · <a href="#call-functions-from-the-terminal">CLI</a> · <a href="#serve-the-api-and-connect-an-mcp-client">Serve and connect MCP</a> · <a href="#submit-once-across-transports">Durable jobs</a> · <a href="#mount-postgrest">PostgREST</a> · <a href="design.md">Design</a></p>
+<p><a href="#start-with-one-function">Quickstart</a> · <a href="#surface-engineering-with-people-and-agents">Surface engineering</a> · <a href="#model-orders-and-errors">Orders and errors</a> · <a href="#connect-keycloak-or-another-oidc-issuer">OIDC</a> · <a href="#call-functions-from-the-terminal">CLI</a> · <a href="#serve-the-api-and-connect-an-mcp-client">Serve and connect MCP</a> · <a href="#submit-once-across-transports">Durable jobs</a> · <a href="#mount-postgrest">PostgREST</a> · <a href="runtime/best-practices.md">Reliability guide</a> · <a href="design.md">Design</a></p>
 <h2 id="start-with-one-function">Start with one function</h2>
 <p>Install UF 0.5 with Homebrew. For a source install, clone the repository
 and run <code>export PATH="$PWD:$PATH"</code> from its root instead.</p>
@@ -203,6 +203,11 @@ curl -sS http://127.0.0.1:8787/split \
   -H 'Content-Type: application/json' \
   -d '{&quot;total&quot;:100,&quot;people&quot;:3}'
 </code></pre>
+<p>The server accepts up to 32 active requests and runs up to four synchronous
+handlers concurrently. Keep shared state thread-safe. Use nonblocking I/O in
+<code>Lwt.t</code> handlers. Requests have a 1 MiB body limit and a 30-second deadline.
+A timed-out handler can still finish. Check the <a href="runtime/best-practices.md">runtime limits and retry guidance</a>
+before retrying an operation with side effects.</p>
 <p>In your MCP client, choose <strong>Streamable HTTP</strong>. Use
 <code>http://127.0.0.1:8787/mcp</code> as the server URL. Set the header to
 <code>Authorization: Bearer &lt;token&gt;</code>, replacing <code>&lt;token&gt;</code> with the output of
@@ -490,6 +495,9 @@ curl -s http://127.0.0.1:8788/estimate \
   -H 'Idempotency-Key: order-17' -d &quot;$order&quot;
 uf worker --once
 </code></pre>
+<p>A continuous worker backs off after a temporary database outage and discards
+late completions. SIGTERM lets the current poll or step finish. Keep the old
+worker available to drain earlier builds. See the <a href="runtime/best-practices.md">recovery guide</a>.</p>
 <p>Use <code>uf status &lt;run_id&gt;</code> or authenticated <code>GET /runs/&lt;run_id&gt;</code> to read
 the result. The playground has a <strong>Refresh run</strong> button. MCP adds
 <code>idempotency_key</code> to the arguments. Reusing a key for the same subject

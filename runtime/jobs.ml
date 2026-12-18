@@ -72,24 +72,28 @@ let execute job =
   | Error _ -> ("rejected_input", `Null)
   | Ok value -> ((if step + 1 = List.length targets then "done" else "next"), value)
 
-let once () =
+let once ~continuous () =
   let* job = rpc "claim" [ ("version", `String Page.build) ] in
   if member "lease" job = `Null then Lwt.return job
   else
     let* outcome, value =
       Lwt.catch (fun () -> execute job) (fun _ -> Lwt.return ("exception", `Null))
     in
-    rpc "finish"
-      [
-        ("ref", member "run_id" job);
-        ("ticket", member "lease" job);
-        ("outcome", `String outcome);
-        ("value", value);
-      ]
+    let finish () =
+      rpc "finish"
+        [
+          ("ref", member "run_id" job);
+          ("ticket", member "lease" job);
+          ("outcome", `String outcome);
+          ("value", value);
+        ]
+    in
+    Lwt.catch finish (function
+      | Remote.Rpc 409 when continuous ->
+          prerr_endline "uf: stale worker lease, dropping completion";
+          Lwt.return (`Assoc [])
+      | exn -> Lwt.fail exn)
 
-let rec worker continuous =
-  let* result = once () in
-  if not continuous then Lwt.return result
-  else
-    let* () = if result = `Assoc [] then Lwt_unix.sleep 0.5 else Lwt.pause () in
-    worker true
+let worker continuous =
+  let step = once ~continuous in
+  if continuous then Poll.run step else step ()

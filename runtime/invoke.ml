@@ -25,7 +25,8 @@ let call actor entries name args key at =
             Result.map (fun items -> Items (Seq.map check items)) result)
 
 let rec write emit items =
-  match items () with
+  let* item = Limits.pull items in
+  match item with
   | Seq.Nil -> Lwt.return_unit
   | Seq.Cons (json, rest) ->
       let* () = emit (Yojson.Safe.to_string json ^ "\n") in
