@@ -70,7 +70,9 @@ uf --version
 <p>For an existing installation, run <code>brew update</code> and <code>brew upgrade percolation-labs/uf/uf</code>.
 If Homebrew asks for trust, review <a href="Formula/uf.rb">the formula</a>, then run
 <code>brew trust --formula percolation-labs/uf/uf</code> and retry the install.</p>
-<p>The build driver uses Python 3.13 and opam. The server runs as a native OCaml executable.
+<p>The CLI, build driver and application server run as native OCaml executables.
+UF uses opam and Dune to build projects. Python is only used by the repository's
+independent integration tests.
 Use an active opam switch (tested on OCaml 5.4.1).
 If you are new to opam, run <code>opam init --bare</code> and
 <code>opam switch create uf-demo 5.4.1</code> first.</p>

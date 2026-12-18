@@ -41,7 +41,25 @@ against the agreed example. Link the provider's build and the consumer's
 checks before closing the card. This is a team practice. UF has no board
 dependency and does not coordinate agents automatically.
 
+## Native build and installation
+
+Homebrew compiles the [entry point](cli/bootstrap.ml) with the OCaml
+standard library. It can scaffold a project before the first setup.
+The checkout uses a small shell launcher to compile this same entry point.
+Run `uf setup` with an active opam switch to install dependencies and build
+the native driver. The driver is cached per installation under
+`$XDG_CACHE_HOME/uf` or `~/.cache/uf`. Run setup again after changing switches.
+
+The [build driver](cli/build.ml) compiles the project, reads the operation
+catalog, generates the client and checks that it compiles. The [fixture
+runner](cli/verify.ml) uses the compiled application for local invocation
+and starts a temporary loopback server for HTTP and MCP checks.
+Run `test/native.sh` with an installed UF to exercise the CLI in an
+environment without Python on PATH. The Python integration clients under
+`test/` are excluded from the Homebrew installation.
+
 ## One local contract
+
 
 Start with the behavior a local caller needs. An Lwt promise resolves to a
 result, a sequence yields items, and a durable submission returns a handle
@@ -52,7 +70,7 @@ credentials, arguments and execution controls into that call. Only the
 worker invokes deferred handlers. Calling the raw OCaml function directly
 remains useful for fast domain tests.
 
-The [CLI](runtime/cli.py) derives commands, typed flags and help from the
+The [CLI](cli/arguments.ml) derives commands, typed flags and help from the
 public build catalog. Every published operation is addressable as `uf run <operation_id>`.
 Top-level shortcuts yield to built-ins, so adding a built-in preserves the
 explicit invocation used in scripts. The CLI serializes the flags into the input record and
@@ -83,7 +101,7 @@ The [PPX](runtime/ppx_types.ml) follows the dependencies of named records,
 including nested records and lists. A missing optional field means None.
 Nullary variants use their constructor names on the wire. Immediate business
 errors have a stable code and at most one payload. Changing a constructor's
-name changes the public contract. The [client](runtime/client.py) recovers
+name changes the public contract. The [client](cli/client.ml) recovers
 the OCaml variant from the status and body. Check [the orders example](examples/orders/functions.ml)
 and its [fixtures](examples/orders/checks.json) when extending this boundary.
 

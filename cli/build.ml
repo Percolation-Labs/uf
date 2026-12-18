@@ -1,0 +1,85 @@
+open Common
+
+let app = ".uf/app"
+
+let files () =
+  Sys.readdir runtime |> Array.to_list
+  |> List.filter (fun name ->
+      Filename.check_suffix name ".ml"
+      || List.mem name [ "dune"; "dune-project"; "docs.html"; "uf.opam"; ".ocamlformat" ])
+  |> List.sort compare
+
+let fingerprint code =
+  let module Hash = Digestif.SHA256 in
+  let sources =
+    "functions.ml"
+    :: List.filter_map
+         (fun f -> if Filename.check_suffix f ".ml" then Some (runtime / f) else None)
+         (files ())
+  in
+  List.fold_left
+    (fun h path -> Hash.feed_string h (Filename.basename path ^ "\000" ^ read path ^ "\000"))
+    (Hash.feed_string Hash.empty code)
+    sources
+  |> Hash.get |> Hash.to_hex
+
+let prepare config mounted =
+  let oidc = Config.identity config in
+  List.iter (fun dir -> if not (Sys.file_exists dir) then Unix.mkdir dir 0o700) [ ".uf"; app ];
+  List.iter (fun name -> write (app / name) (read (runtime / name))) (files ());
+  let docs = read (app / "docs.html") in
+  let docs =
+    if oidc = "None" then docs
+    else
+      replace "Run <code>uf token</code> in your project directory. Paste the one-hour token below."
+        "Paste an access token from your configured identity provider." docs
+  in
+  let samples = if Sys.file_exists "requests.json" then json "requests.json" else `Assoc [] in
+  let page =
+    Printf.sprintf
+      {|let oidc : (string * string * string) option = %s
+let durable = %b
+let build = %S
+let html = {ufpage|%s|ufpage}
+let samples = Yojson.Safe.from_string %S
+|}
+      oidc
+      (member "durable" config = `Bool true)
+      (fingerprint mounted) docs (Json.to_string samples)
+  in
+  write (app / "page.ml") page;
+  write (app / "mounted.ml") mounted;
+  write (app / "functions.ml") (read "functions.ml");
+  write (app / "client.ml") "";
+  (docs, names samples)
+
+let build offline =
+  let config = Config.project () in
+  ignore (Config.identity config);
+  let mounted = Mount.generate ~offline ~update:false config in
+  let docs, samples = prepare config mounted in
+  let compile () = run [ "opam"; "exec"; "--"; "dune"; "build"; "--root"; app; "main.exe" ] in
+  compile ();
+  let binary = app / "_build/default/main.exe" in
+  let catalog, api, tools =
+    match capture [ binary; "build" ] |> String.split_on_char '\n' with
+    | [ a; b; c; "" ] -> (Json.from_string a, b, Json.from_string c)
+    | _ -> failwith "Invalid build metadata"
+  in
+  let entries = to_list catalog in
+  let ids = List.map (lookup "name") entries in
+  if List.exists (fun n -> not (List.mem n ids)) samples then
+    failwith "Unknown operation ID in requests.json";
+  let client = Client.generate entries in
+  write (app / "client.ml") client;
+  compile ();
+  save ".uf/functions.json" catalog;
+  save ".uf/openapi.json" (Json.from_string api);
+  save ".uf/mcp.json" tools;
+  save ".uf/auth.json" (member "auth" config);
+  write ".uf/index.html" (replace "<!--catalog-->" (replace "<" "\\u003c" api) docs);
+  write ".uf/client.ml" client;
+  write ".uf/next" (read binary);
+  Unix.chmod ".uf/next" 0o700;
+  Sys.rename ".uf/next" server;
+  Printf.printf "Built %s → .uf/\n%!" (String.concat ", " ids)

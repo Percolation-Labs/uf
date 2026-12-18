@@ -1,0 +1,131 @@
+open Common
+
+let parse stream raw =
+  if stream then
+    `List
+      (String.split_on_char '\n' raw
+      |> List.filter (fun s -> s <> "")
+      |> List.map (fun s -> Json.from_string s))
+  else Json.from_string raw
+
+let controls entry case =
+  let mode = lookup "execution" entry in
+  let key = if Client.deferred entry then Some (lookup "key" case) else None in
+  let at =
+    if mode = "scheduled" then Some (member "at" case |> to_int |> string_of_int) else None
+  in
+  let header k v = Option.map (fun s -> (k, s)) v in
+  let headers = List.filter_map Fun.id [ header "Idempotency-Key" key; header "X-UF-Run-At" at ] in
+  let extra =
+    List.filter_map Fun.id
+      [
+        Option.map (fun s -> ("idempotency_key", `String s)) key;
+        Option.map (fun _ -> ("run_at", member "at" case)) at;
+      ]
+  in
+  (env ([ ("UF_KEY", key); ("UF_AT", at) ] @ Config.credentials ()), headers, extra)
+
+let tool base token name arguments rejected =
+  let params = `Assoc [ ("name", `String name); ("arguments", `Assoc arguments) ] in
+  let body =
+    `Assoc
+      [
+        ("jsonrpc", `String "2.0");
+        ("id", `Int 1);
+        ("method", `String "tools/call");
+        ("params", params);
+      ]
+  in
+  let result = request ~body token (base ^ "/mcp") |> Json.from_string |> member "result" in
+  if member "isError" result = `Bool true <> rejected then failwith "unexpected MCP error state";
+  member "structuredContent" result
+
+let check base token entry case =
+  let name = lookup "name" entry and args = member "input" case and rejected = has "error" case in
+  let mcp = member "mcp" entry = `Bool true and deferred = Client.deferred entry in
+  if rejected && (member "errors" entry = `List [] || has "expected" case) then
+    failwith "Expected a single declared business error";
+  if deferred && has "expected" case then failwith "Deferred checks compare run IDs only";
+  let env, headers, extra = controls entry case in
+  let local =
+    with_input (Json.to_string args) (fun input ->
+        capture ~input ~env ~error:rejected [ server; "call"; name ])
+  in
+  let remote =
+    request ~headers ~body:args
+      ~status:(if rejected then 422 else if deferred then 202 else 200)
+      token
+      (base ^ "/" ^ name)
+  in
+  let decode = parse (lookup "execution" entry = "stream") in
+  let results =
+    [ decode local; decode remote ]
+    @ if mcp then [ tool base token name (to_assoc args @ extra) rejected ] else []
+  in
+  let outcome =
+    if deferred then (
+      let id = lookup "run_id" (List.hd results) in
+      if not (List.for_all (fun item -> lookup "run_id" item = id) results) then
+        failwith "different run IDs";
+      id)
+    else
+      let expected =
+        if rejected then `Assoc [ ("error", member "error" case) ] else member "expected" case
+      in
+      if not (List.for_all (Json.equal expected) results) then
+        failwith "response differs from expected result";
+      "passed"
+  in
+  Printf.printf "%s · local + HTTP%s · %s\n%!" name (if mcp then " + MCP" else "") outcome
+
+let missing base token entry case =
+  let url = base ^ "/" ^ lookup "name" entry and args = member "input" case |> to_assoc in
+  List.iter
+    (fun k ->
+      let body = `Assoc (List.remove_assoc k args) in
+      let err = request ~body ~status:422 token url |> Json.from_string in
+      if member "error" err <> `String "Invalid arguments" then
+        fail "Expected rejection without %s" k)
+    (member "input" entry |> member "required" |> strings)
+
+let port () =
+  let fd = Unix.socket Unix.PF_INET Unix.SOCK_STREAM 0 in
+  Fun.protect
+    ~finally:(fun () -> Unix.close fd)
+    (fun () ->
+      Unix.bind fd (Unix.ADDR_INET (Unix.inet_addr_loopback, 0));
+      match Unix.getsockname fd with Unix.ADDR_INET (_, p) -> string_of_int p | _ -> assert false)
+
+let run () =
+  let token = Config.bearer () and p = port () in
+  let base = "http://127.0.0.1:" ^ p and catalog = entries () in
+  let cases = json "checks.json" |> to_list in
+  if cases = [] then failwith "empty checks.json";
+  let checked = Hashtbl.create 16 in
+  let null = Unix.openfile "/dev/null" [ Unix.O_WRONLY ] 0 in
+  let pid = spawn ~env:(env (Config.credentials ())) ~err:null ~out:null [ server; "serve"; p ] in
+  Unix.close null;
+  Fun.protect
+    ~finally:(fun () -> try stop pid with Unix.Unix_error (Unix.ECHILD, _, _) -> ())
+    (fun () ->
+      let rec ready n =
+        if n = 0 || fst (waitpid [ Unix.WNOHANG ] pid) <> 0 then failwith "test server unavailable";
+        try ignore (request "" (base ^ "/docs"))
+        with _ ->
+          Unix.sleepf 0.03;
+          ready (n - 1)
+      in
+      ready 100;
+      List.iteri
+        (fun i case ->
+          let name = lookup "operation" case in
+          try
+            let entry = List.find (fun e -> lookup "name" e = name) catalog in
+            check base token entry case;
+            if not (Hashtbl.mem checked name) then (
+              missing base token entry case;
+              Hashtbl.add checked name ())
+          with
+          | Failure msg -> fail "check: case %d: %s" (i + 1) msg
+          | Not_found -> fail "Unknown operation %s" name)
+        cases)

@@ -5,6 +5,6 @@ synopsis: "Build typed OCaml functions as HTTP and MCP tools"
 depends: [
  "ocaml" {>= "5.2"} "dune" {>= "3.11"} "dream" {= "1.0.0"}
  "lwt_ssl" "cohttp" "cohttp-lwt" "cohttp-lwt-unix" "uri" "lwt" "jose" {= "0.11.0"} "ptime"
- "yojson" {>= "3.0"} "mcp-kit" {= "0.2.0"} "ppxlib" {= "0.39.0"}
+ "digestif" "yojson" {>= "3.0"} "mcp-kit" {= "0.2.0"} "ppxlib" {= "0.39.0"}
  "ppx_deriving_yojson" {= "3.10.0"} "ppx_deriving_jsonschema" {= "0.0.4"}
 ]
