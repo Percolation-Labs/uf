@@ -210,3 +210,23 @@ UF 0.5 keeps these adapters as source modules in the generated
 executable. Independent packages, recurring schedules, arbitrary workflow
 graphs, distributed cancellation, production identity and key rotation are
 future work.
+
+## Local desktop distribution
+
+    uf build → .uf/desktop.mcpb → desktop stdio → loopback POST /mcp
+        → existing UF authorization → visible tools → normal invocation
+    uf bundle --node FILE NAME → .uf/desktop.mcpb → standalone Node stdio
+
+The driver owns the archive and manifest. A successful UF build writes a
+two-file desktop extension without an installer, network call or server start.
+Discovery happens at runtime so a caller sees only authorized tools. The
+desktop host supplies a sensitive bearer setting and a loopback port. Failed
+authorization, redirects and transport errors never retry an invocation or
+expose its payload. The Node adapter uses only built-ins. No project code,
+access key, tool catalog or credentials go in the automatic bundle.
+
+For a pre-existing local stdio server, the explicit packaging command uses
+the same archive writer and embeds exactly one supplied self-contained Node
+entry point. Trust and inspect that file before packaging. Neither mode
+updates client settings or publishes anything. Check the archive allowlist,
+real discovery under distinct scopes, invocation and failure recovery.
