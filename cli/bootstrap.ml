@@ -15,13 +15,23 @@ let init kind dest =
     | "" -> []
     | "orders" -> [ "requests.json"; "checks.json" ]
     | "bank" -> [ "uf.json"; "compose.yaml"; "init.sql"; "uf.lock"; "requests.json" ]
+    | "workflows" ->
+        [ "uf.json"; "compose.yaml"; "init.sql"; "platform.sql"; "checks.json"; "requests.json" ]
     | "platform" -> [ "uf.json"; "compose.yaml"; "init.sql"; "platform.sql"; "checks.json" ]
     | _ -> failwith "Unknown project template"
   in
   Unix.mkdir dest 0o700;
   List.iter
     (fun file ->
-      let data = In_channel.with_open_bin (root / "examples" / kind / file) In_channel.input_all in
+      let read dir name =
+        In_channel.with_open_bin (root / "examples" / dir / name) In_channel.input_all
+      in
+      let data =
+        match (kind, file) with
+        | "workflows", "init.sql" -> read "platform" file ^ "\n" ^ read kind "grants.sql"
+        | "workflows", ("uf.json" | "compose.yaml" | "platform.sql") -> read "platform" file
+        | _ -> read kind file
+      in
       Out_channel.with_open_bin (dest / file) (fun out -> output_string out data))
     ("functions.ml" :: extra);
   Out_channel.with_open_text (dest / ".gitignore") (fun out -> output_string out ".uf/\n.env\n")

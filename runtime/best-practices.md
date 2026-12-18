@@ -150,6 +150,26 @@ retry policy. Review [jobs.ml](jobs.ml) and the
 See [AWS on retry safety and jitter](https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/)
 and [Google Cloud on idempotent functions](https://docs.cloud.google.com/run/docs/tips/functions-best-practices#write_idempotent_functions).
 
+### Checkpoint the effect and keep the wiring pure
+
+Treat a `let%workflow` body as code that can execute many times. Record every
+external observation in a durable step. Branch on that recorded value.
+An action requiring a human decision can use the existing run-level approval.
+The planner does not persist arbitrary local variables. Reusing a task key
+with a different operation, input, map group or dependency list fails the run.
+
+For a strict join, test one rejected child and assert the reducer never runs.
+For a partial join, check the rejected positions and the exact total.
+Complete siblings in reverse order. Expire a live lease and try to commit
+from its old owner. Complete a sibling between a planner's read and write.
+The next plan must include that completion. These are different failure cases.
+
+The [PostgreSQL example](../examples/platform/platform.sql) locks the parent
+before a task transition and records each state change in the same transaction.
+The [workflow test](../test/workflows.py) exercises these races. Microsoft's
+[pg_durable](https://github.com/microsoft/pg_durable) provides a useful comparison
+for checkpointing and parallel work. UF runs OCaml steps in its own workers.
+
 ## 6. Verify every change at the failure boundary
 
 Run these from the repository root after setting up the OCaml switch.
@@ -160,6 +180,7 @@ Python here is an independent test client. The shipped CLI and runtime use OCaml
 | `./uf --version` then `UF_BIN="$PWD/_build/uf-bootstrap" test/native.sh` | Clean project, no Python on PATH, build, call, check and diff |
 | `python3 test/policies.py` | Cumulative grants, exposure, pool contention, streaming, timeout retention, invalid overrides, mounted defaults and startup drift |
 | `python3 test/hardening.py` | Dropped connection, HTTP 503, stale finish, shutdown during finish, permanent refusal, malformed input, chunked overflow, interrupted stream, saturation, recovery and a real 30-second timeout |
+| `uv run test/workflows.py` with Docker | Typed wiring, bounded parallel maps, strict and partial joins, retry fencing, concurrent planning, fallback and revocation |
 | `uv run test/execution.py` with Docker | 100 submissions across eight callers, competing workers, lease recovery, revocation, checkpoints, retry budget and trace redaction against the platform fixture |
 | `uv run test/contracts.py` and `uv run test/check.py` | Generated client, typed errors, local, HTTP and MCP behavior |
 | `uv run test/oidc.py` and `python3 test/keycloak.py` with Docker | Key rotation, issuer, audience, token lifetime and real issuer integration |

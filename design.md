@@ -144,6 +144,33 @@ refresh cannot extend the key lifetime. A CLI invocation starts a fresh
 process. There is no token introspection, refresh-token storage or browser
 login flow.
 
+## Typed workflow graphs
+
+The [workflow PPX](runtime/ppx_workflow.ml) binds referenced internal operations
+to typed task constructors. The compiler checks their inputs and outputs.
+The registry includes all potential branches in the grant snapshot.
+Only operations named in that snapshot may become tasks.
+
+The [planner](runtime/workflow.ml) evaluates pure wiring against completed
+task values. A structural path identifies each call site and map index within
+the pinned build. A continuation receives the terminal keys of its predecessors.
+A join takes their union. Every newly proposed task therefore has only settled
+dependencies. Each expansion is atomic. The worker persists incoming edges on
+the task row. There is no dependency counter or separate scheduler.
+
+A run lease protects planning. Independent task leases protect execution.
+Every writer locks the run first. A terminal child increments the run revision.
+If another task finishes as a planner expands the graph, the observed revision
+is stale and the worker queues a fresh plan. A planner crash can be retried
+twice independently of handler retry budgets. Failed children remain visible
+even when a recovery branch succeeds. Revoking a required grant stops the
+whole run, including outstanding descendants.
+
+The graph is bounded and materialized as calls become ready. Repeated planning
+trades some database round trips for a small runtime. The execution history
+records what happened. Arbitrary cycles, nested dynamic maps, compensation,
+mid-run signals and general event replay are outside this model.
+
 ## Execution contracts
 
 - Immediate accepts synchronous results and Lwt promises. Both resolve to one checked record.
@@ -151,7 +178,7 @@ login flow.
   per line. Validate before each write. Disconnect or generator failure ends
   the stream. No replay or automatic buffering into an MCP response.
 - Durable queues one native invocation. Scheduled adds a one-time UTC due
-  time. Workflow chains named internal immediate operations, each transforming
+  time. The legacy `[@@steps]` form chains named internal immediate operations, each transforming
   the workflow input, then invokes the final function on the last checkpoint.
   The build checks the step schemas and fingerprints the application,
   mount and runtime OCaml source. Keep the original worker available to

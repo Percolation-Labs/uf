@@ -45,7 +45,7 @@ let listing nested =
 let usage cmd =
   let suffix =
     match cmd with
-    | "init" -> "[--bank | --platform | --orders] DIRECTORY"
+    | "init" -> "[--bank | --platform | --workflows | --orders] DIRECTORY"
     | "build" -> "[--offline]"
     | "serve" | "dev" -> "[--port PORT]"
     | "token" -> "[SUBJECT] [--scopes SCOPES]"

@@ -59,7 +59,7 @@ remainder of 1.</p>
 <p>The direct OCaml call runs trusted code. The CLI, HTTP and MCP adapters
 check the caller's token and <code>quote:read</code> scope before invoking the handler.
 UF also generates the typed client, OpenAPI document and playground.</p>
-<p><a href="#start-with-one-function">Quickstart</a> · <a href="#surface-engineering-with-people-and-agents">Surface engineering</a> · <a href="#share-grants-and-resource-pools">Shared policies</a> · <a href="#model-orders-and-errors">Orders and errors</a> · <a href="#connect-keycloak-or-another-oidc-issuer">OIDC</a> · <a href="#call-functions-from-the-terminal">CLI</a> · <a href="#serve-the-api-and-connect-an-mcp-client">Serve and connect MCP</a> · <a href="#submit-once-across-transports">Durable jobs</a> · <a href="#mount-postgrest">PostgREST</a> · <a href="runtime/best-practices.md">Reliability guide</a> · <a href="design.md">Design</a></p>
+<p><a href="#start-with-one-function">Quickstart</a> · <a href="#surface-engineering-with-people-and-agents">Surface engineering</a> · <a href="#share-grants-and-resource-pools">Shared policies</a> · <a href="#model-orders-and-errors">Orders and errors</a> · <a href="#connect-keycloak-or-another-oidc-issuer">OIDC</a> · <a href="#call-functions-from-the-terminal">CLI</a> · <a href="#serve-the-api-and-connect-an-mcp-client">Serve and connect MCP</a> · <a href="#submit-once-across-transports">Durable jobs</a> · <a href="#compose-durable-workflows">Workflow DAGs</a> · <a href="#mount-postgrest">PostgREST</a> · <a href="runtime/best-practices.md">Reliability guide</a> · <a href="design.md">Design</a></p>
 <h2 id="start-with-one-function">Start with one function</h2>
 <p>Install UF 0.5 with Homebrew. For a source install, clone the repository
 and run <code>export PATH="$PWD:$PATH"</code> from its root instead.</p>
@@ -567,6 +567,11 @@ The <a href="examples/platform/reference.html">offline reference</a> and
 <td>Receipt for the whole chain</td>
 <td>Same receipt</td>
 </tr>
+<tr>
+<td><code>let%workflow</code></td>
+<td>Receipt for the typed graph</td>
+<td>Same receipt</td>
+</tr>
 </tbody>
 </table>
 <p><code>[@@exposure Http]</code> keeps a function callable locally and over HTTP.
@@ -621,6 +626,129 @@ The platform example sets <code>"durable": true</code> in <a href="examples/plat
 and installs <a href="examples/platform/platform.sql">platform.sql</a> when creating
 its database. Use a fresh example database. Building applies no migrations.
 Stop the sample with <code>docker compose -p uf-exec down</code>.</p>
+<h2 id="compose-durable-workflows">Compose durable workflows</h2>
+<p>A <code>let%workflow</code> is a typed OCaml function that describes work. You can
+use ordinary records, <code>if</code>, <code>match</code>, lists and local functions to connect steps.
+Declare the steps as internal <code>let%universal</code> functions first, in the same
+module. Inside the workflow the compiler binds their names to durable calls.
+Outside it, the original functions are available for direct unit tests.</p>
+<p>Here is the strict version of the <a href="examples/workflows/functions.ml">report example</a>.
+The two branches have different output types. OCaml checks their use in the join.</p>
+<pre><code class="language-ocaml">let%workflow report : batch -&gt; summary Workflow.t =
+ fun b -&gt;
+  let items = List.map (fun amount -&gt; { amount }) b.amounts in
+  let* lines = Workflow.map ~concurrency:2 price items
+  and* submitted = count_lines b in
+  let add n item =
+    if n &lt; 0 || item.amount &gt; max_int - n then -1 else n + item.amount
+  in
+  let total = List.fold_left add 0 lines in
+  summarise { total; count = submitted.count; rejected = 0 }
+[@@description &quot;Check each line and validate the total.&quot;]
+</code></pre>
+<pre><code class="language-text">             ┌─ price 0 ──────┐
+             ├─ price 1 ──────┤
+batch ───────┼─ price 2 ──────┼─ summarise → summary
+             ├─ price 3 ──────┤
+             └─ count_lines ──┘
+</code></pre>
+<p>At most two prices can run concurrently across workers for this map.
+<code>count_lines</code> can run alongside them. The reducer receives the lines in input
+order even if workers finish them out of order. A reduction that performs
+I/O belongs in its own step. Pure <code>List.fold_left</code> runs in the planner.</p>
+<table>
+<thead>
+<tr>
+<th>OCaml expression</th>
+<th>Durable behavior</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>let* x = a q in b x</code></td>
+<td>Start <code>b</code> after <code>a</code> succeeds.</td>
+</tr>
+<tr>
+<td><code>let* x = a q and* y = b q in ...</code></td>
+<td>Make both branches eligible and join them. Nest bindings for unequal branches.</td>
+</tr>
+<tr>
+<td><code>Workflow.map ~concurrency:2 f xs</code></td>
+<td>Wait for all children. Propagate a failure after siblings settle.</td>
+</tr>
+<tr>
+<td><code>Workflow.collect ~concurrency:2 f xs</code></td>
+<td>Return an ordered list of <code>Ok value</code> or <code>Error cause</code> for per-item handling.</td>
+</tr>
+<tr>
+<td><code>Workflow.attempt (f q)</code></td>
+<td>Turn a step or branch failure into a matchable result.</td>
+</tr>
+<tr>
+<td><code>Workflow.recover (f q) ~with_:fallback</code></td>
+<td>Run a fallback of the same output type on failure.</td>
+</tr>
+<tr>
+<td><code>Workflow.return x</code></td>
+<td>Finish a pure expression without scheduling a task.</td>
+</tr>
+</tbody>
+</table>
+<p>For example, a workflow can recover an unavailable price from a cached price.
+Both <code>live_price</code> and <code>cached_price</code> would be internal functions returning
+the same output type.</p>
+<pre><code class="language-ocaml">let* quote =
+  Workflow.recover (live_price request)
+    ~with_:(fun _cause -&gt; cached_price request)
+in
+summarise_quote quote
+</code></pre>
+<p>Use <code>Workflow.attempt</code> and <code>match</code> to distinguish <code>Rejected</code>, <code>Exhausted</code>,
+<code>Lease_expired</code> and <code>Output_limit</code>. A rejected input bypasses retries.
+An exception can retry only on a step marked <code>[@@idempotent]</code> with an
+explicit <code>[@@retry n]</code> budget. Root approval uses <code>[@@approval true]</code>.</p>
+<h3 id="run-the-example">Run the example</h3>
+<p>Use an unused directory and a fresh Docker Compose project. This template
+shares port 3392 with the platform example. Stop the other sample first if
+necessary. The new <a href="examples/platform/platform.sql">SQL schema</a> is for fresh
+installations. <code>uf build</code> does not migrate an existing database.</p>
+<pre><code class="language-sh">uf init --workflows reports
+cd reports
+uf key
+docker compose -p uf-reports up -d --wait
+uf build
+export UF_TOKEN=&quot;$(uf token sam)&quot;
+uf check
+uf run report --amounts '[2,4,-3,6]' --strict false --key sample
+uf worker
+</code></pre>
+<p>The check and the command reuse one submission. Start more <code>uf worker</code>
+processes in the same project for parallel execution. In another terminal,
+run <code>export UF_TOKEN="$(uf token sam)"</code> and <code>uf status RUN_ID</code> in the
+project directory. Expect <code>{"count":4,"total":12,"rejected":1}</code>. Set
+<code>--strict true</code> with a new key to see the failed child block the reducer.</p>
+<p>Run <code>uf serve</code> and open <a href="http://127.0.0.1:8787/docs">the playground</a>.
+Submit a report and choose <strong>Refresh run</strong> to see the graph. Status includes
+the actual nodes, dependencies, attempts, transition history and a Mermaid
+diagram. The status view omits intermediate payloads. See the
+<a href="examples/workflows/reference.html">offline reference</a> and
+<a href="examples/workflows/openapi.json">OpenAPI document</a>.</p>
+<h3 id="what-survives-recovery">What survives recovery</h3>
+<p>The planner recomputes the pure OCaml wiring from the original input and
+checkpointed step results. <strong>Keep effects, clocks and randomness inside
+steps.</strong> A choice based on outside information should be a step whose
+result you match. Successful tasks are reused. A worker that dies after
+an external write but before committing its result can leave an uncertain
+effect. Use a stable business key at the destination.</p>
+<p>A run supports up to 128 materialized tasks, a map width from 1 to 32,
+one level of dynamic mapping and 8 KiB per task input or result measured
+as PostgreSQL JSONB text. Use references for large documents. Each claim
+has a 30-second lease. The original authorization deadline still applies.
+The union of all referenced steps' grants is required, including fallback
+branches. Direct <code>[@@steps ...]</code> chains remain supported.</p>
+<p>Read the <a href="runtime/workflow.mli">typed interface</a> and the
+<a href="runtime/best-practices.md">recovery guide</a>. Stop the workers and use
+<code>docker compose -p uf-reports down</code> when finished.</p>
 <h2 id="test-the-behavior-once">Test the behavior once</h2>
 <p>Put shared examples in <a href="examples/platform/checks.json">checks.json</a>.</p>
 <pre><code class="language-json">[{&quot;operation&quot;:&quot;quote&quot;,&quot;input&quot;:{&quot;units&quot;:3,&quot;price&quot;:4},&quot;expected&quot;:{&quot;amount&quot;:12}}]

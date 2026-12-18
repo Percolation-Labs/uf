@@ -1,11 +1,12 @@
 open Common
 
 let app = ".uf/app"
+let source name = Filename.check_suffix name ".ml" || Filename.check_suffix name ".mli"
 
 let files () =
   Sys.readdir runtime |> Array.to_list
   |> List.filter (fun name ->
-      Filename.check_suffix name ".ml"
+      source name
       || List.mem name [ "dune"; "dune-project"; "docs.html"; "uf.opam"; ".ocamlformat" ])
   |> List.sort compare
 
@@ -13,9 +14,7 @@ let fingerprint code policies =
   let module Hash = Digestif.SHA256 in
   let sources =
     "functions.ml"
-    :: List.filter_map
-         (fun f -> if Filename.check_suffix f ".ml" then Some (runtime / f) else None)
-         (files ())
+    :: List.filter_map (fun f -> if source f then Some (runtime / f) else None) (files ())
   in
   List.fold_left
     (fun h path -> Hash.feed_string h (Filename.basename path ^ "\000" ^ read path ^ "\000"))

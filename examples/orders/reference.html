@@ -253,12 +253,15 @@ function panel(parent,path,input,output,headers,op){
  run=add(form,'button','Run request','primary');
  const status=button(wrap,'Refresh run',async()=>{
    const r=await fetch('/runs/'+encodeURIComponent(status.dataset.id),{headers});
-   show('',json(await r.json()),r.status+' · Run status')
+   const state=await r.json();
+   show('',json(state),r.status+' · Run status');
+   renderGraph(graph,state)
  });status.hidden=true;
+ const graph=add(wrap,'div');graph.style.cssText='max-height:340px;overflow:auto';
  form.onsubmit=async e=>{
   e.preventDefault();run.disabled=true;
   try{
-   status.hidden=true;const isMcp=mode==='MCP';
+   graph.replaceChildren();status.hidden=true;const isMcp=mode==='MCP';
    const r=await fetch(isMcp?'/mcp':path,{method:'POST',headers:{...headers,...(isMcp?{}:controls),'Content-Type':'application/json',Accept:'application/json, text/event-stream'},body:json(isMcp?rpc():body)});
    if(r.headers.get('content-type')?.includes('ndjson')){
     const stream=r.body.pipeThrough(new TextDecoderStream()).getReader();let text='';
@@ -269,6 +272,36 @@ function panel(parent,path,input,output,headers,op){
    if(queued&&receipt?.run_id){status.dataset.id=receipt.run_id;status.hidden=false}
    show('',json(result),r.status+' · Live response')
   }catch{show('','Check the local service.','Request failed')}finally{run.disabled=false}
+ }
+}
+function renderGraph(container,run){
+ container.replaceChildren();
+ if(!run.tasks?.length)return;
+ const nodes=new Map(run.tasks.map(t=>[t.node,t])), counts=[];
+ function depth(t){
+  if(t.level===undefined)t.level=t.depends_on.length?1+Math.max(...t.depends_on.map(k=>depth(nodes.get(k)))):0;
+  return t.level
+ }
+ for(const t of nodes.values()){
+  const i=depth(t),n=counts[i]||0;
+  t.x=6+i*222;t.y=6+n*66;counts[i]=n+1;
+ }
+ const el=(parent,name,attr)=>{
+  const child=document.createElementNS('http://www.w3.org/2000/svg',name);
+  for(const [k,v] of Object.entries(attr))child.setAttribute(k,v);
+  parent.append(child);return child
+ };
+ const svg=el(container,'svg',{width:counts.length*222,height:Math.max(...counts)*66+8,role:'img','aria-label':'Workflow dependencies, left to right'});
+ for(const t of nodes.values())for(const key of t.depends_on){
+   const p=nodes.get(key),x=p.x+178,y=p.y+25;
+   el(svg,'path',{d:'M'+x+' '+y+' C'+(x+27)+' '+y+' '+(t.x-27)+' '+(t.y+25)+' '+t.x+' '+(t.y+25),stroke:'currentColor',opacity:0.45,fill:'none'})
+ }
+ for(const t of nodes.values()){
+   const g=el(svg,'g',{transform:'translate('+t.x+','+t.y+')'});
+   el(g,'title',{}).textContent=t.node+' · '+t.operation;
+   el(g,'rect',{width:178,height:50,rx:7,fill:'var(--paper,white)',stroke:'currentColor','stroke-opacity':0.35});
+   el(g,'text',{x:9,y:19,fill:'currentColor','font-size':12}).textContent=t.operation.slice(0,23);
+   el(g,'text',{x:9,y:37,fill:t.state==='failed'?'#bb4938':'var(--accent)','font-size':11}).textContent=t.state+' · attempts '+t.attempts;
  }
 }
 function section(path,op,headers){

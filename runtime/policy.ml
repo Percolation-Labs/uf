@@ -103,6 +103,7 @@ let validate p =
     ((not p.agent) || (p.exposure = Public && p.execution = Immediate))
     "Agents require public immediate tools";
   require
-    (deferred p || (p.retries = 0 && (not p.approval) && not p.idempotent))
-    "Approval, retry and idempotency require deferred execution";
+    (deferred p
+    || ((not p.approval) && (p.exposure = Internal || (p.retries = 0 && not p.idempotent))))
+    "Approval requires deferred execution. Retries require deferred execution or internal steps.";
   require (p.retries = 0 || p.idempotent) "Retries require an explicit idempotent handler"

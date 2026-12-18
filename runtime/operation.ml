@@ -5,6 +5,7 @@ let label = function Native -> "OCaml" | Postgres -> "PostgreSQL"
 
 type t = {
   policy : Policy.t;
+  plan : (json -> (string * json) list -> Workflow.plan) option;
   errors : json list;
   stream : (json -> (json Seq.t, Domain.failure) result Lwt.t) option;
   source : source;
@@ -31,6 +32,7 @@ let make ?(errors = []) ?(policy = Policy.default) ?(source = Native) ?(group = 
   in
   {
     errors;
+    plan = None;
     policy;
     stream = None;
     source;
@@ -55,6 +57,7 @@ let make_stream ~errors ~policy ~group ~name ~description ~scope ~input ~output 
   let run _ = Lwt.return (Error (Domain.Invalid "Stream only")) in
   {
     errors;
+    plan = None;
     policy;
     stream = Some stream;
     source = Native;
@@ -67,6 +70,18 @@ let make_stream ~errors ~policy ~group ~name ~description ~scope ~input ~output 
     output;
     run;
   }
+
+let make_workflow ~errors ~policy ~group ~name ~description ~scope ~input ~output decode encode flow
+    =
+  let base =
+    make ~errors ~policy ~group ~name ~description ~scope ~input ~output decode encode (fun _ ->
+        invalid_arg "Workflow requires a worker")
+  in
+  let plan args previous =
+    let q = Result.get_ok (decode args) in
+    Workflow.plan encode previous (flow q)
+  in
+  { base with plan = Some plan }
 
 let grants t = String.concat " " t.scopes
 

@@ -44,6 +44,17 @@ let status_path =
         ("error", `Assoc []);
       ]
   in
+  let body =
+    let fields = Yojson.Safe.Util.to_assoc body in
+    let properties = Yojson.Safe.Util.(member "properties" body |> to_assoc) in
+    let rows = `Assoc [ ("type", `String "array"); ("items", Contract.field "object") ] in
+    `Assoc
+      (( "properties",
+         `Assoc
+           (properties
+           @ [ ("tasks", rows); ("history", rows); ("diagram", Contract.field "string") ]) )
+      :: List.remove_assoc "properties" fields)
+  in
   ( "/runs/{id}",
     `Assoc
       [

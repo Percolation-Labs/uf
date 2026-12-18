@@ -33,7 +33,8 @@ let submit (actor : Auth.actor) t args key at =
     | Scheduled, None | _, Some _ -> fail 422
     | _, None -> `Null
   in
-  rpc "submit"
+  rpc
+    (if Option.is_some t.plan then "submit_graph" else "submit")
     [
       ( "data",
         `Assoc
@@ -46,7 +47,7 @@ let submit (actor : Auth.actor) t args key at =
             ("key", `String key);
             ("build", `String Page.build);
             ("at", at);
-            ("retry", `Int t.policy.retries);
+            ("retry", `Int (if Option.is_some t.plan then 2 else t.policy.retries));
             ("approval", `Bool t.policy.approval);
           ] );
     ]
@@ -57,14 +58,12 @@ let status (actor : Auth.actor) entries id =
   let op = try Registry.find entries (str doc "operation") with Not_found -> fail 403 in
   if not (Policy.deferred op.policy && Yojson.Safe.equal (required op) (member "required" doc)) then
     fail 403;
-  `Assoc (List.remove_assoc "required" (to_assoc doc))
+  let fields = List.remove_assoc "required" (to_assoc doc) in
+  match member "tasks" doc with
+  | `List nodes -> `Assoc (("diagram", `String (Graph.diagram nodes)) :: fields)
+  | _ -> `Assoc fields
 
-let execute job =
-  let entries = Registry.all "" in
-  let root = Registry.find entries (str job "operation") in
-  let targets = Registry.steps entries root @ [ root ] in
-  let step = member "step" job |> to_int in
-  let op = List.nth targets step in
+let perform root op last job =
   let input = member "input" job in
   let context = Policy.combine root.policy.context op.policy.context in
   let+ result =
@@ -73,7 +72,25 @@ let execute job =
   in
   match result with
   | Error _ -> ("rejected_input", `Null)
-  | Ok value -> ((if step + 1 = List.length targets then "done" else "next"), value)
+  | Ok value -> ((if last then "done" else "next"), value)
+
+let execute job =
+  let entries = Registry.all "" in
+  let root = Registry.find entries (str job "operation") in
+  match (root.plan, member "task" job) with
+  | Some _, `String name when List.mem name root.policy.steps ->
+      perform root (Registry.find entries name) true job
+  | Some plan, `Null ->
+      Lwt.catch
+        (fun () ->
+          Budget.run root.policy.context (member "input" job) (fun () ->
+              Limits.blocking (Graph.advance entries root job) plan))
+        (fun _ -> Lwt.return ("invalid_plan", `Null))
+  | None, `Null ->
+      let targets = Registry.steps entries root @ [ root ] in
+      let step = member "step" job |> to_int in
+      perform root (List.nth targets step) (step + 1 = List.length targets) job
+  | _ -> invalid_arg "Invalid task"
 
 let once ~continuous () =
   let* job = rpc "claim" [ ("version", `String Page.build) ] in

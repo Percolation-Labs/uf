@@ -64,7 +64,7 @@ let policy ~loc inherited attrs =
             approval = [%e get "approval" [%expr false]];
           }] )
 
-let declaration group inherited b =
+let declaration group inherited known graph b =
   let loc = b.pvb_loc in
   let invalid () =
     Location.raise_errorf ~loc
@@ -80,6 +80,8 @@ let declaration group inherited b =
     | Ppat_var n, Some (Pvc_constraint { typ = [%type: [%t? i] -> [%t? ret]]; _ }) ->
         let o, failure, async =
           match ret with
+          | [%type: [%t? o] Workflow.t] when graph -> (o, "string", false)
+          | _ when graph -> Location.raise_errorf ~loc "Expected input -> output Workflow.t"
           | [%type: ([%t? o], [%t? e]) result Lwt.t] -> (o, named e, true)
           | [%type: ([%t? o], [%t? e]) result] -> (o, named e, false)
           | _ -> invalid ()
@@ -92,6 +94,18 @@ let declaration group inherited b =
         in
         (n.txt, named i, named item, failure, async)
     | _ -> invalid ()
+  in
+  let b, config =
+    if not graph then (b, config)
+    else (
+      if
+        List.exists
+          (fun a -> List.mem a.attr_name.txt [ "steps"; "execution"; "retry"; "idempotent" ])
+          b.pvb_attributes
+      then Location.raise_errorf ~loc "Workflow execution is inferred. Declare retries on steps.";
+      let body, steps = Ppx_workflow.expand ~loc known b.pvb_expr in
+      ( { b with pvb_expr = body },
+        [%expr { [%e config] with Policy.execution = Policy.Workflow; steps = [%e steps] }] ))
   in
   let attr key = literal ~loc key b.pvb_attributes in
   let optional key fallback =
@@ -110,9 +124,14 @@ let declaration group inherited b =
           Operation.map_error (fun e -> Domain.reject ([%e fn failure "_to_yojson"] e)) [%e handler]]
       )
   in
+  let handler = if graph then evar ~loc name else handler in
   let entry =
     [%expr
-      [%e evar ~loc (if stream then "Operation.make_stream" else "Operation.make")]
+      [%e
+        evar ~loc
+          (if graph then "Operation.make_workflow"
+           else if stream then "Operation.make_stream"
+           else "Operation.make")]
         ~errors:[%e errors] ~policy:[%e config] ~group:[%e optional "group" group]
         ~name:[%e optional "operation_id" name] ~description:[%e attr "description"]
         ~scope:[%e if inherits then optional "scope" "" else attr "scope"]
@@ -152,10 +171,11 @@ let declaration group inherited b =
           b.pvb_attributes;
     }
   in
-  (name, [ input; output; failure ], pstr_value ~loc Nonrecursive [ plain ], entry)
+  (name, (input, output), [ input; output; failure ], pstr_value ~loc Nonrecursive [ plain ], entry)
 
 let rec collect ~root group parent items =
   let context = ref parent and declared = ref false in
+  let known = ref [] in
   let types = ref [] and entries = ref [] and names = ref [] in
   let replace item =
     match item.pstr_desc with
@@ -174,9 +194,13 @@ let rec collect ~root group parent items =
         context := Some (evar ~loc label);
         [%str let [%p ppat_var ~loc { txt = label; loc }] = Policy.combine [%e base] [%e e]]
     | Pstr_extension
-        ( ({ txt = "universal"; loc }, PStr [ { pstr_desc = Pstr_value (Nonrecursive, [ b ]); _ } ]),
+        ( ( { txt = ("universal" | "workflow") as kind; loc },
+            PStr [ { pstr_desc = Pstr_value (Nonrecursive, [ b ]); _ } ] ),
           _ ) ->
-        let name, records, plain, entry = declaration group !context b in
+        let name, signature, records, plain, entry =
+          declaration group !context !known (kind = "workflow") b
+        in
+        if kind = "universal" then known := (name, signature) :: !known;
         if List.mem name !names then Location.raise_errorf ~loc "Duplicate function %s" name;
         names := name :: !names;
         types := records @ !types;

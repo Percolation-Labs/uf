@@ -657,7 +657,6 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
                   "properties": {
                     "operation": {
                       "type": "string"
@@ -672,8 +671,24 @@
                       "type": "integer"
                     },
                     "result": {},
-                    "error": {}
+                    "error": {},
+                    "tasks": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    },
+                    "history": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    },
+                    "diagram": {
+                      "type": "string"
+                    }
                   },
+                  "type": "object",
                   "required": [
                     "operation",
                     "state",

@@ -26,8 +26,9 @@ let validate_step entries root name =
   let step = try find entries name with Not_found -> invalid_arg ("Unknown step " ^ name) in
   if
     step.policy.exposure <> Internal
-    || not (Yojson.Safe.equal step.input root.input && Yojson.Safe.equal step.output root.input)
-  then invalid_arg ("Expected internal step preserving the input schema: " ^ name)
+    || Option.is_none root.plan
+       && not (Yojson.Safe.equal step.input root.input && Yojson.Safe.equal step.output root.input)
+  then invalid_arg ("Expected internal step (legacy chains must preserve the input schema): " ^ name)
 
 let validate entries =
   let names = List.map (fun t -> t.name) entries in
@@ -42,6 +43,8 @@ let validate entries =
         invalid_arg "Invalid stream declaration";
       if Policy.deferred t.policy && not Page.durable then
         invalid_arg "Enable durable in uf.json and install platform.sql";
+      if Option.is_none t.plan && List.exists (fun op -> op.policy.retries > 0) (steps entries t)
+      then invalid_arg "Legacy chains configure retries on the workflow";
       List.iter (validate_step entries t) t.policy.steps)
     entries
 
