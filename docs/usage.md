@@ -129,35 +129,81 @@ CLI. UF leaves these functions out of the MCP tool list.
 
 ## Install the Claude Desktop extension
 
-The source checkout writes `.uf/desktop.mcpb` on every successful build.
-Run `uf setup` after upgrading the source driver to install the camlzip
-dependency. Building the bundle needs no Node installation. Its two files
-are a manifest and a small Node entry point for the desktop host.
+### From a UF project on your Mac
 
-1. Launch `uf serve` in the built project.
-2. Open `.uf/desktop.mcpb` in Claude Desktop. On macOS, run
-   `open .uf/desktop.mcpb` from the project directory. Review the local
-   extension and confirm installation.
-3. Set the port to the one used by your trusted UF server (default 8787).
-   Enter a scoped token in the sensitive access token field without a
-   Bearer prefix. For the starter, run `uf token sam --scopes quote:read`
-   in another terminal. Replace the demo token after one hour. For OIDC,
-   use your issuer's token.
-4. Ask Claude to list the tools and split 100 credits between 3 people.
+Claude Desktop launches a local extension. Its adapter forwards MCP requests
+to your running UF server. Only the port and a scoped bearer token go in
+the extension settings. Your project stays on your Mac.
 
-The desktop host starts the adapter over stdio. It forwards messages only
-to `127.0.0.1` on the configured port at `/mcp`. It never starts a
-server, follows a redirect, mints a token or retries a call. UF still filters
-discovery and execution for the caller. Rebuild, restart UF and reconnect the
-client to refresh tools. The bundle name uses the project folder name.
-Use distinct names and ports for projects you connect simultaneously.
+```text
+Claude Desktop → local stdio adapter → http://127.0.0.1:8787/mcp → authorized UF tools
+```
 
-For an existing Node stdio server outside UF, run
-`uf bundle --node entry.cjs my-server` in a separate packaging directory.
-It writes the same output path and packages exactly that self-contained
-CommonJS file with a generated manifest. Bundle dependencies first.
-Inspect the file for credentials and trust its behavior before installing.
-It runs directly and owns its own authentication and access policy.
+Use the source checkout for this recipe until your installed CLI supports
+`uf bundle --help`. From the checkout root, with an active opam switch, run
+the following once. Setup installs the camlzip dependency.
+
+```sh
+export PATH="$PWD:$PATH"
+uf setup
+uf init hello
+cd hello
+uf build
+open -a Claude .uf/desktop.mcpb
+uf serve
+```
+
+For an existing project, skip `uf init hello` and change to the directory
+containing your `functions.ml`. Leave the server running. In another
+terminal, use the same UF installation and project directory to create a
+token. For the starter project on macOS, copy it directly to the clipboard.
+
+```sh
+uf token sam --scopes quote:read | pbcopy
+```
+
+1. Review the extension in Claude Desktop and confirm installation. If
+   opening the file did not start the installer, use the local extension
+   manager in [Claude Desktop settings](https://support.claude.com/en/articles/10949351-getting-started-with-local-mcp-servers-on-claude-desktop).
+2. Set **UF port** to `8787`, or your custom `uf serve --port` value.
+   Paste the token into **Access token** without the Bearer prefix. Use a
+   port served by your own trusted UF process. With OIDC, use a token
+   from your configured issuer instead.
+3. In a new chat, ask Claude to use the `split` tool to divide 100 credits
+   among 3 people. Expect 33 each with 1 left over. Check the tool invocation
+   in the conversation to confirm Claude actually called UF.
+
+### What changes after a rebuild?
+
+Each successful `uf build` writes `.uf/desktop.mcpb`. It contains only a
+manifest and a Node adapter. It contains no function code, tool list or
+credentials. UF applies the caller’s current grants when Claude lists or
+calls tools. After changing a function, rebuild, restart UF and reconnect
+the extension to refresh discovery. Reinstall when the adapter changes.
+Use distinct project folder names and ports for simultaneous projects.
+
+| Symptom | Check |
+| --- | --- |
+| Missing bundle | Check which `uf` is on PATH and run `uf build` from the project directory. |
+| Connection error | Start `uf serve` on the configured loopback port. Verify effects before retrying a write. |
+| Authorization error | Replace the token in extension settings. Local demo tokens expire after one hour. |
+| Tool missing | Check scopes and live grants. Streaming and internal functions are excluded. |
+
+### Package a standalone Node server
+
+A project with its own stdio MCP server can reuse the archive writer.
+That project owns its build instructions, credentials and runtime. From
+a separate packaging directory, run the following with a self-contained
+CommonJS entry point.
+
+```sh
+uf bundle --node entry.cjs my-server
+open -a Claude .uf/desktop.mcpb
+```
+
+This command replaces the bundle at that path. It embeds the supplied
+file verbatim with a generated manifest. Bundle dependencies first and
+inspect the file for credentials. Claude runs it directly without `uf serve`.
 
 ## Build outputs and troubleshooting
 

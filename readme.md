@@ -76,6 +76,7 @@ invoke the function several times.
 ## Guides
 
 - [Install UF, use the CLI and connect an MCP client](docs/usage.md)
+- [Install and verify the local Claude Desktop extension](docs/usage.md#install-the-claude-desktop-extension)
 - [Design functions, model errors and test compatibility](docs/contracts.md)
 - [Share grants and resource limits or connect an OIDC issuer](docs/access.md)
 - [Run background jobs and recover workflows](docs/execution.md)
