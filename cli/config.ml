@@ -20,13 +20,24 @@ let key () =
 
 let project () = if Sys.file_exists "uf.json" then json "uf.json" else `Assoc []
 
+let anonymous_discovery config =
+  match member "anonymous_discovery" config with
+  | `Null -> []
+  | `List values ->
+      let protocols = List.map (function
+        | `String ("http" | "mcp" | "grpc" as name) -> name
+        | _ -> failwith "anonymous_discovery expects http, mcp or grpc") values in
+      List.sort_uniq compare protocols
+  | _ -> failwith "anonymous_discovery expects an array of protocol names"
+
 let identity config =
   let validate keys obj =
     List.iter
       (fun k -> if not (List.mem k keys) then fail "Unknown uf.json setting %s" k)
       (names obj)
   in
-  validate [ "auth"; "postgrest"; "durable"; "mount" ] config;
+  validate [ "auth"; "postgrest"; "durable"; "mount"; "anonymous_discovery" ] config;
+  ignore (anonymous_discovery config);
   if not (has "auth" config) then "None"
   else
     let auth = member "auth" config in
@@ -79,4 +90,7 @@ let credentials () =
   let previous = if Sys.file_exists ".uf/auth.json" then json ".uf/auth.json" else `Null in
   if not (Json.equal previous (member "auth" config)) then
     failwith "Authentication changed. Run uf build before serving or calling.";
+  let discovery = if Sys.file_exists ".uf/discovery.json" then json ".uf/discovery.json" else `List [] in
+  if discovery <> `List (List.map (fun p -> `String p) (anonymous_discovery config)) then
+    failwith "Anonymous discovery changed. Run uf build before serving or calling.";
   [ ("UF_SECRET", if previous = `Null then Some (key ()) else None) ]

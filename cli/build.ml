@@ -7,7 +7,7 @@ let files () =
   Sys.readdir runtime |> Array.to_list
   |> List.filter (fun name ->
       source name
-      || List.mem name [ "dune"; "dune-project"; "docs.html"; "uf.opam"; ".ocamlformat" ])
+      || List.mem name [ "dune"; "dune-project"; "discovery.proto"; "docs.html"; "uf.opam"; ".ocamlformat" ])
   |> List.sort compare
 
 let fingerprint code policies =
@@ -39,12 +39,14 @@ let prepare config mounted =
   let page =
     Printf.sprintf
       {|let oidc : (string * string * string) option = %s
+let anonymous_discovery = %s
 let durable = %b
 let build = %S
 let html = {ufpage|%s|ufpage}
 let samples = Yojson.Safe.from_string %S
 |}
       oidc
+      ("[" ^ String.concat ";" (List.map (Printf.sprintf "%S") (Config.anonymous_discovery config)) ^ "]")
       (member "durable" config = `Bool true)
       (fingerprint mounted policies) docs (Json.to_string samples)
   in
@@ -98,6 +100,8 @@ let build offline =
   save ".uf/functions.json" catalog;
   save ".uf/openapi.json" (Json.from_string api);
   save ".uf/mcp.json" tools;
+  save ".uf/discovery.json" (`List (List.map (fun p -> `String p) (Config.anonymous_discovery config)));
+  write ".uf/discovery.proto" (read (runtime / "discovery.proto"));
   save ".uf/auth.json" (member "auth" config);
   write ".uf/index.html" (replace "<!--catalog-->" (replace "<" "\\u003c" api) docs);
   write ".uf/client.ml" client;

@@ -3,6 +3,7 @@ open Lwt.Syntax
 
 let find entries name = List.find (fun t -> t.name = name) entries
 let public entries = List.filter (fun t -> t.policy.exposure <> Internal) entries
+let for_protocol protocol entries = List.filter (fun t -> Policy.allows protocol t.policy) entries
 let steps entries t = List.map (find entries) t.policy.steps
 let required entries t = t :: steps entries t
 
@@ -60,6 +61,7 @@ let snapshot entries =
         `String t.name;
         `String t.scope;
         `String exposure;
+        Policy.protocol_json p;
         `String (Policy.mode p);
         `Bool p.approval;
         `Bool p.idempotent;

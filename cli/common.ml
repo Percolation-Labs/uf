@@ -22,6 +22,16 @@ let entries () = json ".uf/functions.json" |> to_list
 let names obj = List.map fst (to_assoc obj)
 let strings obj = List.map to_string (to_list obj)
 
+(* Older catalogues predate explicit protocol sets. Preserve their semantics. *)
+let protocols entry =
+  let names =
+    if has "protocols" entry then strings (member "protocols" entry)
+    else "http" :: (if lookup "execution" entry = "stream" then []
+      else "grpc" :: if member "mcp" entry = `Bool true then [ "mcp" ] else [])
+  in
+  List.sort_uniq compare names
+let supports protocol entry = List.mem protocol (protocols entry)
+
 let matches pattern value =
   Str.string_match (Str.regexp (pattern ^ "$")) value 0 && Str.match_end () = String.length value
 

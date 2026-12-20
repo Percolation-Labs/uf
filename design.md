@@ -5,7 +5,7 @@ produces one operation with a stable ID. Each adapter derives its own public
 contract. The smallest app stays a single file and needs no database or model.
 
     typed declaration or locked RPC → operation registry
-        → exposure ∩ signed scopes ∩ live subject grants
+        → protocol profile ∩ exposure ∩ signed scopes ∩ live subject grants
             → immediate result | stream | durable submission
                 → leased step → checkpoint → next step or terminal result
 
@@ -13,7 +13,17 @@ contract. The smallest app stays a single file and needs no database or model.
 
 The PPX binds the project default and each module default once. Operations
 compose these with function refinements. [Policy](runtime/policy.ml) combines
-grant requirements, restricts exposure and keeps every distinct pool.
+grant requirements, intersects protocol sets, restricts exposure and keeps every
+distinct pool. `Policy.protocols [Http; Mcp; Grpc]` uses the same project,
+module and function policy mechanism. Contracts, discovery, calls and resume
+all use the effective protocol set. HTTP clients contain only HTTP operations.
+
+`anonymous_discovery` in `uf.json` optionally publishes the full surface of
+selected protocols without credentials. Authenticated listings still apply
+signed scopes and live grants, and invalid credentials never fall back to
+anonymous. Calls and run state always require authentication. gRPC exposes a
+small unary `uf.discovery.v1.Discovery/List` service; its separate
+`.uf/discovery.proto` lists operation names, descriptions and required scopes.
 The registry includes private step grants in workflow discovery. Queue records
 keep each operation's own canonical grant string for live reauthorization.
 [The build](cli/build.ml) includes the optional policies source in the worker

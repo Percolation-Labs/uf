@@ -140,8 +140,12 @@ let generate lock entries =
   Buffer.add_string buf
     "message Pending { string run_id = 1; string state = 2; }\nmessage Declined { string reason = 1; }\n\n";
   List.iter
-    (fun entry -> if string_field entry "execution" <> "stream" then operation lock buf service entry)
+    (fun entry -> if supports "grpc" entry then operation lock buf service entry)
     entries;
+  List.iter (fun entry ->
+      if not (supports "grpc" entry) then
+        let name = cap (lookup "name" entry) in
+        Proto_lock.retain lock [ name ^ "Input"; name ^ "Output"; name ^ "Response" ]) entries;
   Buffer.add_string buf "service Functions {\n";
   Buffer.add_buffer buf service;
   Buffer.add_string buf "}\n";
@@ -150,14 +154,14 @@ let generate lock entries =
 let generate_dispatch entries =
   let buf = Buffer.create 4096 in
   Buffer.add_string buf
-    "let make_service actor entries visible =\n  let service = Grpc_lwt.Server.Service.v () in\n";
+    "let make_service _actor _entries _visible =\n  let service = Grpc_lwt.Server.Service.v () in\n";
   List.iter
     (fun entry ->
-      if string_field entry "execution" <> "stream" then (
+      if supports "grpc" entry then (
         let name = lookup "name" entry in
         let module_name = cap name in
         Printf.bprintf buf
-          "  let service = Grpc_dispatch.add service ~rpc_name:%S ~operation:%S ~request_of_proto:Uf.Uf.V1.%sRequest.from_proto ~request_to_json:Uf.Uf.V1.%sRequest.to_json ~response_of_json:Uf.Uf.V1.%sResponse.from_json ~response_to_proto:Uf.Uf.V1.%sResponse.to_proto actor entries visible in\n"
+          "  let service = Grpc_dispatch.add service ~rpc_name:%S ~operation:%S ~request_of_proto:Uf.Uf.V1.%sRequest.from_proto ~request_to_json:Uf.Uf.V1.%sRequest.to_json ~response_of_json:Uf.Uf.V1.%sResponse.from_json ~response_to_proto:Uf.Uf.V1.%sResponse.to_proto _actor _entries _visible in\n"
           module_name name module_name module_name module_name module_name;
         ()))
     entries;

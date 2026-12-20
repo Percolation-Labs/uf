@@ -127,6 +127,7 @@ let operation buf entry =
   | _ -> ()
 
 let generate entries =
+  let entries = List.filter (supports "http") entries in
   let buf = Buffer.create 2048 in
   if List.exists deferred entries then
     Buffer.add_string buf "type uf_http_response = { status : int; body : Yojson.Safe.t; location : string option }\n";

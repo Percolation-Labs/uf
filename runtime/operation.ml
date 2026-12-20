@@ -112,6 +112,7 @@ let describe t =
         ("scope", `String (grants t));
         ("execution", `String (Policy.mode t.policy));
         ("mcp", `Bool (Policy.mcp t.policy));
+        ("protocols", Policy.protocol_json t.policy);
         ("agent", `Bool t.policy.agent);
         ("approval", `Bool t.policy.approval);
         ("retry", `Int t.policy.retries);

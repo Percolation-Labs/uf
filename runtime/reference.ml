@@ -120,6 +120,7 @@ let path t =
           ("security", secured);
           ("x-execution", `String (Policy.mode t.policy));
           ("x-mcp", `Bool (Policy.mcp t.policy));
+          ("x-protocols", Policy.protocol_json t.policy);
           ("x-approval", `Bool t.policy.approval);
           ("x-result-schema", t.output);
           ("x-error-schema", Domain.schema t.errors);
@@ -158,6 +159,7 @@ let path t =
      @ if deferred then [ ("get", resume_get t) ] else []))
 
 let openapi entries =
+  let entries = Registry.for_protocol Http entries in
   let extra =
     if List.exists (fun t -> Policy.deferred t.policy) entries then [ status_path entries ] else []
   in

@@ -21,16 +21,14 @@ let export () =
   emit (`List (Adapter.describe entries));
   print_endline (Registry.snapshot all)
 
-let mcp actor entries msg =
+let mcp_dispatch entries invoke resume msg =
+  let entries = Adapter.tools entries in
   let pending = ref None in
   let server = Server.create ~name:"uf" ~version:"0.5.0" () in
   let server =
     Result.get_ok
       (Server.add_tools server
-         (List.map
-            (Adapter.tool pending (Invoke.call actor (Adapter.tools entries)) (Invoke.resume actor entries))
-            (Adapter.tools entries)
-          ))
+         (List.map (Adapter.tool pending invoke resume) entries))
   in
   let frame = Server.dispatch_http_json server msg in
   match (!pending, frame) with
@@ -51,6 +49,26 @@ let mcp actor entries msg =
            ])
   | _, Some result -> json 200 result
   | _, None -> Dream.empty `Accepted
+
+let mcp actor entries msg =
+  let entries = Adapter.tools entries in
+  mcp_dispatch entries (Invoke.call actor entries) (Invoke.resume actor entries) msg
+
+let discover req =
+  match Dream.method_ req, Dream.target req with
+  | `GET, "/openapi.json" when List.mem "http" Page.anonymous_discovery ->
+      Dream.json (Reference.openapi (Registry.public (Registry.all "")))
+  | `POST, "/mcp" when List.mem "mcp" Page.anonymous_discovery ->
+      let* raw = Limits.request req in
+      let msg = Limits.parse raw in
+      (match msg with
+      | `Assoc _ when List.mem (member "method" msg)
+          (List.map (fun s -> `String s) [ "initialize"; "notifications/initialized"; "ping"; "tools/list" ]) ->
+          let deny _ _ _ _ = Lwt.return (Error (Domain.Invalid "Authentication required")) in
+          let resume _ _ = Lwt.return (Invoke.Failed "Authentication required") in
+          mcp_dispatch (Registry.public (Registry.all "")) deny resume msg
+      | _ -> error 401 "Authentication required")
+  | _ -> error 401 "Unauthorized"
 
 let header req key =
   match Dream.headers req key with [] -> None | [ x ] -> Some x | _ -> raise (Remote.Rpc 400)
@@ -109,16 +127,17 @@ let resume actor entries req =
 
 let dispatch token actor req =
   let entries () = Registry.visible token actor in
+  let http_entries () = Lwt.map (Registry.for_protocol Http) (entries ()) in
   match (Dream.method_ req, Dream.target req) with
   | `GET, "/openapi.json" ->
-      let* visible = entries () in
+      let* visible = http_entries () in
       Dream.json (Reference.openapi visible)
   | `GET, path when String.starts_with ~prefix:"/runs/" path ->
-      let* entries = entries () in
+      let* entries = http_entries () in
       let* job = Jobs.status actor entries (Dream.param req "id") in
       json 200 job
   | `GET, path when String.starts_with ~prefix:"/" path && path <> "/" ->
-      let* entries = entries () in
+      let* entries = http_entries () in
       resume actor entries req
   | `POST, path -> (
       let* raw = Limits.request req in
@@ -126,7 +145,8 @@ let dispatch token actor req =
       | `Assoc _ as args ->
           if Unix.gettimeofday () >= float_of_int actor.Auth.expires then raise (Remote.Rpc 401);
           let* entries = entries () in
-          if path = "/mcp" then mcp actor entries args else invoke actor entries req args
+          if path = "/mcp" then mcp actor entries args
+          else invoke actor (Registry.for_protocol Http entries) req args
       | _ -> error 422 "Expected an object")
   | _ -> error 404 "Unknown route"
 
@@ -147,6 +167,7 @@ let serve port =
         let token = String.sub s 7 (String.length s - 7) in
         let* actor = Auth.verify token in
         match actor with Some scopes -> dispatch token scopes req | _ -> error 401 "Unauthorized")
+    | [] -> discover req
     | _ -> error 401 "Unauthorized"
   in
   let secure req =

@@ -3,6 +3,7 @@
 [Universal Functions](../readme.md)
 
 - [Share grants and resource pools](#share-grants-and-resource-pools)
+- [Choose protocols and discovery](#choose-protocols-and-discovery)
 - [Connect Keycloak or another OIDC issuer](#connect-keycloak-or-another-oidc-issuer)
 
 ## Share grants and resource pools
@@ -93,6 +94,87 @@ or the [OpenAPI file](../examples/policies/openapi.json). The `x-scopes` array
 lists the grants for a security context or a multi-grant operation. `x-resources` describes the pools and limits.
 The MCP tool input schema includes the same extensions. Discovery and
 invocation check the same effective grants.
+
+## Choose protocols and discovery
+
+Use named policies in `policies.ml` to curate the protocols for an operation.
+The [profiles example](../examples/profiles) keeps all four operations on HTTP,
+three on gRPC and two on MCP:
+
+```ocaml
+let standard = Policy.security (Security.require [ "read" ])
+let agent_tools = Policy.protocols [ Http; Mcp; Grpc ]
+let backend = Policy.protocols [ Http; Grpc ]
+let rest_only = Policy.protocols [ Http ]
+```
+
+Apply `[@@policy backend]` to a function or `[@@@policy backend]` inside a
+module, before its declarations. A project default works the same way.
+`Policy.combine` composes protocol profiles with security and resource policies.
+Each level intersects the allowed protocols; a child cannot restore a protocol
+removed by its parent. For example, applying `agent_tools` inside a `backend`
+module still excludes MCP. Use a broad project default and narrower modules or
+functions when only selected operations should become tools.
+
+| Operation in the example | HTTP | MCP | gRPC | Required grants |
+| --- | --- | --- | --- | --- |
+| `quote` | yes | yes | yes | `read` |
+| `audit` | yes | yes | yes | `read`, `audit:read` |
+| `reconcile` | yes | no | yes | `read` |
+| `report` | yes | no | no | `read` |
+
+The protocol surface is resolved at build time. Discovery and invocation then
+intersect that surface with the caller's signed scopes and, when configured,
+live subject grants. A logged-in caller with only `read` sees `quote` in MCP,
+while one with both grants sees `quote` and `audit`. Neither sees `reconcile`
+or `report` in MCP. Every call and durable resume checks the same restrictions;
+knowing an operation name or run ID does not grant access.
+
+The generated OpenAPI, MCP catalogue, protobuf service and HTTP clients follow
+these selections. `.uf/functions.json` records each operation's effective
+`protocols`; `uf diff` reports changes. Temporarily disabling gRPC retains the
+locked wire identities, so re-enabling it still checks against the published types. `Policy.protocols []` leaves a published
+operation available to the authenticated local runner only. It does not make
+it an internal workflow step: use `[@@exposure Internal]` for that.
+Streaming operations remain HTTP-only. For compatibility, the older
+`[@@exposure Http]` excludes MCP but still permits gRPC; prefer explicit
+protocol sets for new profiles. With no profile, the existing defaults remain.
+
+### Anonymous discovery
+
+Discovery requires authentication by default. Opt in independently for each
+protocol in `uf.json`, then rebuild and restart:
+
+```json
+{"anonymous_discovery": ["http", "mcp", "grpc"]}
+```
+
+Use a subset of this list to enable only those protocols, or `[]` to disable
+anonymous discovery. Merge the setting into any existing configuration.
+
+| Protocol | Listing endpoint |
+| --- | --- |
+| HTTP | `GET /openapi.json` |
+| MCP | `tools/list` at `POST /mcp`; initialization and ping also work anonymously |
+| gRPC | `uf.discovery.v1.Discovery/List`, described by `.uf/discovery.proto` |
+
+Without credentials, an enabled listing describes all operations published on
+that protocol, regardless of user grants. With valid credentials, it shows
+only the operations that caller may access. Invalid or expired credentials
+are rejected rather than downgraded to anonymous. Anonymous discovery publishes
+names, descriptions and contract metadata; it never enables invocation,
+durable submission, resume or run-status access.
+
+The gRPC listing is a unary UF discovery service returning names, descriptions
+and required scopes. It is not the standard gRPC server-reflection service.
+Generate a client from `.uf/discovery.proto` with the same compiler used for
+`.uf/uf.proto`. An authenticated listing works even when anonymous discovery
+is disabled.
+
+Run the real transport and grant-revocation checks with
+`uv run test/visibility.py`. They use disposable Docker containers and also
+exercise profiles inherited by modules, protocol-specific durable operations,
+generated contracts and clients, and the default-deny discovery setting.
 
 ## Connect Keycloak or another OIDC issuer
 

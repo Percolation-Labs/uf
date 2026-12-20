@@ -52,7 +52,9 @@ The [offline reference](../examples/platform/reference.html) and
 | `[@@execution Workflow]` | POST returns 202 with `Location`; GET the same operation for its typed result | Same tool with `run_id` |
 | `let%workflow` | POST returns 202 with `Location`; GET the same operation for its typed result | Same tool with `run_id` |
 
-`[@@exposure Http]` keeps a function callable locally and over HTTP.
+`[@@exposure Http]` excludes MCP while keeping local, HTTP and unary gRPC calls.
+Use `[@@policy Policy.protocols [Http]]` for HTTP-only remote exposure; see
+[protocol profiles and discovery](access.md#choose-protocols-and-discovery).
 `[@@exposure Internal]` restricts a registered function to workflow steps.
 Public is the default for marked functions. Private helpers use plain `let`.
 Direct calls such as `estimate q` execute the handler immediately in trusted

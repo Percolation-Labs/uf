@@ -89,3 +89,13 @@ invoke the function several times.
 
 See the [design notes](design.md) and [runtime guidance](runtime/best-practices.md)
 for implementation details and reliability tradeoffs.
+
+### Protocol profiles and discovery
+
+Use `Policy.protocols [Http; Grpc]` in a named policy to keep backend operations
+out of MCP, and `Policy.protocols [Http; Mcp; Grpc]` for agent-facing operations.
+Project, module and function policies intersect; user scopes and live grants
+further restrict listings and calls. Optional `anonymous_discovery` settings
+publish each selected protocol's full catalogue without permitting calls.
+See [profiles and anonymous discovery](docs/access.md#choose-protocols-and-discovery)
+and the [runnable example](examples/profiles).

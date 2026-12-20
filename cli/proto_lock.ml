@@ -47,6 +47,19 @@ let fields t scope ~first definitions =
   t.scopes <- (scope, all) :: List.remove_assoc scope t.scopes;
   (List.filter (fun f -> f.active) all, removed)
 
+(* A disabled transport does not delete its types. Follow the locked type graph
+   so nested messages, enums and declared errors keep their wire identities. *)
+let retain t roots =
+  let rec visit name =
+    List.iter (fun (scope, fields) ->
+      let type_name = List.hd (List.rev (String.split_on_char '.' scope)) in
+      if type_name = name && not (List.mem scope t.seen) then (
+        t.seen <- scope :: t.seen;
+        List.iter (fun field ->
+          visit (List.hd (List.rev (String.split_on_char ' ' field.kind)))) fields)) t.scopes
+  in
+  List.iter visit roots
+
 let reserve buf fields =
   List.iter (fun f ->
       Printf.bprintf buf "  reserved %d;\n  reserved %S;\n" f.number f.name) fields

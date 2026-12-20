@@ -30,6 +30,7 @@ let errors entry =
           "{ code: " ^ code ^ details ^ " }") errors |> String.concat " | ")
 
 let generate entries =
+  let entries = List.filter (supports "http") entries in
   let buf = Buffer.create 8192 in
   Buffer.add_string buf (read (runtime / "client.ts"));
   let entries = List.filter (fun e -> lookup "execution" e <> "stream") entries in

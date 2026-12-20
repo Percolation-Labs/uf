@@ -47,6 +47,11 @@ with tempfile.TemporaryDirectory() as directory:
     run("init", "--orders", "demo")
     os.chdir("demo")
     run("build")
+    legacy = json.loads(Path(".uf/functions.json").read_text())
+    for entry in legacy:
+        entry.pop("protocols", None)
+    Path("legacy.json").write_text(json.dumps(legacy))
+    run("diff", "legacy.json")
     Path("requests.json").unlink()
     original = Path("functions.ml").read_text()
     baseline = Path("uf-proto.lock").read_bytes()
@@ -90,4 +95,13 @@ with tempfile.TemporaryDirectory() as directory:
         Path("functions.ml").write_text(source)
         run("build", fail=error)
         assert Path("uf-proto.lock").read_bytes() == stable
-    print("Old protobuf bytes, enum/error reordering, tombstones, type reuse and failed-build lock preservation passed")
+    # Protocol visibility can be toggled without retiring the locked types.
+    Path("functions.ml").write_text(removed)
+    Path("policies.ml").write_text("let http = Policy.protocols [Http]\n")
+    Path("functions.ml").write_text("[@@@policy Policies.http]\n" + removed)
+    run("build")
+    assert Path("uf-proto.lock").read_bytes() == stable
+    Path("functions.ml").write_text(removed)
+    run("build")
+    assert Path("uf-proto.lock").read_bytes() == stable
+    print("Old protobuf bytes, enum/error reordering, tombstones, type reuse and failed-build lock preservation and protocol toggling passed")

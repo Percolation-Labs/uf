@@ -40,6 +40,7 @@ let diff path =
       match List.assoc_opt name current with
       | None -> warn (name ^ " removed")
       | Some after ->
+          if protocols before <> protocols after then warn (name ^ " changed protocols");
           List.iter
             (fun k ->
               let prev = if k = "errors" && not (has k before) then `List [] else member k before in

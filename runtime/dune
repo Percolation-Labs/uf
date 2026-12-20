@@ -29,3 +29,8 @@
   ppx_deriving_yojson.runtime)
  (preprocess
   (pps ppx_deriving_jsonschema ppx_deriving_yojson ppx_uf)))
+
+(rule
+ (targets discovery.ml)
+ (deps discovery.proto)
+ (action (run protoc --ocaml_out=. %{deps})))

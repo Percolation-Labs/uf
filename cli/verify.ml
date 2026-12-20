@@ -52,7 +52,8 @@ let check base token entry case =
         capture ~input ~env ~error:rejected [ server; "call"; name ])
   in
   let remote =
-    if deferred then
+    if not (supports "http" entry) then local
+    else if deferred then
       let uri = Uri.of_string (base ^ "/" ^ name) in
       let headers =
         Cohttp.Header.of_list
@@ -91,6 +92,7 @@ let check base token entry case =
       let id = lookup "run_id" (List.hd results) in
       if not (List.for_all (fun item -> lookup "run_id" item = id) results) then
         failwith "different run IDs";
+      if supports "http" entry then (
       let resume_uri = Uri.add_query_param' (Uri.of_string (base ^ "/" ^ name)) ("run_id", id) in
       let response =
         Lwt_main.run
@@ -101,7 +103,7 @@ let check base token entry case =
         |> fst
       in
       let code = Cohttp.Response.status response |> Cohttp.Code.code_of_status in
-      if code <> 202 then failwith "same-operation HTTP resume should remain pending";
+      if code <> 202 then failwith "same-operation HTTP resume should remain pending");
       if mcp then (
         let resumed = tool base token name [ ("run_id", `String id) ] false in
         if member "kind" resumed <> `String "pending" || member "run_id" resumed <> `String id then
@@ -115,9 +117,11 @@ let check base token entry case =
         failwith "response differs from expected result";
       "passed"
   in
-  Printf.printf "%s · local + HTTP%s · %s\n%!" name (if mcp then " + MCP" else "") outcome
+  Printf.printf "%s · local%s%s · %s\n%!" name
+    (if supports "http" entry then " + HTTP" else "") (if mcp then " + MCP" else "") outcome
 
 let missing base token entry case =
+  if supports "http" entry then (
   let url = base ^ "/" ^ lookup "name" entry and args = member "input" case |> to_assoc in
   List.iter
     (fun k ->
@@ -125,7 +129,7 @@ let missing base token entry case =
       let err = request ~body ~status:422 token url |> Json.from_string in
       if member "error" err <> `String "Invalid arguments" then
         fail "Expected rejection without %s" k)
-    (member "input" entry |> member "required" |> strings)
+    (member "input" entry |> member "required" |> strings))
 
 let port () =
   let fd = Unix.socket Unix.PF_INET Unix.SOCK_STREAM 0 in

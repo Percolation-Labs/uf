@@ -1,14 +1,20 @@
 type exposure = Security.exposure = Public | Http | Internal
 
+type protocol = Http | Mcp | Grpc
+let all_protocols = [ Http; Mcp; Grpc ]
+let protocol_name = function Http -> "http" | Mcp -> "mcp" | Grpc -> "grpc"
+
 type context = {
+  protocols : protocol list;
   security : Security.t;
   pools : Pool.t list;
   timeout : int option;
   max_input_bytes : int option;
 }
 
-let empty = { security = Security.empty; pools = []; timeout = None; max_input_bytes = None }
+let empty = { protocols = all_protocols; security = Security.empty; pools = []; timeout = None; max_input_bytes = None }
 let security security = { empty with security }
+let protocols protocols = { empty with protocols = List.sort_uniq compare protocols }
 
 let pool (p : Pool.t) =
   { empty with pools = [ p ]; timeout = Some p.timeout; max_input_bytes = Some p.max_input_bytes }
@@ -21,6 +27,7 @@ let combine a b =
     List.fold_left (fun acc p -> if List.memq p acc then acc else acc @ [ p ]) a.pools b.pools
   in
   {
+    protocols = List.filter (fun protocol -> List.mem protocol b.protocols) a.protocols;
     security = Security.restrict a.security b.security;
     pools;
     timeout = tighter a.timeout b.timeout;
@@ -70,7 +77,7 @@ let default =
     idempotent = false;
   }
 
-let apply context exposure p =
+let apply context (exposure : exposure option) p =
   let inherited = context.security.exposure in
   let exposure =
     match exposure with
@@ -84,7 +91,15 @@ let apply context exposure p =
   { p with context; exposure }
 
 let deferred p = match p.execution with Durable | Scheduled | Workflow -> true | _ -> false
-let mcp p = p.exposure = Public && p.execution <> Stream
+let allows protocol p =
+  p.exposure <> Internal
+  && List.mem protocol p.context.protocols
+  && (protocol <> Mcp || p.exposure = Public)
+  && (protocol = Http || p.execution <> Stream)
+
+let published p = List.filter (fun protocol -> allows protocol p) all_protocols
+let protocol_json p = `List (List.map (fun protocol -> `String (protocol_name protocol)) (published p))
+let mcp p = allows Mcp p
 
 let mode p =
   match p.execution with
@@ -100,7 +115,7 @@ let validate p =
   require (p.steps <> [] = (p.execution = Workflow)) "Only workflows take a nonempty steps list";
   require (p.exposure <> Internal || p.execution = Immediate) "Internal steps must be immediate";
   require
-    ((not p.agent) || (p.exposure = Public && p.execution = Immediate))
+    ((not p.agent) || (mcp p && p.execution = Immediate))
     "Agents require public immediate tools";
   require
     (deferred p
