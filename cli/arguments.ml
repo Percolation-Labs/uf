@@ -2,10 +2,11 @@ open Common
 
 let commands =
   [
+    "preview"; "submit"; "topics"; "subscriptions"; "retry"; "skip";
     "init";
     "run";
     "call";
-    "worker";
+    "worker"; "queue-stats"; "observe";
     "agent";
     "check";
     "approve";
@@ -47,13 +48,20 @@ let listing nested =
 let usage cmd =
   let suffix =
     match cmd with
-    | "init" -> "[--bank | --platform | --workflows | --orders] DIRECTORY"
+    | "submit" -> "--topic TOPIC --idempotency-key KEY [--input JSON]"
+    | "topics" -> ""
+    | "subscriptions" -> "[activate --subject ID | retire NAME]"
+    | "retry" | "skip" -> "RUN_ID"
+    | "preview" -> "PIPELINE [--input JSON] (or JSON on stdin; local, no persistence)"
+    | "init" -> "[--bank | --platform | --events | --pipelines | --workflows | --orders] DIRECTORY"
     | "build" -> "[--offline]"
     | "doctor" -> "[--port PORT] [--postgrest URL]"
     | "bundle" -> "--node FILE NAME"
-    | "serve" | "dev" -> "[--port PORT]"
+    | "serve" -> "[--port PORT] [--consumers 0..32] [--queue NAME]"
+    | "dev" -> "[--port PORT]"
     | "token" -> "[SUBJECT] [--scopes SCOPES]"
-    | "worker" -> "[--once]"
+    | "worker" | "observe" -> "[--once] [--queue NAME]"
+    | "queue-stats" -> "[--queue NAME]"
     | "diff" -> "BASELINE.json"
     | "call" -> "FUNCTION [--key KEY] [--at TIME] < input.json"
     | "status" | "approve" | "reject" -> "RUN_ID"
@@ -112,6 +120,7 @@ let convert schema value =
   | kind -> fail "Unsupported flag type %s" kind
 
 let controls entry =
+  if has "topic" entry then ["--key"] else
   match lookup "execution" entry with
   | "scheduled" -> [ "--key"; "--at" ]
   | "workflow" | "durable" -> [ "--key" ]

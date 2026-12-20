@@ -9,6 +9,8 @@ let node root entries (task : Workflow.task) =
     [
       ("node", `String task.key);
       ("op", `String op.name);
+      ("queue", `String (Policy.queue_name op.policy.context));
+      ("traceparent", Trace.capture ());
       ("input", task.input);
       ("bucket", `String task.group);
       ("width", `Int task.width);

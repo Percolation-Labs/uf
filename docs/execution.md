@@ -236,6 +236,29 @@ diagram. The status view omits intermediate payloads. See the
 [offline reference](../examples/workflows/reference.html) and
 [OpenAPI document](../examples/workflows/openapi.json).
 
+### Which worker executes each task?
+
+A workflow is not owned by the process that submitted or planned it. Its tasks
+and their results live in PostgreSQL. A worker claims one eligible task with a
+lease, executes it and records its result. Another worker can plan the next
+continuation or execute its next task. Waiting for prerequisites does not hold
+a worker slot. A map's concurrency bound is enforced across these workers by
+the database, and its reduction becomes eligible after the map's results exist.
+
+Workers must use the same application build and durable store for this work.
+Queue placement selects compatible consumers; each replica still has the application's
+compiled handlers. See [queue placement and external scaling](queues.md). A different build does not claim these runs. Topic delivery
+uses the same durable core, but direct topic subscriptions currently require
+`Durable` functions and cannot target a `let%workflow` declaration. Arbitrary
+remote child-job submission and awaiting its result is not a workflow primitive.
+
+`test/workflows.py` checks process handoff explicitly: a three-stage chain
+records three different worker names and process IDs. It also runs three
+competing worker processes on a six-item map with width two, holds the first
+two tasks at a test barrier, checks that the other four remain queued and the
+reducer has not started, then releases them and checks the ordered reduction.
+These tests exercise separate processes on one machine, not a multi-host deployment.
+
 ### What survives recovery
 
 The planner recomputes the pure OCaml wiring from the original input and
@@ -265,7 +288,7 @@ With `UF_TOKEN` set, try `echo 'Quote 3 units at 4 each' | uf agent`.
 The model receives the prompt and permitted tool schemas. UF checks the
 single proposed call against current grants and validates its arguments.
 
-Set `UF_OTLP_URL` to an OTLP HTTP traces endpoint on the caller or worker
+Set `OTEL_EXPORTER_OTLP_ENDPOINT` to an OTLP HTTP collector base URL on the caller or worker
 to export operation spans. See the [design notes](../design.md) for the
 execution, authority and recovery contracts.
 
@@ -291,3 +314,11 @@ error or workflow changes and route old callers to the old version. There is
 no automatic data or workflow migration. The execution suite exercises a
 queued job and a checkpointed workflow across a rebuild, plus rejection of an
 old result that no longer matches the new schema.
+
+## Topic-triggered jobs
+
+[Topics and subscriptions](events.md) create ordinary jobs in ordered lanes.
+Use `uf serve --consumers N` to run consumers with the HTTP/gRPC server, or keep
+using separate `uf worker` processes. Serving defaults to zero consumers.
+
+See [automatic execution tracing](telemetry.md) for durable context propagation, DAG links and topic delivery spans.

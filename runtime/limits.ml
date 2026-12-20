@@ -18,6 +18,10 @@ let streams = gate 4
 let slots = gate 4
 let pulls = gate 4
 
+let start_workers () =
+  serving := true;
+  Lwt_preemptive.init 0 (slots.capacity + pulls.capacity) prerr_endline
+
 let acquire gate =
   if gate.active >= gate.capacity then raise Busy;
   gate.active <- gate.active + 1;

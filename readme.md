@@ -78,6 +78,10 @@ Use `uf diff` to spot changes to the published contract and `uf check` to
 replay examples across interfaces. Use test data because each example can
 invoke the function several times.
 
+## License
+
+UF is available under the [MIT License](license).
+
 ## Guides
 
 - [Install UF, use the CLI and connect an MCP client](docs/usage.md)
@@ -85,6 +89,7 @@ invoke the function several times.
 - [Design functions, model errors and test compatibility](docs/contracts.md)
 - [Share grants and resource limits or connect an OIDC issuer](docs/access.md)
 - [Run background jobs and recover workflows](docs/execution.md)
+- [Submit to topics and run a server consumer pool](docs/events.md)
 - [Expose PostgreSQL functions through PostgREST](docs/postgrest.md)
 
 See the [design notes](design.md) and [runtime guidance](runtime/best-practices.md)
@@ -99,3 +104,12 @@ further restrict listings and calls. Optional `anonymous_discovery` settings
 publish each selected protocol's full catalogue without permitting calls.
 See [profiles and anonymous discovery](docs/access.md#choose-protocols-and-discovery)
 and the [runnable example](examples/profiles).
+
+Pure topic transformations can use `let%stream` with typed `Event_stream`
+combinators. `uf init --pipelines review` creates a runnable example;
+`uf preview` evaluates an input locally. Each input uses one existing durable job,
+with all output publications committed atomically with its checkpoint.
+See [pure pipelines](docs/events.md#pure-pipelines).
+
+Durable functions and workflow tasks can select a worker queue with `[@@queue "cpu"]`.
+See [queue dispatch and KEDA metrics](docs/queues.md) and [automatic OpenTelemetry traces](docs/telemetry.md).

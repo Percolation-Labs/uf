@@ -16,8 +16,9 @@ let init kind dest =
     | "orders" -> [ "requests.json"; "checks.json" ]
     | "bank" -> [ "uf.json"; "compose.yaml"; "init.sql"; "uf.lock"; "requests.json" ]
     | "workflows" ->
-        [ "uf.json"; "compose.yaml"; "init.sql"; "platform.sql"; "checks.json"; "requests.json" ]
-    | "platform" -> [ "uf.json"; "compose.yaml"; "init.sql"; "platform.sql"; "checks.json" ]
+        [ "uf.json"; "compose.yaml"; "init.sql"; "platform.sql"; "topics.sql"; "checks.json"; "requests.json" ]
+    | "events" | "pipelines" -> [ "uf.json"; "compose.yaml"; "init.sql"; "platform.sql"; "topics.sql" ]
+    | "platform" -> [ "uf.json"; "compose.yaml"; "init.sql"; "platform.sql"; "topics.sql"; "checks.json" ]
     | _ -> failwith "Unknown project template"
   in
   Unix.mkdir dest 0o700;
@@ -29,7 +30,8 @@ let init kind dest =
       let data =
         match (kind, file) with
         | "workflows", "init.sql" -> read "platform" file ^ "\n" ^ read kind "grants.sql"
-        | "workflows", ("uf.json" | "compose.yaml" | "platform.sql") -> read "platform" file
+        | ("workflows" | "events" | "pipelines"), ("uf.json" | "compose.yaml" | "platform.sql" | "topics.sql") -> read "platform" file
+        | ("events" | "pipelines"), "init.sql" -> read "platform" file ^ "\n" ^ read kind "grants.sql"
         | _ -> read kind file
       in
       Out_channel.with_open_bin (dest / file) (fun out -> output_string out data))

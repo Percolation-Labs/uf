@@ -98,6 +98,7 @@ let build offline =
   compile ();
   ignore (capture [ binary; "build" ]);
   save ".uf/functions.json" catalog;
+  save ".uf/events.json" (Json.from_string (capture [ binary; "event-manifest" ]));
   save ".uf/openapi.json" (Json.from_string api);
   save ".uf/mcp.json" tools;
   save ".uf/discovery.json" (`List (List.map (fun p -> `String p) (Config.anonymous_discovery config)));

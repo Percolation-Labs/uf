@@ -22,9 +22,26 @@ let call actor entries name args key at =
   let context = t.policy.context in
   Budget.run ~stream:(Option.is_some t.stream) context args (fun () ->
       let+ result =
-        Trace.span name (Policy.mode t.policy) Result.is_ok (fun () ->
+        Trace.span
+          ~attributes:
+            [
+              ("uf.operation", name);
+              ("uf.build", Page.build);
+              ("uf.queue", Policy.queue_name t.policy.context);
+            ]
+          ~kind:(if t.topic <> None || Policy.deferred t.policy then 4 else 1)
+          (name
+          ^
+          if t.topic <> None then " publish" else if Policy.deferred t.policy then " submit" else ""
+          )
+          (Policy.mode t.policy) Result.is_ok
+          (fun () ->
             if Result.is_error (Mcp_kit.Schema.validate_input t.input args) then
               Lwt.return (Error (Domain.Invalid "Invalid arguments"))
+            else if t.topic <> None then (
+              if at <> None then raise (Remote.Rpc 422);
+              let+ receipt = Jobs.publish actor t args key in
+              Ok (Value receipt))
             else if Policy.deferred t.policy then
               let+ receipt = Jobs.submit actor t args key at in
               Ok (Pending receipt)
@@ -82,8 +99,6 @@ let resume actor entries name id =
           if Result.is_error (Mcp_kit.Schema.validate (Domain.schema t.errors) body) then
             raise (Remote.Rpc 502);
           Rejected (Some body))
-  | `String "failed" ->
-      (match field "error" doc with
-       | `String message -> Failed message
-       | _ -> Failed "Run failed")
+  | `String "failed" -> (
+      match field "error" doc with `String message -> Failed message | _ -> Failed "Run failed")
   | _ -> raise (Remote.Rpc 502)

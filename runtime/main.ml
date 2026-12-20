@@ -26,9 +26,7 @@ let mcp_dispatch entries invoke resume msg =
   let pending = ref None in
   let server = Server.create ~name:"uf" ~version:"0.5.0" () in
   let server =
-    Result.get_ok
-      (Server.add_tools server
-         (List.map (Adapter.tool pending invoke resume) entries))
+    Result.get_ok (Server.add_tools server (List.map (Adapter.tool pending invoke resume) entries))
   in
   let frame = Server.dispatch_http_json server msg in
   match (!pending, frame) with
@@ -55,15 +53,18 @@ let mcp actor entries msg =
   mcp_dispatch entries (Invoke.call actor entries) (Invoke.resume actor entries) msg
 
 let discover req =
-  match Dream.method_ req, Dream.target req with
+  match (Dream.method_ req, Dream.target req) with
   | `GET, "/openapi.json" when List.mem "http" Page.anonymous_discovery ->
       Dream.json (Reference.openapi (Registry.public (Registry.all "")))
-  | `POST, "/mcp" when List.mem "mcp" Page.anonymous_discovery ->
+  | `POST, "/mcp" when List.mem "mcp" Page.anonymous_discovery -> (
       let* raw = Limits.request req in
       let msg = Limits.parse raw in
-      (match msg with
-      | `Assoc _ when List.mem (member "method" msg)
-          (List.map (fun s -> `String s) [ "initialize"; "notifications/initialized"; "ping"; "tools/list" ]) ->
+      match msg with
+      | `Assoc _
+        when List.mem (member "method" msg)
+               (List.map
+                  (fun s -> `String s)
+                  [ "initialize"; "notifications/initialized"; "ping"; "tools/list" ]) ->
           let deny _ _ _ _ = Lwt.return (Error (Domain.Invalid "Authentication required")) in
           let resume _ _ = Lwt.return (Invoke.Failed "Authentication required") in
           mcp_dispatch (Registry.public (Registry.all "")) deny resume msg
@@ -84,8 +85,7 @@ let invoke actor entries req args =
   | Ok (Invoke.Pending receipt) ->
       let id = member "run_id" receipt |> to_string in
       let+ res = Dream.empty `Accepted in
-      Dream.set_header res "Location"
-        ("/" ^ Dream.param req "name" ^ "?run_id=" ^ Uri.pct_encode id);
+      Dream.set_header res "Location" ("/" ^ Dream.param req "name" ^ "?run_id=" ^ Uri.pct_encode id);
       Dream.set_header res "Retry-After" "1";
       res
   | Ok (Invoke.Rejected (Some body)) -> json 422 body
@@ -111,7 +111,7 @@ let resume actor entries req =
   let name = Dream.param req "name" in
   match Dream.query req "run_id" with
   | None -> error 404 "Unknown route"
-  | Some id ->
+  | Some id -> (
       let* result = Invoke.resume actor entries name id in
       match result with
       | Invoke.Pending _ ->
@@ -123,7 +123,7 @@ let resume actor entries req =
       | Invoke.Rejected (Some body) -> json 422 body
       | Invoke.Rejected None -> error ~kind:"approval_declined" 409 "Approval rejected"
       | Invoke.Failed message -> error ~kind:"run_failed" 503 message
-      | Invoke.Items _ -> error 500 "Invalid deferred stream"
+      | Invoke.Items _ -> error 500 "Invalid deferred stream")
 
 let dispatch token actor req =
   let entries () = Registry.visible token actor in
@@ -158,9 +158,11 @@ let failure = function
   | Lwt_unix.Timeout -> error 503 "Request deadline exceeded"
   | _ -> error 500 "Execution failed"
 
-let serve port =
-  Limits.serving := true;
-  Lwt_preemptive.init 0 (Limits.slots.capacity + Limits.pulls.capacity) prerr_endline;
+let serve port consumers =
+  ignore (Jobs.queue ());
+  if consumers < 0 || consumers > 32 then invalid_arg "Consumer count must be 0..32";
+  if consumers > 0 && not Page.durable then invalid_arg "Consumers require durable storage";
+  Limits.start_workers ();
   let handler req =
     match Dream.headers req "Authorization" with
     | [ s ] when String.starts_with ~prefix:"Bearer " s -> (
@@ -178,24 +180,38 @@ let serve port =
         Lwt.catch
           (fun () ->
             Lwt_unix.with_timeout Limits.deadline (fun () ->
-                Limits.within Limits.requests (fun () -> handler req)))
+                Limits.within Limits.requests (fun () ->
+                    Trace.with_parent (Dream.header req "traceparent") (fun () -> handler req))))
           failure
       in
       Dream.set_header res "Cache-Control" "private, no-store";
       res
   in
-  let web =
-    Dream.serve ~interface:"127.0.0.1" ~port
-    @@ Dream.router
-         [
-           Dream.get "/docs" (fun _ -> Dream.html Page.html);
-           Dream.get "/openapi.json" secure;
-           Dream.get "/runs/:id" secure;
-           Dream.get "/:name" secure;
-           Dream.post "/:name" secure;
-         ]
+  let run stopped =
+    let web =
+      Dream.serve ~stop:stopped ~interface:"127.0.0.1" ~port
+      @@ Dream.router
+           [
+             Dream.get "/docs" (fun _ -> Dream.html Page.html);
+             Dream.get "/openapi.json" secure;
+             Dream.get "/runs/:id" secure;
+             Dream.get "/:name" secure;
+             Dream.post "/:name" secure;
+           ]
+    in
+    let workers = Jobs.consumers ~size:consumers ~stopped in
+    let drain =
+      let* () = stopped in
+      Lwt.pick [ Lwt.protected workers; Lwt_unix.sleep 35. ]
+    in
+    Lwt.pick
+      [
+        (let* () = Lwt.join [ web; Grpc_server.serve (port + 1); workers ] in
+         Lwt.return_unit);
+        drain;
+      ]
   in
-  Lwt_main.run (Lwt.join [ web; Grpc_server.serve (port + 1) ])
+  Lwt_main.run (Lwt.finalize (fun () -> Poll.with_stop run) Trace.flush)
 
 let () =
   Option.iter
@@ -205,5 +221,7 @@ let () =
     Frozen.expected;
   match Sys.argv with
   | [| _; "build" |] -> export ()
-  | [| _; "serve"; port |] -> serve (int_of_string port)
+  | [| _; "event-manifest" |] -> Local.print (Subscriptions.manifest ())
+  | [| _; "serve"; port |] -> serve (int_of_string port) 0
+  | [| _; "serve"; port; consumers |] -> serve (int_of_string port) (int_of_string consumers)
   | argv -> Local.run argv

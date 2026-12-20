@@ -42,6 +42,30 @@ let command argv =
         Invoke.call who entries name args (Sys.getenv_opt "UF_KEY") (Sys.getenv_opt "UF_AT")
       in
       finish result
+  | [| _; "preview"; name |] ->
+      let entry = Registry.find (Registry.all "") name in
+      if Option.is_none entry.pipeline then invalid_arg "Expected a pipeline";
+      let* result = Operation.invoke entry (Limits.parse (stdin ())) in
+      finish (Result.map (fun value -> Invoke.Value value) result)
+  | [| _; "observe"; mode |] -> Jobs.observe (mode = "once")
+  | [| _; "queue-stats" |] ->
+      let+ value = Jobs.queue_stats () in
+      print value
+  | [| _; "topics" |] ->
+      print (Yojson.Safe.Util.member "topics" (Subscriptions.manifest ()));
+      Lwt.return_unit
+  | [| _; "subscriptions" |] ->
+      let+ value = Subscriptions.list () in
+      print value
+  | [| _; "subscriptions"; "retire"; name |] ->
+      let+ value = Jobs.rpc "retire" [ ("name", `String name) ] in
+      print value
+  | [| _; "subscriptions"; "activate"; subject |] ->
+      let+ value = Subscriptions.activate subject in
+      print value
+  | [| _; ("retry" | "skip") as action; id |] ->
+      let+ value = Subscriptions.resolve id (action = "retry") in
+      print value
   | [| _; "agent" |] ->
       let* who = actor () in
       let* result = Agent.run token who (stdin ()) in
@@ -62,7 +86,7 @@ let command argv =
   | _ -> invalid_arg "Unknown local command"
 
 let run argv =
-  try Lwt_main.run (command argv) with
+  try Lwt_main.run (Lwt.finalize (fun () -> command argv) Trace.flush) with
   | Lwt_unix.Timeout ->
       prerr_endline "uf: execution deadline exceeded";
       exit 1

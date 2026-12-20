@@ -27,7 +27,7 @@ let tool pending dispatch resume t =
   let input_schema = Operation.input_schema t (Contract.invocation_input t) in
   Tool.make ~description:t.description ~input_schema ~output_schema:(Contract.invocation_output t) t.name
     (fun input ->
-      let run_id = Contract.resume_id input in
+      let run_id = if Policy.deferred t.policy then Contract.resume_id input else `Null in
       let run =
         match run_id with
         | `String id -> Lwt.map Result.ok (resume t.name id)

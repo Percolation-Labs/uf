@@ -5,6 +5,10 @@ let label = function Native -> "OCaml" | Postgres -> "PostgreSQL"
 
 type t = {
   policy : Policy.t;
+  topic : Topic.descriptor option;
+  subscription : (string * Topic.descriptor) option;
+  emits : Topic.descriptor option;
+  pipeline : string list option;
   plan : (json -> (string * json) list -> Workflow.plan) option;
   errors : json list;
   stream : (json -> (json Seq.t, Domain.failure) result Lwt.t) option;
@@ -33,6 +37,10 @@ let make ?(errors = []) ?(policy = Policy.default) ?(source = Native) ?(group = 
   {
     errors;
     plan = None;
+    topic = None;
+    subscription = None;
+    emits = None;
+    pipeline = None;
     policy;
     stream = None;
     source;
@@ -58,6 +66,10 @@ let make_stream ~errors ~policy ~group ~name ~description ~scope ~input ~output 
   {
     errors;
     plan = None;
+    topic = None;
+    subscription = None;
+    emits = None;
+    pipeline = None;
     policy;
     stream = Some stream;
     source = Native;
@@ -83,6 +95,18 @@ let make_workflow ~errors ~policy ~group ~name ~description ~scope ~input ~outpu
   in
   { base with plan = Some plan }
 
+let publisher ~name ~policy topic =
+  let d = Topic.descriptor topic in
+  let entry =
+    make ~name ~policy ~group:"Topics" ~description:("Submit to topic " ^ d.name)
+      ~scope:("topic:" ^ d.name ^ ":publish")
+      ~input:d.schema ~output:Topic.receipt_jsonschema (Topic.decode topic) Topic.receipt_to_yojson
+      (fun _ -> invalid_arg "Topic publication requires authenticated submission")
+  in
+  { entry with topic = Some d }
+
+let subscribe ~name topic entry = { entry with subscription = Some (name, Topic.descriptor topic) }
+let emit topic entry = { entry with emits = Some (Topic.descriptor topic) }
 let grants t = String.concat " " t.scopes
 
 let metadata prefix t =
@@ -92,7 +116,7 @@ let metadata prefix t =
       [ (prefix ^ "scopes", `List (List.map (fun s -> `String s) t.scopes)) ]
     else []
   in
-  if c.pools = [] && c.timeout = None && c.max_input_bytes = None then grants
+  if c.queue = None && c.pools = [] && c.timeout = None && c.max_input_bytes = None then grants
   else (prefix ^ "resources", Policy.describe c) :: grants
 
 let input_schema t schema =
@@ -102,7 +126,16 @@ let input_schema t schema =
 
 let describe t =
   `Assoc
-    (metadata "" t
+    ((match t.topic with None -> [] | Some d -> [ ("topic", Topic.describe d) ])
+    @ (match t.subscription with
+      | None -> []
+      | Some (id, d) ->
+          [ ("subscription", `Assoc [ ("name", `String id); ("topic", Topic.describe d) ]) ])
+    @ (match t.emits with None -> [] | Some d -> [ ("emits", Topic.describe d) ])
+    @ (match t.pipeline with
+      | None -> []
+      | Some steps -> [ ("pipeline", `List (List.map (fun s -> `String s) steps)) ])
+    @ metadata "" t
     @ [
         ("name", `String t.name);
         ("operation_id", `String t.name);

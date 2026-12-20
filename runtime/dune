@@ -1,13 +1,13 @@
 (library
  (name ppx_uf)
- (modules ppx_uf ppx_types ppx_workflow)
+ (modules ppx_uf ppx_types ppx_workflow ppx_topics)
  (kind ppx_rewriter)
  (libraries ppxlib)
  (preprocess (pps ppxlib.metaquot)))
 
 (executable
  (name main)
- (modules (:standard \ ppx_uf ppx_types ppx_workflow))
+ (modules (:standard \ ppx_uf ppx_types ppx_workflow ppx_topics))
  (libraries
   dream
   cohttp

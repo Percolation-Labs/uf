@@ -46,6 +46,11 @@ let policy ~loc inherited attrs =
       Policy.refine ~timeout:[%e opt "timeout"] ~max_input_bytes:[%e opt "max_input_bytes"]
         [%e context]]
   in
+  let context =
+    if has "queue" then
+      [%expr Policy.combine [%e context] (Policy.queue [%e literal ~loc "queue" attrs])]
+    else context
+  in
   let execution = get "execution" [%expr Immediate] in
   let stream = match execution with [%expr Stream] -> true | _ -> false in
   ( stream,
@@ -138,6 +143,7 @@ let declaration group inherited known graph b =
         ~input:[%e schema input] ~output:[%e schema output] [%e fn input "_of_yojson"]
         [%e fn output "_to_yojson"] [%e handler]]
   in
+  let entry = Ppx_topics.attach ~loc ~input ~output b.pvb_attributes entry in
   let plain =
     {
       b with
@@ -147,10 +153,14 @@ let declaration group inherited known graph b =
             if
               List.mem a.attr_name.txt
                 [
+                  "subscribe";
+                  "subscription";
+                  "emit";
                   "description";
                   "policy";
                   "security";
                   "pool";
+                  "queue";
                   "timeout";
                   "max_input_bytes";
                   "scope";
@@ -179,6 +189,12 @@ let rec collect ~root group parent items =
   let types = ref [] and entries = ref [] and names = ref [] in
   let replace item =
     match item.pstr_desc with
+    | Pstr_type (_, [ d ]) when Option.is_some (Ppx_topics.expression "topic" d.ptype_attributes) ->
+        let loc = item.pstr_loc in
+        let name, label, body = Ppx_topics.declaration !context item d in
+        types := name :: !types;
+        entries := [%expr [ [%e evar ~loc:item.pstr_loc label] ]] :: !entries;
+        body
     | Pstr_attribute { attr_name = { txt = "policy"; loc }; attr_payload; _ } ->
         if !declared || !entries <> [] then
           Location.raise_errorf ~loc
@@ -193,6 +209,59 @@ let rec collect ~root group parent items =
         let label = gen_symbol ~prefix:"__uf_context" () in
         context := Some (evar ~loc label);
         [%str let [%p ppat_var ~loc { txt = label; loc }] = Policy.combine [%e base] [%e e]]
+    | Pstr_extension
+        (({ txt = "stream"; loc }, PStr [ { pstr_desc = Pstr_value (Nonrecursive, [ b ]); _ } ]), _)
+      ->
+        let name =
+          match b.pvb_pat.ppat_desc with
+          | Ppat_var { txt; _ } -> txt
+          | _ -> Location.raise_errorf ~loc "Expected let%%stream name = pipeline"
+        in
+        if List.mem name !names then Location.raise_errorf ~loc "Duplicate function %s" name;
+        names := name :: !names;
+        let attrs = b.pvb_attributes in
+        List.iter
+          (fun a ->
+            if
+              not
+                (List.mem a.attr_name.txt
+                   [
+                     "subscription";
+                     "scope";
+                     "description";
+                     "policy";
+                     "security";
+                     "pool";
+                     "queue";
+                     "timeout";
+                     "max_input_bytes";
+                     "retry";
+                   ])
+            then
+              Location.raise_errorf ~loc:a.attr_loc "Unsupported pipeline attribute %s"
+                a.attr_name.txt)
+          attrs;
+        let subscription = literal ~loc "subscription" attrs in
+        let optional key fallback =
+          if List.exists (fun a -> a.attr_name.txt = key) attrs then literal ~loc key attrs
+          else fallback
+        in
+        let scope = optional "scope" [%expr "pipeline:" ^ [%e subscription]] in
+        let description = optional "description" (estring ~loc name) in
+        let _, _, config = policy ~loc !context attrs in
+        let entry =
+          [%expr
+            Event_stream.operation ~name:[%e estring ~loc name] ~subscription:[%e subscription]
+              ~description:[%e description] ~scope:[%e scope] ~policy:[%e config]
+              [%e evar ~loc name]]
+        in
+        let label = "__uf_" ^ name in
+        entries := [%expr [ [%e evar ~loc label] ]] :: !entries;
+        [
+          pstr_value ~loc Nonrecursive [ { b with pvb_attributes = [] } ];
+          pstr_value ~loc Nonrecursive
+            [ value_binding ~loc ~pat:(ppat_var ~loc { txt = label; loc }) ~expr:entry ];
+        ]
     | Pstr_extension
         ( ( { txt = ("universal" | "workflow") as kind; loc },
             PStr [ { pstr_desc = Pstr_value (Nonrecursive, [ b ]); _ } ] ),
@@ -221,7 +290,16 @@ let rec collect ~root group parent items =
           (fun a ->
             if
               List.mem a.attr_name.txt
-                [ "policy"; "pool"; "security"; "scope"; "exposure"; "timeout"; "max_input_bytes" ]
+                [
+                  "policy";
+                  "pool";
+                  "queue";
+                  "security";
+                  "scope";
+                  "exposure";
+                  "timeout";
+                  "max_input_bytes";
+                ]
             then
               Location.raise_errorf ~loc:a.attr_loc
                 "Place [@@@@@@policy ...] inside the module before its declarations")

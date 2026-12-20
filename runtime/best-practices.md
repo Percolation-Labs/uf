@@ -18,7 +18,7 @@ changing them.
 - Prefer immutable inputs and outputs. Keep mutable state local to a call. Concurrent
   requests can enter the same synchronous function from different threads.
 - Write blocking code as a synchronous function. UF runs it on a bounded thread pool
-  when serving HTTP or MCP. A function returning `Lwt.t` must yield while waiting.
+  when serving HTTP, MCP or gRPC. A function returning `Lwt.t` must yield while waiting.
   Wrapping a blocking call in `Lwt.return` still blocks the server.
 - Keep lazy `Seq.t` producers independent of thread-local state. Each pull can run
   on a different thread. Use a finite sequence and keep each row small.
@@ -86,12 +86,17 @@ The defaults live in [limits.ml](limits.ml) and [main.ml](main.ml).
 | PostgREST and model responses | 4 MiB | Count bytes while reading |
 | HTTP request through response creation | 30 seconds | Return 503 on deadline |
 | NDJSON production after response creation | 30 seconds | Interrupt the stream |
+| gRPC operation input / encoded result | 1 MiB / 4 MiB | Reject with `RESOURCE_EXHAUSTED` |
+| gRPC operation execution | 32 active requests, 30 seconds | Admit before invoking; report `RESOURCE_EXHAUSTED` or `DEADLINE_EXCEEDED` |
 | Each PostgREST round trip | 5 seconds | Report a dependency timeout |
 
 The request gate releases when the handler returns a response. Streams have a
 separate lifetime. Discovery documents and static HTML have separate serving paths
 from function results. These limits do not bound allocations inside a handler,
-the memory needed to encode its output, open sockets or HTTP headers.
+the memory needed to encode its output, open sockets or HTTP headers. gRPC
+message checks run after the transport has assembled the message; they do not
+bound HTTP/2 frame buffering. Put connection, header and transport body limits
+on a gateway when exposing either loopback listener to a network.
 
 A timed-out synchronous call keeps its slot until it actually returns. Never
 assume a timeout canceled a payment, email or other side effect. Set shorter
@@ -179,6 +184,9 @@ for checkpointing and parallel work. UF runs OCaml steps in its own workers.
 ## 6. Verify every change at the failure boundary
 
 Run these from the repository root after setting up the OCaml switch.
+Install Node and TypeScript (`tsc` on PATH) for generated-client checks,
+`uv` for the Python test environments, and Docker Compose for database suites.
+The [CI workflow](../.github/workflows/check.yml) records the selected tool versions.
 Python here is an independent test client. The shipped CLI and runtime use OCaml.
 
 | Check | Evidence |
@@ -186,8 +194,11 @@ Python here is an independent test client. The shipped CLI and runtime use OCaml
 | `./uf --version` then `UF_BIN="$PWD/_build/uf-bootstrap" test/native.sh` | Clean project, no Python on PATH, build, call, check and diff |
 | `python3 test/policies.py` | Cumulative grants, exposure, pool contention, streaming, timeout retention, invalid overrides, mounted defaults and startup drift |
 | `python3 test/hardening.py` | Dropped connection, HTTP 503, stale finish, shutdown during finish, permanent refusal, malformed input, chunked overflow, interrupted stream, saturation, recovery and a real 30-second timeout |
+| `uv run test/events.py` with Docker | Publication deduplication, lane ordering, atomic output completion, competing pools and revocation |
 | `uv run test/workflows.py` with Docker | Typed wiring, bounded parallel maps, strict and partial joins, retry fencing, concurrent planning, fallback and revocation |
 | `uv run test/execution.py` with Docker | 100 submissions across eight callers, competing workers, lease recovery, revocation, checkpoints, retry budget and trace redaction against the platform fixture |
+| `uv run test/grpc_limits.py` | gRPC byte limits, synchronous policy rejection, saturation before handler effects and recovery |
+| `uv run test/visibility.py` with Docker | Protocol profiles, anonymous discovery and authenticated visibility across HTTP, MCP and gRPC |
 | `uv run test/protocols.py` | Protobuf identities across reordering, removal and type changes; setup diagnostics |
 | `uv run test/contracts.py` and `uv run test/check.py` | Generated client, typed errors, local, HTTP and MCP behavior |
 | `uv run test/oidc.py` and `python3 test/keycloak.py` with Docker | Key rotation, issuer, audience, token lifetime and real issuer integration |
@@ -198,3 +209,46 @@ the relevant generated contract in the same change. When changing capacity,
 measure tail latency, memory and rejected calls under representative load.
 These regression tests establish behavior under specific failures. They do
 not establish a production throughput target.
+
+## 7. Prepare a deployment and a release
+
+The server binds HTTP and gRPC to loopback. For network access, supply a
+TLS gateway with connection, header, body and idle-time limits. Admission
+limits are per process; size replicas and workers against downstream capacity.
+Choose the issuer, audience and grants for the deployment, keep credentials out
+of source and logs, and exercise revocation and issuer-key rollover.
+
+Run durable services with supervised workers and a backed-up PostgreSQL
+database. Test restoring that database and draining workers from the previous
+build before upgrading. Use representative traffic to establish latency,
+memory and recovery targets; the regression suite does not establish them.
+
+Use `[@@queue "name"]` to place durable work and start matching workers with
+`uf worker --queue name`. Each worker needs the same compiled build and database;
+queue names do not isolate credentials or code. Keep the coordinator queue staffed
+as well as task queues. Use the aggregate query in [queues](../docs/queues.md) for
+external scaling, with a dedicated metrics login and graceful worker termination.
+
+Configure [OpenTelemetry](../docs/telemetry.md) at the server and worker boundary
+when you need traces across invocations, attempts, DAG joins and topic deliveries.
+Export is bounded and best effort. Keep recovery decisions in durable state,
+exclude payloads and credentials from telemetry, and test collector failure without
+failing application work. Instrument user-owned outgoing library calls separately.
+
+For publication, build and test the exact source revision on each advertised
+platform, include the root MIT `license` notice, and review dependency notices
+for redistributed binaries. The Homebrew formula pins an older source commit;
+advance that pin and include the notice in its payload when shipping a new
+revision. `runtime/uf.opam` is the runtime dependency manifest used by
+`uf setup`, not evidence of publication in the opam registry. Hosted CI must
+pass for the selected revision before describing it as a tested release.
+
+
+For pure topic transformations, use `let%stream` with `Event_stream.from`,
+`filter`, `map`, `filter_map`, `flat_map` and a terminal `publish`. Keep callbacks
+deterministic and free of I/O: each input is one ordinary durable job and may be
+re-evaluated. All output publications and the input checkpoint commit together.
+The operation is internal; grant its consumer both the pipeline scope and the
+output publisher scope. `uf init --pipelines review` supplies an example, and
+`uf preview NAME --input JSON` evaluates trusted local code without persistence.
+Keep batches below 128 values per stage, 8 KiB per output and 64 KiB total.

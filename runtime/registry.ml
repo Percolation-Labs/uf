@@ -5,13 +5,16 @@ let find entries name = List.find (fun t -> t.name = name) entries
 let public entries = List.filter (fun t -> t.policy.exposure <> Internal) entries
 let for_protocol protocol entries = List.filter (fun t -> Policy.allows protocol t.policy) entries
 let steps entries t = List.map (find entries) t.policy.steps
-let required entries t = t :: steps entries t
+
+let required entries t =
+  (t :: steps entries t)
+  @ match t.emits with None -> [] | Some topic -> [ Event_registry.publisher entries topic ]
 
 let all token =
   let entries = Functions.uf_exports @ Mounted.functions token in
   List.map
     (fun t ->
-      if t.policy.steps = [] then t
+      if t.policy.steps = [] && t.emits = None then t
       else
         let scopes =
           try
@@ -27,11 +30,13 @@ let validate_step entries root name =
   let step = try find entries name with Not_found -> invalid_arg ("Unknown step " ^ name) in
   if
     step.policy.exposure <> Internal
+    || step.policy.execution <> Immediate
     || Option.is_none root.plan
        && not (Yojson.Safe.equal step.input root.input && Yojson.Safe.equal step.output root.input)
   then invalid_arg ("Expected internal step (legacy chains must preserve the input schema): " ^ name)
 
 let validate entries =
+  Event_registry.validate entries;
   let names = List.map (fun t -> t.name) entries in
   if names = [] || List.sort_uniq compare names <> List.sort compare names then
     failwith "Empty registry or duplicate operation_id";
@@ -39,7 +44,16 @@ let validate entries =
     (fun t ->
       if String.trim t.group = "" || String.trim t.description = "" || t.scopes = [] then
         invalid_arg "Expected a group, description and at least one scope";
-      Policy.validate t.policy;
+      if
+        Option.is_none t.plan && t.policy.steps <> []
+        && List.exists
+             (fun step ->
+               Policy.queue_name step.policy.context <> Policy.queue_name t.policy.context)
+             (steps entries t)
+      then
+        invalid_arg
+          "Legacy workflow steps must share the root queue; use let%workflow for cross-queue tasks";
+      Policy.validate ~subscription:(Option.is_some t.subscription) t.policy;
       if t.policy.execution = Stream <> Option.is_some t.stream then
         invalid_arg "Invalid stream declaration";
       if Policy.deferred t.policy && not Page.durable then
@@ -69,6 +83,14 @@ let snapshot entries =
         `Int p.retries;
         `List (List.map (fun s -> `String s) p.steps);
         Policy.describe p.context;
+        (match t.topic with None -> `Null | Some d -> Topic.describe d);
+        (match t.subscription with
+        | None -> `Null
+        | Some (id, d) -> `List [ `String id; Topic.describe d ]);
+        (match t.emits with None -> `Null | Some d -> Topic.describe d);
+        (match t.pipeline with
+        | None -> `Null
+        | Some steps -> `List (List.map (fun s -> `String s) steps));
       ]
   in
   Yojson.Safe.to_string (`List (List.map entry entries))

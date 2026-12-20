@@ -1,0 +1,24 @@
+# Apply one per queue AND application build. The Deployment supplies:
+#   command/args: uf worker --queue cpu
+#   UF_METRICS_DATABASE_URL: a Secret-backed login granted uf_metrics only.
+# Replace REPLACE_WITH_BUILD with .uf/events.json's build field.
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: uf-cpu
+spec:
+  scaleTargetRef:
+    name: uf-cpu
+  pollingInterval: 15
+  cooldownPeriod: 60
+  minReplicaCount: 0
+  maxReplicaCount: 8
+  triggers:
+    - type: postgresql
+      metadata:
+        connectionFromEnv: UF_METRICS_DATABASE_URL
+        query: >-
+          SELECT runnable + running + cleanup
+          FROM uf.queue_metrics('REPLACE_WITH_BUILD', 'cpu')
+        targetQueryValue: '1'
+        activationTargetQueryValue: '0'

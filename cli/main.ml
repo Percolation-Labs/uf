@@ -47,6 +47,29 @@ let main = function
   | [ "run"; ("--help" | "-h") ] -> listing true
   | "run" :: name :: args -> invoke name args
   | cmd :: args when List.mem cmd commands && help args -> usage cmd
+  | "preview" :: args ->
+      let flags, pos = simple ["--input"] args in
+      let name = match pos with [name] -> name | _ -> failwith "Expected one pipeline name" in
+      Option.iter (fun data -> with_input data (fun fd -> Unix.dup2 fd Unix.stdin))
+        (List.assoc_opt "--input" flags);
+      execute ["preview"; name]
+  | [ "topics" ] -> execute [ "topics" ]
+  | [ "subscriptions" ] -> execute [ "subscriptions" ]
+  | [ "subscriptions"; "retire"; name ] -> execute [ "subscriptions"; "retire"; name ]
+  | [ "subscriptions"; "activate"; "--subject"; subject ] ->
+      execute [ "subscriptions"; "activate"; subject ]
+  | [ ("retry" | "skip") as action; id ] -> execute [action; id]
+  | "submit" :: args ->
+      let flags, pos = simple ["--topic"; "--idempotency-key"; "--input"] args in
+      no_extra pos;
+      let topic = match List.assoc_opt "--topic" flags with
+        | Some t -> t | None -> failwith "Expected --topic" in
+      let entry = match List.find_opt (fun e ->
+        has "topic" e && member "name" (member "topic" e) = `String topic) (entries ()) with
+        | Some e -> e | None -> failwith "Unknown topic" in
+      let key = match List.assoc_opt "--idempotency-key" flags with
+        | Some k -> k | None -> failwith "Expected --idempotency-key" in
+      call (lookup "name" entry) ["--key",key] (List.assoc_opt "--input" flags)
   | [ "build" ] -> Build.build false
   | [ "bundle"; "--node"; file; name ] -> Desktop.standalone file name
   | [ "build"; "--offline" ] -> Build.build true
@@ -57,12 +80,30 @@ let main = function
       ignore (Mount.generate ~offline:false ~update:true config)
   | [ "key" ] -> ignore (Config.key ())
   | "token" :: args -> token args
-  | "serve" :: args -> execute [ "serve"; port args ]
+  | "serve" :: args ->
+      let flags, pos = simple [ "--port"; "--consumers"; "--queue" ] args in
+      no_extra pos;
+      let count = Option.value (List.assoc_opt "--consumers" flags) ~default:"0" in
+      (match int_of_string_opt count with
+      | Some n when n >= 0 && n <= 32 -> ()
+      | _ -> failwith "Consumer count must be 0..32");
+      let p = Option.value (List.assoc_opt "--port" flags) ~default:"8787" in
+      execute ~changes:["UF_QUEUE", Some (Option.value (List.assoc_opt "--queue" flags) ~default:"default")] [ "serve"; port [ "--port"; p ]; count ]
   | "dev" :: args -> Development.watch (port args)
   | [ "diff"; path ] ->
-      (match json path with `Assoc _ -> Proto_lock.diff path | _ -> Development.diff path)
-  | [ "worker" ] -> execute [ "worker"; "loop" ]
-  | [ "worker"; "--once" ] -> execute [ "worker"; "once" ]
+      (match json path with
+       | `Assoc fields when List.mem_assoc "topics" fields -> Development.diff_events path
+       | `Assoc _ -> Proto_lock.diff path | _ -> Development.diff path)
+  | (("worker" | "observe") as command) :: args ->
+      let once = List.mem "--once" args in
+      let flags, pos = simple ["--queue"] (List.filter ((<>) "--once") args) in
+      no_extra pos;
+      execute ~changes:["UF_QUEUE", Some (Option.value (List.assoc_opt "--queue" flags) ~default:"default")]
+        [command; if once then "once" else "loop"]
+  | "queue-stats" :: args ->
+      let flags, pos = simple ["--queue"] args in no_extra pos;
+      execute ~changes:["UF_QUEUE", Some (Option.value (List.assoc_opt "--queue" flags) ~default:"default")]
+        ["queue-stats"]
   | [ "check" ] -> Verify.run ()
   | ([ "status"; _ ] | [ "agent" ]) as args ->
       ignore (Config.bearer ());

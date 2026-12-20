@@ -121,6 +121,8 @@ let operation buf entry =
   match mode with
   | "stream" ->
       bprintf buf "let %s ~stream q = stream \"/%s\" (%s_input_to_yojson q) %s_output_of_yojson\n" name name name name
+  | "immediate" when has "topic" entry ->
+      bprintf buf "let %s ~post ~key q = let open Lwt.Syntax in let+ raw = post ~key \"/%s\" (%s_input_to_yojson q) in %s_output_of_yojson raw\n" name name name name
   | "immediate" ->
       let result = if cases = [] then name ^ "_output_of_yojson raw" else "let status,body = raw in " ^ name ^ "_decode status body" in
       bprintf buf "let %s ~post q = let open Lwt.Syntax in let+ raw = post \"/%s\" (%s_input_to_yojson q) in %s\n" name name name result

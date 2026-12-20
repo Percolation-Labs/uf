@@ -6,6 +6,7 @@ services:
     volumes:
       - ./init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
       - ./platform.sql:/docker-entrypoint-initdb.d/02-platform.sql:ro
+      - ./topics.sql:/docker-entrypoint-initdb.d/03-topics.sql:ro
     healthcheck:
       test: ["CMD", "pg_isready", "-h", "localhost", "-U", "postgres"]
       interval: 1s

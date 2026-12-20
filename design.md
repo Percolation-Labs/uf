@@ -280,3 +280,25 @@ the same archive writer and embeds exactly one supplied self-contained Node
 entry point. Trust and inspect that file before packaging. Neither mode
 updates client settings or publishes anything. Check the archive allowlist,
 real discovery under distinct scopes, invocation and failure recovery.
+
+## Event delivery
+
+[The topic adapter](docs/events.md) reuses durable enqueue, claim and completion.
+An ordered lane and a transactional output hook belong to the job core; saved
+subscriptions, publications and delivery links belong to the adapter. Publication
+creates normal jobs atomically. There is no second execution engine or router.
+
+
+## Placement and observation
+
+A queue is a field on existing runs, workflow tasks and subscriptions. Claims and
+aggregate queue metrics share the dispatch rules, including leases, map widths
+and ordered lanes. The workflow coordinator records prerequisites and releases
+its worker; matching workers execute tasks and make the continuation runnable.
+External infrastructure owns worker provisioning and scaling. See [queues](docs/queues.md).
+
+Optional [OTel tracing](docs/telemetry.md) observes the existing invocation and
+attempt boundaries. Context is stored with accepted runs, tasks and publications;
+completed task attempts supply links for workflow fan-in. Telemetry export is
+bounded, best effort and outside the job transaction. Trace availability never
+decides job acceptance, retry or completion.

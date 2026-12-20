@@ -17,7 +17,6 @@ let field ty = `Assoc [ ("type", `String ty) ]
 let string value = `String value
 let const value = `Assoc [ ("const", string value) ]
 let nullable schema = `Assoc [ ("anyOf", `List [ schema; field "null" ]) ]
-
 let operation_field t = ("operation", const t.name)
 
 let receipt t =
@@ -30,7 +29,6 @@ let receipt t =
     ]
 
 let output t = t.output
-
 let error_schema t = Domain.schema t.errors
 
 let rec without_nested_dialect = function
@@ -51,30 +49,23 @@ let pending t =
       kind "pending";
       operation_field t;
       ("run_id", `Assoc [ ("type", string "string"); ("format", string "uuid") ]);
-      ( "state",
-        `Assoc [ ("enum", `List (List.map string [ "queued"; "waiting"; "running" ]) ) ] );
+      ("state", `Assoc [ ("enum", `List (List.map string [ "queued"; "waiting"; "running" ])) ]);
     ]
 
 let completed t =
-  object_schema
-    [ kind "completed"; operation_field t; ("result", without_nested_dialect t.output) ]
+  object_schema [ kind "completed"; operation_field t; ("result", without_nested_dialect t.output) ]
 
 let rejected t =
   object_schema
-    [ kind "rejected"; operation_field t; ("domain_error", without_nested_dialect (error_schema t)) ]
+    [
+      kind "rejected"; operation_field t; ("domain_error", without_nested_dialect (error_schema t));
+    ]
 
-let declined t =
-  object_schema [ kind "declined"; operation_field t; ("reason", const "approval") ]
+let declined t = object_schema [ kind "declined"; operation_field t; ("reason", const "approval") ]
 
 let invocation_output t =
   if not (Policy.deferred t.policy) then t.output
-  else
-    `Assoc
-      [
-        ( "oneOf",
-          `List
-            [ pending t; completed t; rejected t; declined t ] );
-      ]
+  else `Assoc [ ("oneOf", `List [ pending t; completed t; rejected t; declined t ]) ]
 
 let status_fields t state extra =
   let common =
@@ -94,10 +85,9 @@ let status_fields t state extra =
   let optional =
     [ "step"; "tasks"; "history"; "diagram"; "domain_error" ]
     @ (if state = "succeeded" then [] else [ "result" ])
-    @ (if state = "failed" then [] else [ "error" ])
+    @ if state = "failed" then [] else [ "error" ]
   in
-  object_schema
-    ~optional
+  object_schema ~optional
     (List.filter (fun (name, _) -> not (List.mem_assoc name extra)) common @ extra)
 
 let status t =
@@ -119,11 +109,10 @@ let status_union entries =
     List.filter (fun t -> Policy.deferred t.policy) entries
     |> List.concat_map (fun t -> Yojson.Safe.Util.(member "oneOf" (status t) |> to_list))
   in
-  without_nested_dialect (`Assoc
-    [ ("oneOf", `List rows) ])
+  without_nested_dialect (`Assoc [ ("oneOf", `List rows) ])
 
 let params t =
-  if not (Policy.deferred t.policy) then []
+  if (not (Policy.deferred t.policy)) && t.topic = None then []
   else
     ("idempotency_key", "Idempotency-Key", "string")
     :: (if t.policy.execution = Scheduled then [ ("run_at", "X-UF-Run-At", "integer") ] else [])
@@ -151,7 +140,9 @@ let invocation_input t =
   else
     `Assoc
       [
-        ("oneOf", `List [ without_nested_dialect (input t); object_schema [ ("run_id", field "string") ] ]);
+        ( "oneOf",
+          `List [ without_nested_dialect (input t); object_schema [ ("run_id", field "string") ] ]
+        );
       ]
 
 let resume_id args = Yojson.Safe.Util.member "run_id" args

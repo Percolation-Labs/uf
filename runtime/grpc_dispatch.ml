@@ -179,61 +179,62 @@ let add service ~rpc_name ~operation ~request_of_proto ~request_to_json ~respons
     ~response_to_proto actor entries visible =
   let json_options = Ocaml_protoc_plugin.Json_options.make ~json_names:false () in
   let handle bytes =
+    if String.length bytes > Limits.request_bytes then raise Limits.Oversize;
     if not (List.exists (fun t -> t.Operation.name = operation) visible) then
       Lwt.return (status ~message:"Forbidden" Grpc.Status.Permission_denied)
     else match request_of_proto (Ocaml_protoc_plugin.Reader.create bytes) with
     | Error _ -> Lwt.return (status ~message:"Invalid protobuf request" Grpc.Status.Invalid_argument)
     | Ok request ->
         let request_json = request_to_json json_options request |> to_safe in
-        let call =
+        let call () =
           match request_json with
           | `Assoc [ ("submit", submit) ] ->
               let input_schema = (Registry.find entries operation).input in
               let args = normalize_input input_schema (field "input" submit) in
               let key = string_opt (field "idempotency_key" submit) in
               let at = int_string (field "run_at" submit) in
-              Lwt.map (Result.map (fun result -> result))
-                (Invoke.call actor entries operation args key at)
+              Invoke.call actor entries operation args key at
           | `Assoc [ ("resume", resume) ] ->
               (match string_opt (field "run_id" resume) with
               | Some id -> Lwt.map Result.ok (Invoke.resume actor entries operation id)
               | None -> Lwt.return (Error (Domain.Invalid "Missing run ID")))
           | _ -> Lwt.return (Error (Domain.Invalid "Missing request action"))
         in
-        let* result =
-          Lwt.catch
-            (fun () ->
-              Lwt.map (fun result -> `Result result)
-                (Lwt_unix.with_timeout Limits.deadline (fun () ->
-                     Limits.within Limits.requests (fun () -> call))))
-            (function
-              | Remote.Rpc code -> Lwt.return (`Exception (rpc_status code, "RPC rejected"))
-              | Limits.Busy -> Lwt.return (`Exception (Grpc.Status.Resource_exhausted, "Server busy"))
-              | Lwt_unix.Timeout ->
-                  Lwt.return (`Exception (Grpc.Status.Deadline_exceeded, "Request deadline exceeded"))
-              | _ -> Lwt.return (`Exception (Grpc.Status.Internal, "Execution failed")))
-        in
+        let* result = call () in
         let json =
           match result with
-          | `Exception (code, message) -> Lwt.return (Error (`Status (code, message)))
-          | `Result (Error (Domain.Invalid message)) ->
+          | Error (Domain.Invalid message) ->
               Lwt.return (Error (`Invalid message))
-          | `Result (Error (Domain.Rejected body)) ->
+          | Error (Domain.Rejected body) ->
               Lwt.return (Ok (domain_case (`Assoc [ ("error", body) ])))
-          | `Result (Ok (Invoke.Failed message)) -> Lwt.return (Error (`Unavailable message))
-          | `Result (Ok outcome) -> Lwt.return (Ok (outcome_json outcome))
+          | Ok (Invoke.Failed message) -> Lwt.return (Error (`Unavailable message))
+          | Ok outcome -> Lwt.return (Ok (outcome_json outcome))
         in
         let+ json = json in
         (match json with
         | Error (`Invalid message) -> status ~message Grpc.Status.Invalid_argument
         | Error (`Unavailable message) -> status ~message Grpc.Status.Unavailable
-        | Error (`Status (code, message)) -> status ~message code
         | Ok json ->
             (match response_of_json (to_proto_json (protobuf_outcome entries operation json)) with
             | Error _ -> status ~message:"Invalid generated response" Grpc.Status.Internal
             | Ok response ->
                 let writer = response_to_proto response in
-                (Grpc.Status.v Grpc.Status.OK, Some (Ocaml_protoc_plugin.Writer.contents writer))))
+                let bytes = Ocaml_protoc_plugin.Writer.contents writer in
+                if String.length bytes > Limits.response_bytes then raise Limits.Oversize;
+                (Grpc.Status.v Grpc.Status.OK, Some bytes)))
+  in
+  let guarded bytes =
+    Lwt.catch
+      (fun () -> Lwt_unix.with_timeout Limits.deadline (fun () ->
+        Limits.within Limits.requests (fun () -> handle bytes)))
+      (function
+      | Remote.Rpc code -> Lwt.return (status ~message:"RPC rejected" (rpc_status code))
+      | Limits.Busy -> Lwt.return (status ~message:"Server busy" Grpc.Status.Resource_exhausted)
+      | Lwt_unix.Timeout ->
+          Lwt.return (status ~message:"Request deadline exceeded" Grpc.Status.Deadline_exceeded)
+      | Limits.Oversize ->
+          Lwt.return (status ~message:"Message too large" Grpc.Status.Resource_exhausted)
+      | _ -> Lwt.return (status ~message:"Execution failed" Grpc.Status.Internal))
   in
   Grpc_lwt.Server.Service.add_rpc ~name:rpc_name
-    ~rpc:(Grpc_lwt.Server.Rpc.Unary handle) service
+    ~rpc:(Grpc_lwt.Server.Rpc.Unary guarded) service

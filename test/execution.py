@@ -36,7 +36,7 @@ def port():
 
 def cli(*cmd, body=None, deny=False):
     r = sp.run([UF, *cmd], input=json.dumps(body), capture_output=True, text=True, check=False)
-    assert (r.returncode != 0) == deny, (cmd, r.stderr[-500:])
+    assert (r.returncode != 0) == deny, (cmd, r.stderr[-500:], r.stdout[-500:])
     return r.stderr if deny else r.stdout.strip()
 
 

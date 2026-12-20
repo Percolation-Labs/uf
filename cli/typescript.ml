@@ -42,7 +42,9 @@ let generate entries =
   Buffer.add_string buf "\nexport function createClient(options: ClientOptions) {\n  const request = transport(options);\n  return {\n";
   List.iter (fun entry ->
       let name = ident (lookup "name" entry) in
-      let input = if lookup "execution" entry = "scheduled" then
+      let input = if has "topic" entry then
+          "{ submit: " ^ name ^ "_input; key: string; signal?: AbortSignal }"
+        else if lookup "execution" entry = "scheduled" then
           "Invocation<" ^ name ^ "_input> & ({ resume: string } | { at: number })"
         else if Client.deferred entry then "Invocation<" ^ name ^ "_input>"
         else "{ input: " ^ name ^ "_input; signal?: AbortSignal }" in

@@ -1,0 +1,45 @@
+name: UF contracts
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  contracts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ocaml/setup-ocaml@v3
+        with:
+          ocaml-compiler: "5.4.1"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Test clients and protobuf compiler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y protobuf-compiler
+          python -m pip install uv==0.10.3
+          npm install --global typescript@5.9.3
+      - name: Runtime and driver dependencies
+        run: opam exec -- ./uf setup
+        env:
+          OPAMYES: "1"
+      - name: Local contracts and failure boundaries
+        run: |
+          opam exec -- python3 test/policies.py
+          opam exec -- python3 test/hardening.py
+          for test in contracts check protocols grpc_limits desktop oidc; do
+            opam exec -- uv run "test/$test.py"
+          done
+      - name: Database-backed execution and visibility
+        run: |
+          for test in execution visibility workflows events pipelines queues telemetry; do
+            opam exec -- uv run "test/$test.py"
+          done

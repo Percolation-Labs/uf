@@ -1,16 +1,18 @@
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["httpx"]
+# dependencies = ["httpx", "jsonschema", "grpcio"]
 # ///
 """Exercise generated OCaml workflow plans against disposable PostgreSQL."""
 
 import json
 import os
+import subprocess as sp
+import time
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from execution import cli, compose, local, port, sql, status, work
+from execution import UF, cli, compose, local, port, sql, status, work
 
 EXTRA = """
 type ordered = { values : int list }
@@ -45,6 +47,49 @@ let%workflow diamond : line -> line Workflow.t =
    | true -> price a
    | false -> price b
 [@@description "Unequal branch lengths and a data-dependent join."]
+
+type parcel = { amount : int; workers : string list; pids : int list }
+type gathered = { items : parcel list }
+type distributed_result = { total : int; items : parcel list; reducer : string; reducer_pid : int }
+
+let worker_name () = Option.value (Sys.getenv_opt "UF_TEST_WORKER") ~default:"unlabelled"
+
+let%universal stamp : parcel -> (parcel, string) result =
+ fun p ->
+   (match Sys.getenv_opt "UF_TEST_BARRIER" with
+    | None -> ()
+    | Some dir ->
+        let out = open_out (Filename.concat dir (worker_name ())) in
+        output_string out (string_of_int (Unix.getpid ())); close_out out;
+        let until = Unix.gettimeofday () +. 15. in
+        while not (Sys.file_exists (Filename.concat dir "release")) do
+          if Unix.gettimeofday () > until then failwith "barrier timed out";
+          Unix.sleepf 0.02
+        done);
+   Ok {amount=p.amount + 1; workers=p.workers @ [worker_name ()]; pids=p.pids @ [Unix.getpid ()]}
+[@@description "Record the process executing this task; test-only barrier."]
+[@@exposure Internal]
+
+let%universal reduce_parts : gathered -> (distributed_result, string) result =
+ fun g -> Ok {total=List.fold_left (fun sum p -> sum + p.amount) 0 g.items;
+              items=g.items; reducer=worker_name (); reducer_pid=Unix.getpid ()}
+[@@description "Reduce the ordered map results."]
+[@@exposure Internal]
+
+let%workflow distributed_chain : parcel -> parcel Workflow.t =
+ fun p ->
+   let* first = stamp p in
+   let* second = stamp first in
+   stamp second
+[@@description "Chain three persisted tasks across worker processes."]
+
+let%workflow distributed_map : batch -> distributed_result Workflow.t =
+ fun b ->
+   let* items = Workflow.map ~concurrency:2 stamp
+     (List.map (fun amount -> {amount;workers=[];pids=[]}) b.amounts) in
+   reduce_parts {items}
+[@@description "Map across workers and reduce after all results are recorded."]
+
 """
 
 
@@ -168,6 +213,81 @@ def recovery():
     print("Recovery branch, grant union and revocation during execution passed")
 
 
+def worker_once(name):
+    run = sp.run([UF, "worker", "--once"], env={**os.environ, "UF_TEST_WORKER": name},
+                 capture_output=True, text=True, timeout=20)
+    assert run.returncode == 0, run.stderr
+    return json.loads(run.stdout)
+
+
+def wait_for(predicate, seconds=20):
+    deadline = time.monotonic() + seconds
+    while not predicate():
+        assert time.monotonic() < deadline, "workers did not reach the expected state"
+        time.sleep(.05)
+
+
+def distributed():
+    ref = local("distributed_chain", "--key", "handoffs",
+                body={"amount":10,"workers":[],"pids":[]})["run_id"]
+    for count, name in enumerate(["chain-a", "chain-b", "chain-c"], 1):
+        for _ in range(5):
+            worker_once(name)
+            tasks = status(ref)["tasks"]
+            if sum(t["state"] == "succeeded" for t in tasks) == count:
+                break
+        else:
+            raise AssertionError((name, tasks))
+        # Each completed process has exited before the next worker starts.
+    result = drain(ref)
+    assert result["result"]["amount"] == 13
+    assert result["result"]["workers"] == ["chain-a", "chain-b", "chain-c"]
+    assert len(set(result["result"]["pids"])) == 3
+    assert sorted(len(t["depends_on"]) for t in result["tasks"]) == [0,1,1]
+    print("Three-stage chain completed on three distinct worker processes")
+
+    ref = submit("distributed-map", [10,20,30,40,50,60], name="distributed_map")
+    worker_once("planner")
+    with tempfile.TemporaryDirectory() as barrier:
+        processes = []
+        try:
+            for name in ["map-a", "map-b", "map-c"]:
+                processes.append(sp.Popen([UF,"worker"],
+                    env={**os.environ,"UF_TEST_WORKER":name,"UF_TEST_BARRIER":barrier},
+                    stdout=sp.DEVNULL,stderr=sp.DEVNULL))
+            wait_for(lambda: len(list(Path(barrier).iterdir())) >= 2)
+            assert all(p.poll() is None for p in processes)
+            tasks = status(ref)["tasks"]
+            assert sum(t["state"] == "running" for t in tasks) == 2, tasks
+            assert sum(t["state"] == "queued" for t in tasks) == 4, tasks
+            assert not any(t["operation"] == "reduce_parts" for t in tasks)
+            assert len(list(Path(barrier).iterdir())) == 2
+            Path(barrier,"release").touch()
+            wait_for(lambda: status(ref)["state"] in ("succeeded","failed"))
+            result = status(ref)
+        finally:
+            Path(barrier,"release").touch()
+            for proc in processes:
+                proc.terminate()
+            for proc in processes:
+                try:
+                    proc.wait(timeout=8)
+                except sp.TimeoutExpired:
+                    proc.kill(); proc.wait()
+                    raise
+    assert result["state"] == "succeeded", result
+    answer = result["result"]
+    assert answer["total"] == 216
+    assert [p["amount"] for p in answer["items"]] == [11,21,31,41,51,61]
+    assert len({p["pids"][0] for p in answer["items"]}) >= 2
+    assert len({p["workers"][0] for p in answer["items"]}) >= 2
+    assert answer["reducer"] in ["map-a","map-b","map-c"]
+    joins = [t for t in result["tasks"] if t["operation"] == "reduce_parts"]
+    assert len(joins) == 1 and len(joins[0]["depends_on"]) == 6
+    assert all(t["state"] == "succeeded" and t["attempts"] == 1 for t in result["tasks"])
+    print("Three competing worker processes respected map width 2; ordered map/reduce total=216")
+
+
 def main():
     cli("init", "--workflows", "demo")
     os.chdir("demo")
@@ -179,11 +299,19 @@ def main():
     try:
         compose("up", "-d", "--wait")
         sql("""insert into uf.grants values ('sam','unstable','external:read reports:run'),
-          ('sam','fallback','reports:run'),('sam','ordered','reports:run'),('sam','diamond','reports:run')""")
+          ('sam','fallback','reports:run'),('sam','ordered','reports:run'),('sam','diamond','reports:run'),
+          ('sam','stamp','reports:run'),('sam','reduce_parts','reports:run'),
+          ('sam','distributed_chain','reports:run'),('sam','distributed_map','reports:run')""")
         source = Path("functions.ml")
         original = source.read_text()
         source.write_text(original.replace("count_lines b in", "count_lines items in"))
         assert "Error" in cli("build", deny=True)
+        topic_workflow = original.replace(
+            "type batch = { amounts : int list; strict : bool }",
+            'type batch = { amounts : int list; strict : bool } [@@topic "batches"] [@@version 1]')
+        source.write_text(topic_workflow + '\n[@@subscribe batch_topic] [@@subscription "batch.report"]\n')
+        assert "Subscribe requires Durable" in cli("build", deny=True)
+        print("Direct topic subscription to a workflow is explicitly rejected")
         source.write_text(original + EXTRA)
         cli("build")
         os.environ["UF_TOKEN"] = cli("token")
@@ -192,6 +320,7 @@ def main():
         replay()
         overlap()
         outcomes()
+        distributed()
         recovery()
     finally:
         compose("down", "-v")

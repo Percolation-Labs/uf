@@ -45,7 +45,7 @@ let diff path =
             (fun k ->
               let prev = if k = "errors" && not (has k before) then `List [] else member k before in
               if not (Json.equal prev (member k after)) then warn (name ^ " changed " ^ k))
-            [ "scope"; "resources"; "execution"; "approval"; "output"; "errors" ];
+            [ "topic"; "subscription"; "emits"; "scope"; "resources"; "execution"; "approval"; "output"; "errors" ];
           List.iter
             (fun k ->
               if member k before = `Bool true && member k after <> `Bool true then
@@ -54,6 +54,19 @@ let diff path =
           inputs warn (name ^ ".input") (member "input" before) (member "input" after))
     old;
   if !changed then exit 1 else print_endline "No breaking changes detected"
+
+let diff_events path =
+  let before = json path and after = json ".uf/events.json" and changed = ref false in
+  List.iter (fun section ->
+    let key e = if section = "topics" then lookup "name" (member "topic" e) else lookup "name" e in
+    let rows doc = member section doc |> to_list |> List.map (fun e -> key e,e) in
+    let old = rows before and current = rows after in
+    List.iter (fun (name,entry) -> match List.assoc_opt name current with
+      | Some value when Json.equal entry value -> ()
+      | _ -> changed := true; Printf.printf "! %s %s changed or removed\n" section name) old;
+    List.iter (fun (name,_) -> if not (List.mem_assoc name old) then
+      Printf.printf "+ %s %s\n" section name) current) ["topics";"subscriptions"];
+  if !changed then exit 1 else print_endline "No event contract changes detected"
 
 let watch port =
   let stamp () =
