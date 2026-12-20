@@ -7,7 +7,9 @@ let json code body =
   if String.length raw > Limits.response_bytes then raise (Remote.Rpc 500);
   Dream.json ~code raw
 
-let error code message = json code (`Assoc [ ("error", `String message) ])
+let error ?kind code message =
+  let fields = [ ("error", `String message) ] in
+  json code (`Assoc (fields @ match kind with None -> [] | Some k -> [ ("code", `String k) ]))
 
 let export () =
   let all = Registry.all "" in
@@ -69,8 +71,8 @@ let invoke actor entries req args =
       Dream.set_header res "Retry-After" "1";
       res
   | Ok (Invoke.Rejected (Some body)) -> json 422 body
-  | Ok (Invoke.Rejected None) -> error 409 "Approval rejected"
-  | Ok (Invoke.Failed message) -> error 503 message
+  | Ok (Invoke.Rejected None) -> error ~kind:"approval_declined" 409 "Approval rejected"
+  | Ok (Invoke.Failed message) -> error ~kind:"run_failed" 503 message
   | Ok (Invoke.Items seq) ->
       let emit out line =
         if String.length line > Limits.response_bytes then raise Limits.Oversize;
@@ -101,8 +103,8 @@ let resume actor entries req =
           res
       | Invoke.Value body -> json 200 body
       | Invoke.Rejected (Some body) -> json 422 body
-      | Invoke.Rejected None -> error 409 "Approval rejected"
-      | Invoke.Failed message -> error 503 message
+      | Invoke.Rejected None -> error ~kind:"approval_declined" 409 "Approval rejected"
+      | Invoke.Failed message -> error ~kind:"run_failed" 503 message
       | Invoke.Items _ -> error 500 "Invalid deferred stream"
 
 let dispatch token actor req =

@@ -75,7 +75,9 @@ let build offline =
   if List.exists (fun n -> not (List.mem n ids)) samples then
     failwith "Unknown operation ID in requests.json";
   let client = Client.generate entries in
-  let grpc_proto = Grpc.generate entries in
+  let typescript = Typescript.generate entries in
+  let proto_lock = Proto_lock.load () in
+  let grpc_proto = Grpc.generate proto_lock entries in
   write ".uf/uf.proto" grpc_proto;
   write (app / "uf.proto") grpc_proto;
   write (app / "grpc_generated.ml") (Grpc.generate_dispatch entries);
@@ -99,8 +101,11 @@ let build offline =
   save ".uf/auth.json" (member "auth" config);
   write ".uf/index.html" (replace "<!--catalog-->" (replace "<" "\\u003c" api) docs);
   write ".uf/client.ml" client;
+  write ".uf/client.ts" typescript;
   write ".uf/next" (read binary);
   Unix.chmod ".uf/next" 0o700;
   Desktop.build ();
+  save (Proto_lock.path ^ ".next") (Proto_lock.encode proto_lock);
+  Sys.rename (Proto_lock.path ^ ".next") Proto_lock.path;
   Sys.rename ".uf/next" server;
   Printf.printf "Built %s → .uf/ (Claude Desktop: .uf/desktop.mcpb)\n%!" (String.concat ", " ids)

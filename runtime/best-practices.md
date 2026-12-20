@@ -188,6 +188,7 @@ Python here is an independent test client. The shipped CLI and runtime use OCaml
 | `python3 test/hardening.py` | Dropped connection, HTTP 503, stale finish, shutdown during finish, permanent refusal, malformed input, chunked overflow, interrupted stream, saturation, recovery and a real 30-second timeout |
 | `uv run test/workflows.py` with Docker | Typed wiring, bounded parallel maps, strict and partial joins, retry fencing, concurrent planning, fallback and revocation |
 | `uv run test/execution.py` with Docker | 100 submissions across eight callers, competing workers, lease recovery, revocation, checkpoints, retry budget and trace redaction against the platform fixture |
+| `uv run test/protocols.py` | Protobuf identities across reordering, removal and type changes; setup diagnostics |
 | `uv run test/contracts.py` and `uv run test/check.py` | Generated client, typed errors, local, HTTP and MCP behavior |
 | `uv run test/oidc.py` and `python3 test/keycloak.py` with Docker | Key rotation, issuer, audience, token lifetime and real issuer integration |
 

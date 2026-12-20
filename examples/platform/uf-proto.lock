@@ -1,0 +1,147 @@
+{
+  "version": 1,
+  "scopes": {
+    "EstimateInput": [
+      {
+        "name": "price",
+        "number": 1,
+        "kind": "optional int64",
+        "active": true
+      },
+      {
+        "name": "units",
+        "number": 2,
+        "kind": "optional int64",
+        "active": true
+      }
+    ],
+    "EstimateInvalid_order": [
+      {
+        "name": "details",
+        "number": 1,
+        "kind": "optional string",
+        "active": true
+      }
+    ],
+    "EstimateOutput": [
+      {
+        "name": "amount",
+        "number": 1,
+        "kind": "optional int64",
+        "active": true
+      }
+    ],
+    "EstimateResponse": [
+      { "name": "pending", "number": 1, "kind": "Pending", "active": true },
+      {
+        "name": "completed",
+        "number": 2,
+        "kind": "EstimateOutput",
+        "active": true
+      },
+      { "name": "declined", "number": 3, "kind": "Declined", "active": true },
+      {
+        "name": "invalid_order",
+        "number": 4,
+        "kind": "EstimateInvalid_order",
+        "active": true
+      }
+    ],
+    "LaterInput": [
+      {
+        "name": "price",
+        "number": 1,
+        "kind": "optional int64",
+        "active": true
+      },
+      {
+        "name": "units",
+        "number": 2,
+        "kind": "optional int64",
+        "active": true
+      }
+    ],
+    "LaterOutput": [
+      {
+        "name": "amount",
+        "number": 1,
+        "kind": "optional int64",
+        "active": true
+      }
+    ],
+    "LaterResponse": [
+      { "name": "pending", "number": 1, "kind": "Pending", "active": true },
+      {
+        "name": "completed",
+        "number": 2,
+        "kind": "LaterOutput",
+        "active": true
+      },
+      { "name": "declined", "number": 3, "kind": "Declined", "active": true }
+    ],
+    "QuoteInput": [
+      {
+        "name": "price",
+        "number": 1,
+        "kind": "optional int64",
+        "active": true
+      },
+      {
+        "name": "units",
+        "number": 2,
+        "kind": "optional int64",
+        "active": true
+      }
+    ],
+    "QuoteOutput": [
+      {
+        "name": "amount",
+        "number": 1,
+        "kind": "optional int64",
+        "active": true
+      }
+    ],
+    "QuoteResponse": [
+      { "name": "pending", "number": 1, "kind": "Pending", "active": true },
+      {
+        "name": "completed",
+        "number": 2,
+        "kind": "QuoteOutput",
+        "active": true
+      },
+      { "name": "declined", "number": 3, "kind": "Declined", "active": true }
+    ],
+    "ReviewInput": [
+      {
+        "name": "price",
+        "number": 1,
+        "kind": "optional int64",
+        "active": true
+      },
+      {
+        "name": "units",
+        "number": 2,
+        "kind": "optional int64",
+        "active": true
+      }
+    ],
+    "ReviewOutput": [
+      {
+        "name": "amount",
+        "number": 1,
+        "kind": "optional int64",
+        "active": true
+      }
+    ],
+    "ReviewResponse": [
+      { "name": "pending", "number": 1, "kind": "Pending", "active": true },
+      {
+        "name": "completed",
+        "number": 2,
+        "kind": "ReviewOutput",
+        "active": true
+      },
+      { "name": "declined", "number": 3, "kind": "Declined", "active": true }
+    ]
+  }
+}

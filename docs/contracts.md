@@ -194,7 +194,8 @@ because immediate handlers can run up to three times per example.
 
 Keep domain edge cases in OCaml. UF's [runtime suite](../test/execution.py)
 covers transport mapping, authorization, replay, leases and checkpoints.
-Run it with `uv run test/execution.py` and Docker. Add application tests
+Run it with `uv run test/execution.py`, Docker, Node and TypeScript (`tsc` on
+PATH, or set `UF_TSC` to its executable). Add application tests
 for your own grant rules, effects and workflow recovery boundaries.
 
 ## Group functions and keep IDs stable
@@ -234,3 +235,75 @@ end
 - **Mounted RPCs** accept `group` and `operation_id` inside the mount entry.
   The key in `mount` still selects the original database RPC. Its SQL must
   check the public grant key if you supply an alias.
+
+## Preserve protobuf identities
+
+`uf build` creates `uf-proto.lock` beside `functions.ml`. Commit it with the
+source. It records field, enum and domain-error numbers, including removed
+identities. Reordering declarations keeps the same wire encoding; additions
+receive new numbers; removed fields emit protobuf `reserved` declarations.
+Changing a field's protobuf type or reusing a removed name fails the build.
+Retain an enum's zero value, even when the application stops using it.
+
+For an existing project, build its **last published source** once with this
+UF version and commit the resulting lock before editing contracts. The first
+lock uses that source's existing declaration-order numbers. Do not delete or
+hand-edit it to bypass a compatibility error. Give an incompatible field or
+operation a new name and migrate callers deliberately.
+
+```sh
+cp uf-proto.lock baseline-proto.lock
+# Edit and build
+uf diff baseline-proto.lock
+uf diff baseline.json
+```
+
+The first comparison checks protobuf identities, including removals. The
+catalog comparison still checks application compatibility: adding a required
+input can preserve protobuf encoding while breaking an old caller.
+`uf diff` is conservative and cannot prove compatibility of business behavior.
+`uv run test/protocols.py` checks old encoded requests and failed migrations.
+
+## Use the generated TypeScript client
+
+Copy `.uf/client.ts` into your application. It uses standard `fetch`, needs
+no UF runtime package, and generates input/output/error types for each
+non-streaming operation.
+
+```ts
+import { createClient, waitFor } from './client';
+
+const uf = createClient({
+  baseUrl: 'http://127.0.0.1:8787',
+  token: () => getCurrentToken(), // Your token provider; called for every request.
+});
+const controller = new AbortController();
+let outcome = await uf.estimate({
+  submit: { units: 3, price: 4 }, key: 'quote-123', signal: controller.signal,
+});
+if (outcome.kind === 'pending') {
+  outcome = await waitFor(
+    (runId, signal) => uf.estimate({ resume: runId, signal }),
+    outcome, { signal: controller.signal, maxPolls: 60 },
+  );
+}
+if (outcome.kind === 'completed') console.log(outcome.result.amount);
+```
+
+Submission is never automatically retried. On a lost response, reconcile or
+retry deliberately using the same idempotency key and input. `waitFor` retries
+only resume calls, with at most two consecutive transient failures by default.
+Polling has a finite limit. Aborting cancels the local request or wait, **not**
+the durable job; retain its run ID to resume later.
+
+Outcomes distinguish pending, completion, domain rejection, approval decline,
+idempotency conflict, run failure and other HTTP failures. Network and malformed
+response errors throw. The OCaml client likewise leaves unmarked HTTP 409/503
+responses as transport errors; only `approval_declined` and `run_failed` codes
+select those terminal outcomes.
+
+TypeScript types describe the generated contract; they are not a runtime
+validator for an arbitrary server. JavaScript numbers must stay within the
+safe integer range. This client omits streams; use HTTP NDJSON for them.
+For a browser UI, serve through an authenticated same-origin backend: UF's
+loopback server does not enable cross-origin browser access.

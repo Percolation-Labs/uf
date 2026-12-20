@@ -13,6 +13,7 @@ let commands =
     "status";
     "key";
     "setup";
+    "doctor";
     "lock";
     "build";
     "bundle";
@@ -48,6 +49,7 @@ let usage cmd =
     match cmd with
     | "init" -> "[--bank | --platform | --workflows | --orders] DIRECTORY"
     | "build" -> "[--offline]"
+    | "doctor" -> "[--port PORT] [--postgrest URL]"
     | "bundle" -> "--node FILE NAME"
     | "serve" | "dev" -> "[--port PORT]"
     | "token" -> "[SUBJECT] [--scopes SCOPES]"

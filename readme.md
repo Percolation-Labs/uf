@@ -64,6 +64,9 @@ The source build also generates a [Claude Desktop extension](docs/usage.md#insta
 at `.uf/desktop.mcpb`. Install it locally and supply the port and a scoped
 token in the extension settings. It discovers tools from the running server.
 
+Try [one call followed by durable work](docs/quickstart.md) to see a job survive
+a stopped worker and resume through the same operation.
+
 ## Work from a shared contract
 
 Agree on inputs, results, errors and access rules before building the client

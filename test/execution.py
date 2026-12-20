@@ -231,6 +231,12 @@ let resume_error ~path =
   Lwt.return { status = 422; body = `Assoc ["error",`Assoc ["code",`String "Invalid_order";
     "details",`String "Invalid order"]]; location = None }
 let () =
+  assert (estimate_parse {status=409; body=`Assoc ["error",`String "RPC rejected"]; location=None} =
+    Ok (Estimate_transport_error (409, `Assoc ["error",`String "RPC rejected"])));
+  assert (estimate_parse {status=409; body=`Assoc ["code",`String "approval_declined"]; location=None} =
+    Ok Estimate_declined);
+  assert (estimate_parse {status=503; body=`Assoc ["error",`String "Server busy"]; location=None} =
+    Ok (Estimate_transport_error (503, `Assoc ["error",`String "Server busy"])));
   let run : estimate_run = { run_id = "run-1" } in
   match Lwt.state (estimate ~submit ~resume (Estimate_submit {input=q; key="typed-client"; at=None})) with
   | Lwt.Return (Ok (Estimate_pending (pending, "queued"))) ->
@@ -242,6 +248,27 @@ let () =
   | _ -> failwith "typed submission failed"
 """)
     sp.run(["opam", "exec", "--", "dune", "exec", "./demo.exe"], cwd=path, check=True)
+
+
+def typescript_client():
+    compiler = os.environ.get("UF_TSC", "tsc")
+    Path("ts-check.ts").write_text("""
+import {createClient} from './.uf/client';
+const client = createClient({baseUrl:'http://localhost:8787',token:'test'});
+client.estimate({submit:{units:3,price:4},key:'one'});
+client.estimate({resume:'one'});
+client.later({submit:{units:3,price:4},key:'one',at:1});
+// @ts-expect-error scheduled submission requires at
+client.later({submit:{units:3,price:4},key:'one'});
+// @ts-expect-error input has an incorrect field type
+client.estimate({submit:{units:'three',price:4},key:'one'});
+// @ts-expect-error idempotency key required
+client.estimate({submit:{units:3,price:4}});
+""")
+    sp.run([compiler, "--strict", "--target", "ES2022", "--module", "commonjs",
+            "--lib", "ES2022,DOM", "--outDir", "ts-build", "ts-check.ts"], check=True)
+    script = Path(__file__).with_name("client.mjs")
+    sp.run(["node", str(script), str(Path("ts-build/.uf/client.js").resolve())], check=True)
 
 
 def parity(http):
@@ -305,12 +332,8 @@ def parity(http):
         rpc(http, "estimate", ORDER | {"idempotency_key": "one"})["result"]["structuredContent"]
         == receipt
     )
-    assert (
-        http.post(
-            "/estimate", json=ORDER | {"price": 2}, headers={"Idempotency-Key": "one"}
-        ).status_code
-        == 409
-    )
+    conflict = http.post("/estimate", json=ORDER | {"price": 2}, headers={"Idempotency-Key": "one"})
+    assert conflict.status_code == 409 and conflict.json().get("code") != "approval_declined"
     with ThreadPoolExecutor(2) as pool:
         responses = list(pool.map(lambda _: work(), range(2)))
     assert responses.count({}) == 1
@@ -386,6 +409,8 @@ def transitions(http):
     denied = local("review", "--key", "deny")["run_id"]
     cli("reject", denied)
     assert work() == {}
+    denied_http = http.get("/review", params={"run_id": denied})
+    assert denied_http.status_code == 409 and denied_http.json()["code"] == "approval_declined"
     denied_status = status(denied)
     assert denied_status["state"] == "rejected" and denied_status["domain_error"] is None
     Draft202012Validator(status_schema).validate(denied_status)
@@ -402,6 +427,8 @@ def transitions(http):
     )
     sql("insert into uf.grants values('sam','normalize','promotions:read quote:read')")
     assert status(revoked)["error"] == "revoked"
+    failed_http = http.get("/review", params={"run_id": revoked})
+    assert failed_http.status_code == 503 and failed_http.json()["code"] == "run_failed"
     print("Scheduled start, approval, restart at checkpoint and revocation passed")
 
 
@@ -461,6 +488,64 @@ def integrations():
     print("Model allowlist, by-name rejection and redacted OTLP passed")
 
 
+def upgrades():
+    """Retain the old executable to drain its build; new code cannot claim it."""
+    source = Path("functions.ml")
+    before = source.read_text()
+    old_server = Path("old-server").resolve()
+    shutil.copy2(".uf/server", old_server)
+    workflow = local("review", "--key", "workflow-upgrade")["run_id"]
+    cli("approve", workflow)
+    assert work()["state"] == "queued" and status(workflow)["step"] == 1
+    ref = local("estimate", "--key", "before-upgrade")["run_id"]
+    source.write_text(before + "\n(* Version B: a new deployment. *)\n")
+    cli("build")
+    assert work() == {}  # B cannot claim A's queued run.
+    assert status(ref)["state"] == "queued"
+    assert "409" in cli("call", "estimate", "--key", "before-upgrade", body=ORDER, deny=True)
+    secret = Path(".env").read_text().strip().split("=", 1)[1]
+    old_env = dict(os.environ, UF_SECRET=secret)
+    finished = {json.loads(sp.check_output([str(old_server), "worker", "once"], env=old_env, text=True))["run_id"]
+                for _ in range(2)}
+    assert finished == {ref, workflow}
+    assert status(ref)["result"] == status(workflow)["result"] == {"amount": 12}
+    address = str(port())
+    assert "OK PostgREST" in cli("doctor", "--port", address, "--postgrest", rest)
+    with sp.Popen([UF, "serve", "--port", address], stderr=sp.DEVNULL) as server:
+        try:
+            with httpx.Client(base_url="http://127.0.0.1:" + address,
+                             headers={"Authorization": "Bearer " + os.environ["UF_TOKEN"]}) as http:
+                for _ in range(100):
+                    assert server.poll() is None
+                    try:
+                        response = http.get("/estimate", params={"run_id": ref})
+                        break
+                    except httpx.ConnectError:
+                        time.sleep(.05)
+                assert response.status_code == 200 and response.json() == {"amount": 12}
+        finally:
+            server.terminate()
+    # Rename the output field: a C caller must not receive A's incompatible shape.
+    source.write_text(before.replace("amount", "subtotal"))
+    cli("build")
+    with sp.Popen([UF, "serve", "--port", address], stderr=sp.DEVNULL) as server:
+        try:
+            with httpx.Client(base_url="http://127.0.0.1:" + address,
+                             headers={"Authorization": "Bearer " + os.environ["UF_TOKEN"]}) as http:
+                for _ in range(100):
+                    assert server.poll() is None
+                    try:
+                        response = http.get("/estimate", params={"run_id": ref})
+                        break
+                    except httpx.ConnectError:
+                        time.sleep(.05)
+                assert response.status_code == 502
+                assert http.get("/runs/" + ref).json()["result"] == {"amount": 12}
+        finally:
+            server.terminate()
+    print("Upgrade: old worker drains pinned build, compatible resume works, incompatible output is rejected")
+
+
 def policy_fixture(source, original):
     Path("policies.ml").write_text(
         'let staff = Security.require ["staff"]\n'
@@ -488,6 +573,7 @@ def exercise():
     cli("build")
     generated_cli()
     typed_client()
+    typescript_client()
     os.environ["UF_TOKEN"] = cli("token")
     fixture = Path("checks.json")
     cases = json.loads(fixture.read_text())
@@ -498,6 +584,7 @@ def exercise():
     fixture.write_text(json.dumps(cases))
     assert "differs from expected" in cli("check", deny=True)
     address = str(port())
+    assert "OK PostgREST" in cli("doctor", "--port", address, "--postgrest", rest)
     with sp.Popen([UF, "serve", "--port", address], stderr=sp.DEVNULL) as server:
         try:
             with httpx.Client(
@@ -515,9 +602,13 @@ def exercise():
                 concurrent_replay(http)
                 transitions(http)
                 recovery()
+                sp.run(["node", str(Path(__file__).with_name("client.mjs")),
+                        str(Path("ts-build/.uf/client.js").resolve()), str(http.base_url)],
+                       env={**os.environ, "UF_BIN": UF}, check=True)
                 integrations()
         finally:
             server.terminate()
+    upgrades()
 
 
 if __name__ == "__main__":

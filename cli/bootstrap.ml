@@ -79,10 +79,69 @@ let driver setup =
           Out_channel.with_open_bin stamp (fun _ -> ()))));
   binary
 
+(* Keep diagnostics in the standard-library bootstrap: setup may be broken. *)
+let doctor args =
+  let port = ref 8787 and database = ref None in
+  let rec options = function
+    | [] -> ()
+    | "--port" :: value :: rest -> port := int_of_string value; options rest
+    | "--postgrest" :: url :: rest -> database := Some url; options rest
+    | _ -> failwith "usage: uf doctor [--port PORT] [--postgrest URL]"
+  in
+  options args;
+  if !port < 1 || !port >= 65535 then failwith "Expected port 1..65534 (gRPC uses the next port)";
+  let failed = ref false in
+  let check label hint args =
+    let rd, wr = Unix.pipe ~cloexec:true () in
+    let quiet = Unix.openfile "/dev/null" [ Unix.O_WRONLY ] 0 in
+    let result =
+      try Some (Unix.create_process (List.hd args) (Array.of_list args) Unix.stdin wr quiet)
+      with Unix.Unix_error _ -> None
+    in
+    Unix.close wr; Unix.close quiet;
+    let input = Unix.in_channel_of_descr rd in
+    let output = Fun.protect ~finally:(fun () -> close_in input)
+        (fun () -> In_channel.input_all input |> String.trim) in
+    let ok = match result with Some pid -> snd (Unix.waitpid [] pid) = Unix.WEXITED 0 | None -> false in
+    if not ok then failed := true;
+    Printf.printf "%s %s%s\n%!" (if ok then "OK" else "FAIL") label
+      (if ok then (if output = "" then "" else ": " ^ output) else ": " ^ hint);
+    if ok then Some output else None
+  in
+  ignore (check "opam switch" "Install opam and select a switch" ["opam"; "switch"; "show"]);
+  let compiler = check "managed OCaml" "Select a switch with OCaml >= 5.2"
+      ["opam"; "exec"; "--"; "ocamlc"; "-version"] in
+  ignore (check "Dune" "Run uf setup" ["opam"; "exec"; "--"; "dune"; "--version"]);
+  ignore (check "protobuf compiler" "Install protobuf (brew install protobuf on macOS)"
+      ["opam"; "exec"; "--"; "protoc"; "--version"]);
+  ignore (check "runtime libraries" "Run uf setup in this switch"
+      (["opam"; "exec"; "--"; "ocamlfind"; "query"] @
+       ["dream"; "jose"; "mcp-kit"; "grpc-lwt"; "ocaml-protoc-plugin";
+        "ppx_deriving_yojson"; "ppx_deriving_jsonschema"]));
+  let shell_compiler = check "shell OCaml" "Put the selected switch on PATH with opam env"
+      ["ocamlc"; "-version"] in
+  if compiler <> shell_compiler then
+    print_endline "NOTE shell and managed OCaml differ; UF builds through opam exec.";
+  List.iter (fun port ->
+      let socket = Unix.socket Unix.PF_INET Unix.SOCK_STREAM 0 in
+      Fun.protect ~finally:(fun () -> Unix.close socket) (fun () ->
+          try Unix.bind socket (Unix.ADDR_INET (Unix.inet_addr_loopback, port));
+            Printf.printf "OK loopback port %d is available\n" port
+          with Unix.Unix_error _ -> failed := true;
+            Printf.printf "FAIL loopback port %d unavailable; stop its server or choose --port\n" port))
+    [ !port; !port + 1 ];
+  Option.iter (fun url ->
+      ignore (check "PostgREST" "Check the URL, credentials and database service"
+          ["curl"; "--silent"; "--fail"; "--max-time"; "3"; "--output"; "/dev/null"; "--"; url])) !database;
+  if !failed then exit 1
+
 let () =
   ignore (Unix.umask 0o077);
   try
     match Array.to_list Sys.argv |> List.tl with
+    | [ "doctor"; ("--help" | "-h") ] ->
+        print_endline "usage: uf doctor [--port PORT] [--postgrest URL]"
+    | "doctor" :: args -> doctor args
     | [ "--version" ] -> print_endline ("uf " ^ version)
     | [ "init"; dest ] when not (String.starts_with ~prefix:"-" dest) -> init "" dest
     | [ "init"; flag; dest ] when String.starts_with ~prefix:"--" flag ->
@@ -96,7 +155,7 @@ let () =
         print_endline "usage: uf run FUNCTION [flags]\nRun uf build to generate function commands."
     | args -> Unix.execv (driver false) (Array.of_list (self :: args))
   with
-  | Sys_error msg | Failure msg ->
+  | Sys_error msg | Failure msg | Invalid_argument msg ->
       prerr_endline ("uf: " ^ msg);
       exit 1
   | Unix.Unix_error (e, fn, path) ->

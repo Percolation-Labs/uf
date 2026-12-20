@@ -35,8 +35,8 @@ let estimate_parse response =
        | None -> Error "Missing Location header")
   | 200 -> Result.map (fun value -> Estimate_completed value) (estimate_output_of_yojson response.body)
   | 422 -> Result.map (fun value -> Estimate_domain_error value) (estimate_decode_domain_error response.body)
-  | 409 -> Ok Estimate_declined
-  | 503 ->
+  | 409 when Yojson.Safe.Util.member "code" response.body = `String "approval_declined" -> Ok Estimate_declined
+  | 503 when Yojson.Safe.Util.member "code" response.body = `String "run_failed" ->
       let message = match Yojson.Safe.Util.member "error" response.body with `String s -> s | _ -> "Run failed" in
       Ok (Estimate_failed message)
   | code -> Ok (Estimate_transport_error (code, response.body))
@@ -68,8 +68,8 @@ let later_parse response =
        | None -> Error "Missing Location header")
   | 200 -> Result.map (fun value -> Later_completed value) (later_output_of_yojson response.body)
   | 422 -> Result.map (fun value -> Later_domain_error value) (later_decode_domain_error response.body)
-  | 409 -> Ok Later_declined
-  | 503 ->
+  | 409 when Yojson.Safe.Util.member "code" response.body = `String "approval_declined" -> Ok Later_declined
+  | 503 when Yojson.Safe.Util.member "code" response.body = `String "run_failed" ->
       let message = match Yojson.Safe.Util.member "error" response.body with `String s -> s | _ -> "Run failed" in
       Ok (Later_failed message)
   | code -> Ok (Later_transport_error (code, response.body))
@@ -101,8 +101,8 @@ let review_parse response =
        | None -> Error "Missing Location header")
   | 200 -> Result.map (fun value -> Review_completed value) (review_output_of_yojson response.body)
   | 422 -> Result.map (fun value -> Review_domain_error value) (review_decode_domain_error response.body)
-  | 409 -> Ok Review_declined
-  | 503 ->
+  | 409 when Yojson.Safe.Util.member "code" response.body = `String "approval_declined" -> Ok Review_declined
+  | 503 when Yojson.Safe.Util.member "code" response.body = `String "run_failed" ->
       let message = match Yojson.Safe.Util.member "error" response.body with `String s -> s | _ -> "Run failed" in
       Ok (Review_failed message)
   | code -> Ok (Review_transport_error (code, response.body))

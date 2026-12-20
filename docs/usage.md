@@ -32,6 +32,7 @@ If you are new to opam, run `opam init --bare` and
 
 ```sh
 uf setup
+uf doctor
 uf init hello
 cd hello
 uf build
@@ -160,6 +161,7 @@ the following once. Setup installs the camlzip dependency.
 ```sh
 export PATH="$PWD:$PATH"
 uf setup
+uf doctor
 uf init hello
 cd hello
 uf build
@@ -221,8 +223,25 @@ inspect the file for credentials. Claude runs it directly without `uf serve`.
 
 ## Build outputs and troubleshooting
 
+Run `uf doctor` to inspect the selected opam compiler, Dune, protobuf compiler,
+runtime libraries and the two loopback ports. It works even before `uf setup`
+succeeds and reports when the shell uses a different OCaml compiler. An occupied
+port may simply mean your server is already running. Use `--port 8888` to check
+another HTTP/gRPC pair, or `--postgrest http://127.0.0.1:3392` to probe a database
+API. The probe checks reachability, not queue migrations or application grants.
+It makes no configuration or credential changes.
+
+The generated gRPC adapter supports records, nested records, optional fields,
+flat arrays, scalar values, string enums and declared domain-error cases.
+Nested arrays and other unsupported schema shapes fail with the generated
+operation/type path. Stream operations use HTTP NDJSON. Serving is loopback
+only; TLS termination, remote routing and production database operations are
+deployment responsibilities, not an automatic UF hosting service.
+
+
 The `.uf/` directory contains `server`, `functions.json`, `openapi.json`, `mcp.json`,
-`desktop.mcpb`, `index.html` and `client.ml`.
+`desktop.mcpb`, `index.html`, `client.ml`, `client.ts` and `uf.proto`.
+Commit the generated `uf-proto.lock` in the project root; keep `.uf/` ignored.
 The live playground and discovery endpoints show the caller's current access.
 For immediate calls with string errors, pass the generated OCaml client a `~post` callback that adds the bearer header,
 accepts a path and JSON body, and returns JSON in Lwt. The client takes a `~stream` callback for streams

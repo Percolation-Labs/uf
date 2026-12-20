@@ -9,7 +9,7 @@ cleanup() {
 }
 trap cleanup EXIT
 mkdir "$tmp/bin"
-for tool in opam sh env cc gcc clang ld ar as ranlib xcrun uname git make pkg-config sed grep awk tr cat head cut tail sort dirname basename; do
+for tool in opam sh env cc gcc clang ld ar as ranlib xcrun uname git make pkg-config sed grep awk tr cat head cut tail sort dirname basename protoc; do
   if path=$(command -v "$tool"); then ln -s "$path" "$tmp/bin/$tool"; fi
 done
 export PATH="$tmp/bin" XDG_CACHE_HOME="$tmp/cache"

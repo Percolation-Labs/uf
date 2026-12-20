@@ -85,7 +85,9 @@ let resume_get t =
           [
             ("200", `Assoc [ ("description", `String "Completed result"); ("content", content t.output) ]);
             ("202", `Assoc [ ("description", `String "Still pending"); ("headers", run_headers) ]);
-            ("409", response "Workflow declined by approval");
+            ("409", `Assoc [ ("description", `String "Workflow declined by approval");
+                ("content", content (Contract.object_schema [ ("error", Contract.field "string");
+                    ("code", Contract.const "approval_declined") ])) ]);
             ( "422",
               `Assoc [ ("description", `String "Typed domain rejection"); ("content", content (Domain.schema t.errors)) ] );
             ("401", response "Unauthorized");

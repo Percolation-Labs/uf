@@ -89,8 +89,8 @@ let deferred_types buf name cases =
        | None -> Error "Missing Location header")
   | 200 -> Result.map (fun value -> %s_completed value) (%s_output_of_yojson response.body)
   | 422 -> Result.map (fun value -> %s_domain_error value) (%s_decode_domain_error response.body)
-  | 409 -> Ok %s_declined
-  | 503 ->
+  | 409 when Yojson.Safe.Util.member "code" response.body = `String "approval_declined" -> Ok %s_declined
+  | 503 when Yojson.Safe.Util.member "code" response.body = `String "run_failed" ->
       let message = match Yojson.Safe.Util.member "error" response.body with `String s -> s | _ -> "Run failed" in
       Ok (%s_failed message)
   | code -> Ok (%s_transport_error (code, response.body))

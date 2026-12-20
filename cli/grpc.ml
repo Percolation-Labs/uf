@@ -38,28 +38,27 @@ let list_field schema name = match member name schema with `List xs -> xs | _ ->
 
 let assoc_field schema name = match member name schema with `Assoc xs -> xs | _ -> []
 
-let rec message buf name schema =
+let rec message lock buf scope name schema =
   let props = assoc_field schema "properties" in
   Buffer.add_string buf ("message " ^ name ^ " {\n");
-  List.iteri
-    (fun i (field, field_schema) ->
-      let number = i + 1 in
-      let repeated, ty = type_of_schema buf (name ^ cap field) field_schema in
-      let modifier = if repeated then "repeated " else "optional " in
-      Buffer.add_string buf
-        (Printf.sprintf "  %s%s %s = %d;\n" modifier ty (proto_ident field) number))
-    props;
+  let definitions = List.map (fun (field, schema) ->
+      let repeated, ty = type_of_schema lock buf scope (name ^ cap field) schema in
+      (proto_ident field, (if repeated then "repeated " else "optional ") ^ ty)) props in
+  let fields, removed = Proto_lock.fields lock scope ~first:1 definitions in
+  Proto_lock.reserve buf removed;
+  List.iter (fun (f : Proto_lock.field) ->
+      Printf.bprintf buf "  %s %s = %d;\n" f.kind f.name f.number) fields;
   Buffer.add_string buf "}\n\n"
 
-and type_of_schema buf nested schema =
+and type_of_schema lock buf scope nested schema =
   let ty = string_field schema "type" in
   match ty with
   | "object" ->
-      message buf nested schema;
+      message lock buf (scope ^ "." ^ nested) nested schema;
       (false, nested)
   | "array" ->
-      let repeated, item = type_of_schema buf (nested ^ "Item") (member "items" schema) in
-      if repeated then fail "Nested array protobuf fields are unsupported";
+      let repeated, item = type_of_schema lock buf scope (nested ^ "Item") (member "items" schema) in
+      if repeated then fail "Nested arrays are unsupported at %s.%s" scope nested;
       (true, item)
   | "integer" -> (false, "int64")
   | "number" -> (false, "double")
@@ -71,16 +70,17 @@ and type_of_schema buf nested schema =
         fail "Enum values collide in protobuf contract %s" nested;
       let enum_name = nested ^ "Enum" in
       Buffer.add_string buf ("enum " ^ enum_name ^ " {\n");
-      List.iteri
-        (fun index symbol ->
-          Buffer.add_string buf (Printf.sprintf "  %s = %d;\n" symbol index))
-        symbols;
+      let fields, removed = Proto_lock.fields lock (scope ^ "." ^ enum_name) ~first:0
+          (List.map (fun symbol -> (symbol, "enum")) symbols) in
+      Proto_lock.reserve buf removed;
+      List.iter (fun (f : Proto_lock.field) ->
+          Printf.bprintf buf "  %s = %d;\n" f.name f.number) fields;
       Buffer.add_string buf "}\n";
       (false, enum_name)
   | "string" -> (false, "string")
-  | _ -> fail "Unsupported protobuf schema at %s" nested
+  | _ -> fail "Unsupported protobuf schema at %s.%s" scope nested
 
-let error_messages buf entry response_fields =
+let error_messages lock buf entry response_fields =
   let name = cap (lookup "name" entry) in
   let errors = list_field entry "errors" in
   List.iteri
@@ -90,24 +90,27 @@ let error_messages buf entry response_fields =
       let msg = name ^ cap code in
       let details = member "details" (member "properties" error) in
       Buffer.add_string buf ("message " ^ msg ^ " {\n");
-      (match details with
-      | `Null -> ()
-      | schema ->
-          let repeated, ty = type_of_schema buf (msg ^ "Details") schema in
-          Buffer.add_string buf
-            (Printf.sprintf "  %s%s details = 1;\n" (if repeated then "repeated " else "optional ") ty));
+      let definitions = match details with
+        | `Null -> []
+        | schema ->
+            let repeated, ty = type_of_schema lock buf msg (msg ^ "Details") schema in
+            [ ("details", (if repeated then "repeated " else "optional ") ^ ty) ] in
+      let fields, removed = Proto_lock.fields lock msg ~first:1 definitions in
+      Proto_lock.reserve buf removed;
+      List.iter (fun (f : Proto_lock.field) ->
+          Printf.bprintf buf "  %s %s = %d;\n" f.kind f.name f.number) fields;
       Buffer.add_string buf "}\n\n";
       response_fields := !response_fields @ [ (tag, msg, i + 4) ])
     errors
 
-let operation buf service entry =
+let operation lock buf service entry =
   let name = lookup "name" entry in
   let cap_name = cap name in
   let input = member "input" entry and output = member "output" entry in
   if string_field input "type" <> "object" || string_field output "type" <> "object" then
     fail "gRPC requires record contracts for %s" name;
-  message buf (cap_name ^ "Input") input;
-  message buf (cap_name ^ "Output") output;
+  message lock buf (cap_name ^ "Input") (cap_name ^ "Input") input;
+  message lock buf (cap_name ^ "Output") (cap_name ^ "Output") output;
   Buffer.add_string buf
     (Printf.sprintf
        "message Submit%s { %sInput input = 1; optional string idempotency_key = 2; optional int64 run_at = 3; }\n"
@@ -119,23 +122,25 @@ let operation buf service entry =
        "message %sRequest { oneof action { Submit%s submit = 1; Resume%s resume = 2; } }\n"
        cap_name cap_name cap_name);
   let fields = ref [ ("pending", "Pending", 1); ("completed", cap_name ^ "Output", 2); ("declined", "Declined", 3) ] in
-  error_messages buf entry fields;
-  Buffer.add_string buf (Printf.sprintf "message %sResponse { oneof outcome {\n" cap_name);
-  List.iter
-    (fun (field, ty, number) ->
-      Buffer.add_string buf (Printf.sprintf "  %s %s = %d;\n" ty field number))
-    !fields;
+  error_messages lock buf entry fields;
+  let fields, removed = Proto_lock.fields lock (cap_name ^ "Response") ~first:1
+      (List.map (fun (name, ty, _) -> (name, ty)) !fields) in
+  Buffer.add_string buf (Printf.sprintf "message %sResponse {\n" cap_name);
+  Proto_lock.reserve buf removed;
+  Buffer.add_string buf "oneof outcome {\n";
+  List.iter (fun (f : Proto_lock.field) ->
+      Printf.bprintf buf "  %s %s = %d;\n" f.kind f.name f.number) fields;
   Buffer.add_string buf "} }\n";
   Buffer.add_string service
     (Printf.sprintf "rpc %s (%sRequest) returns (%sResponse);\n" cap_name cap_name cap_name)
 
-let generate entries =
+let generate lock entries =
   let buf = Buffer.create 8192 and service = Buffer.create 2048 in
   Buffer.add_string buf "syntax = \"proto3\";\npackage uf.v1;\n\n";
   Buffer.add_string buf
     "message Pending { string run_id = 1; string state = 2; }\nmessage Declined { string reason = 1; }\n\n";
   List.iter
-    (fun entry -> if string_field entry "execution" <> "stream" then operation buf service entry)
+    (fun entry -> if string_field entry "execution" <> "stream" then operation lock buf service entry)
     entries;
   Buffer.add_string buf "service Functions {\n";
   Buffer.add_buffer buf service;

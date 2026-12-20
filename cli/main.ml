@@ -32,7 +32,7 @@ let port args =
   no_extra pos;
   let s = Option.value (List.assoc_opt "--port" flags) ~default:"8787" in
   match int_of_string_opt s with
-  | Some n when n > 0 && n <= 65535 -> string_of_int n
+  | Some n when n > 0 && n < 65535 -> string_of_int n
   | _ -> failwith "Invalid port"
 
 let invoke name args =
@@ -59,7 +59,8 @@ let main = function
   | "token" :: args -> token args
   | "serve" :: args -> execute [ "serve"; port args ]
   | "dev" :: args -> Development.watch (port args)
-  | [ "diff"; path ] -> Development.diff path
+  | [ "diff"; path ] ->
+      (match json path with `Assoc _ -> Proto_lock.diff path | _ -> Development.diff path)
   | [ "worker" ] -> execute [ "worker"; "loop" ]
   | [ "worker"; "--once" ] -> execute [ "worker"; "once" ]
   | [ "check" ] -> Verify.run ()

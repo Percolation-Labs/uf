@@ -228,24 +228,14 @@
         "responses": {
           "202": {
             "description": "Accepted",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "kind": { "const": "accepted" },
-                    "operation": { "const": "estimate" },
-                    "run_id": { "type": "string", "format": "uuid" },
-                    "state": {
-                      "enum": [
-                        "queued", "waiting", "running", "succeeded",
-                        "failed", "rejected"
-                      ]
-                    }
-                  },
-                  "required": [ "kind", "operation", "run_id", "state" ],
-                  "additionalProperties": false
-                }
+            "headers": {
+              "Location": {
+                "description": "Resume this operation with GET.",
+                "schema": { "type": "string", "format": "uri-reference" }
+              },
+              "Retry-After": {
+                "description": "Seconds before retrying.",
+                "schema": { "type": "integer" }
               }
             }
           },
@@ -287,6 +277,97 @@
             }
           },
           "500": { "description": "Contract failure" }
+        }
+      },
+      "get": {
+        "summary": "Resume Persist a quote calculation for a worker.",
+        "security": [ { "bearer": [] } ],
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "query",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Completed result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": { "amount": { "type": "integer" } },
+                  "required": [ "amount" ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Still pending",
+            "headers": {
+              "Location": {
+                "description": "Resume this operation with GET.",
+                "schema": { "type": "string", "format": "uri-reference" }
+              },
+              "Retry-After": {
+                "description": "Seconds before retrying.",
+                "schema": { "type": "integer" }
+              }
+            }
+          },
+          "409": {
+            "description": "Workflow declined by approval",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": { "type": "string" },
+                    "code": { "const": "approval_declined" }
+                  },
+                  "required": [ "error", "code" ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Typed domain rejection",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "oneOf": [
+                        { "type": "string" },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": { "const": "Invalid_order" },
+                            "details": { "type": "string" }
+                          },
+                          "required": [ "code", "details" ],
+                          "additionalProperties": false
+                        }
+                      ]
+                    }
+                  },
+                  "required": [ "error" ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": { "description": "Unauthorized" },
+          "403": { "description": "Forbidden" },
+          "404": {
+            "description": "Run missing or belongs to another operation"
+          },
+          "503": { "description": "Run failed or dependency unavailable" }
         }
       }
     },
@@ -348,24 +429,14 @@
         "responses": {
           "202": {
             "description": "Accepted",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "kind": { "const": "accepted" },
-                    "operation": { "const": "later" },
-                    "run_id": { "type": "string", "format": "uuid" },
-                    "state": {
-                      "enum": [
-                        "queued", "waiting", "running", "succeeded",
-                        "failed", "rejected"
-                      ]
-                    }
-                  },
-                  "required": [ "kind", "operation", "run_id", "state" ],
-                  "additionalProperties": false
-                }
+            "headers": {
+              "Location": {
+                "description": "Resume this operation with GET.",
+                "schema": { "type": "string", "format": "uri-reference" }
+              },
+              "Retry-After": {
+                "description": "Seconds before retrying.",
+                "schema": { "type": "integer" }
               }
             }
           },
@@ -380,6 +451,84 @@
           "400": { "description": "Malformed JSON" },
           "422": { "description": "Invalid arguments" },
           "500": { "description": "Contract failure" }
+        }
+      },
+      "get": {
+        "summary": "Resume Calculate a quote at a specified time.",
+        "security": [ { "bearer": [] } ],
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "query",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Completed result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": { "amount": { "type": "integer" } },
+                  "required": [ "amount" ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Still pending",
+            "headers": {
+              "Location": {
+                "description": "Resume this operation with GET.",
+                "schema": { "type": "string", "format": "uri-reference" }
+              },
+              "Retry-After": {
+                "description": "Seconds before retrying.",
+                "schema": { "type": "integer" }
+              }
+            }
+          },
+          "409": {
+            "description": "Workflow declined by approval",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": { "type": "string" },
+                    "code": { "const": "approval_declined" }
+                  },
+                  "required": [ "error", "code" ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Typed domain rejection",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": { "oneOf": [ { "type": "string" } ] }
+                  },
+                  "required": [ "error" ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": { "description": "Unauthorized" },
+          "403": { "description": "Forbidden" },
+          "404": {
+            "description": "Run missing or belongs to another operation"
+          },
+          "503": { "description": "Run failed or dependency unavailable" }
         }
       }
     },
@@ -435,24 +584,14 @@
         "responses": {
           "202": {
             "description": "Accepted",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "kind": { "const": "accepted" },
-                    "operation": { "const": "review" },
-                    "run_id": { "type": "string", "format": "uuid" },
-                    "state": {
-                      "enum": [
-                        "queued", "waiting", "running", "succeeded",
-                        "failed", "rejected"
-                      ]
-                    }
-                  },
-                  "required": [ "kind", "operation", "run_id", "state" ],
-                  "additionalProperties": false
-                }
+            "headers": {
+              "Location": {
+                "description": "Resume this operation with GET.",
+                "schema": { "type": "string", "format": "uri-reference" }
+              },
+              "Retry-After": {
+                "description": "Seconds before retrying.",
+                "schema": { "type": "integer" }
               }
             }
           },
@@ -467,6 +606,84 @@
           "400": { "description": "Malformed JSON" },
           "422": { "description": "Invalid arguments" },
           "500": { "description": "Contract failure" }
+        }
+      },
+      "get": {
+        "summary": "Resume Approve a promotion, normalize the price and calculate the total.",
+        "security": [ { "bearer": [] } ],
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "query",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Completed result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": { "amount": { "type": "integer" } },
+                  "required": [ "amount" ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Still pending",
+            "headers": {
+              "Location": {
+                "description": "Resume this operation with GET.",
+                "schema": { "type": "string", "format": "uri-reference" }
+              },
+              "Retry-After": {
+                "description": "Seconds before retrying.",
+                "schema": { "type": "integer" }
+              }
+            }
+          },
+          "409": {
+            "description": "Workflow declined by approval",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": { "type": "string" },
+                    "code": { "const": "approval_declined" }
+                  },
+                  "required": [ "error", "code" ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Typed domain rejection",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": { "oneOf": [ { "type": "string" } ] }
+                  },
+                  "required": [ "error" ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": { "description": "Unauthorized" },
+          "403": { "description": "Forbidden" },
+          "404": {
+            "description": "Run missing or belongs to another operation"
+          },
+          "503": { "description": "Run failed or dependency unavailable" }
         }
       }
     },
@@ -630,25 +847,30 @@
                         "result": {},
                         "error": {},
                         "domain_error": {
-                          "type": "object",
-                          "properties": {
-                            "error": {
-                              "oneOf": [
-                                { "type": "string" },
-                                {
-                                  "type": "object",
-                                  "properties": {
-                                    "code": { "const": "Invalid_order" },
-                                    "details": { "type": "string" }
-                                  },
-                                  "required": [ "code", "details" ],
-                                  "additionalProperties": false
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "error": {
+                                  "oneOf": [
+                                    { "type": "string" },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "code": { "const": "Invalid_order" },
+                                        "details": { "type": "string" }
+                                      },
+                                      "required": [ "code", "details" ],
+                                      "additionalProperties": false
+                                    }
+                                  ]
                                 }
-                              ]
-                            }
-                          },
-                          "required": [ "error" ],
-                          "additionalProperties": false
+                              },
+                              "required": [ "error" ],
+                              "additionalProperties": false
+                            },
+                            { "type": "null" }
+                          ]
                         }
                       },
                       "required": [ "operation", "run_id", "state" ],
@@ -795,12 +1017,19 @@
                         "result": {},
                         "error": {},
                         "domain_error": {
-                          "type": "object",
-                          "properties": {
-                            "error": { "oneOf": [ { "type": "string" } ] }
-                          },
-                          "required": [ "error" ],
-                          "additionalProperties": false
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "error": {
+                                  "oneOf": [ { "type": "string" } ]
+                                }
+                              },
+                              "required": [ "error" ],
+                              "additionalProperties": false
+                            },
+                            { "type": "null" }
+                          ]
                         }
                       },
                       "required": [ "operation", "run_id", "state" ],
@@ -947,12 +1176,19 @@
                         "result": {},
                         "error": {},
                         "domain_error": {
-                          "type": "object",
-                          "properties": {
-                            "error": { "oneOf": [ { "type": "string" } ] }
-                          },
-                          "required": [ "error" ],
-                          "additionalProperties": false
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "error": {
+                                  "oneOf": [ { "type": "string" } ]
+                                }
+                              },
+                              "required": [ "error" ],
+                              "additionalProperties": false
+                            },
+                            { "type": "null" }
+                          ]
                         }
                       },
                       "required": [ "operation", "run_id", "state" ],

@@ -266,3 +266,26 @@ single proposed call against current grants and validates its arguments.
 Set `UF_OTLP_URL` to an OTLP HTTP traces endpoint on the caller or worker
 to export operation spans. See the [design notes](../design.md) for the
 execution, authority and recovery contracts.
+
+## Upgrading with unfinished work
+
+A run is pinned to the build that accepted it. A worker claims only its own
+build's jobs. Keep the old executable, configuration and credentials available
+to drain old work, including workflows paused at a checkpoint. A new worker
+does not migrate those runs. Reusing an old idempotency key against a different
+build is a conflict, even when the business input is unchanged.
+
+A new server can resume an old run when the operation remains visible, its
+required grants match, and the stored result matches its current output/error
+schema. Incompatible output is rejected with HTTP 502 instead of being returned
+under the new type. Generic `uf status` or `GET /runs/{id}` still exposes the
+stored result under current access rules; inspect it using its original
+contract. If grants change, old-run inspection may be denied.
+
+Before deployment, compare the catalog and protobuf lock with the published
+versions, run your business tests, and keep old workers until their builds have
+no unfinished work. Use a new operation ID for incompatible input, result,
+error or workflow changes and route old callers to the old version. There is
+no automatic data or workflow migration. The execution suite exercises a
+queued job and a checkpointed workflow across a rebuild, plus rejection of an
+old result that no longer matches the new schema.
