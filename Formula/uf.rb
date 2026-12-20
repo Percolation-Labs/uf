@@ -1,5 +1,5 @@
 class Uf < Formula
-  desc "Build typed OCaml functions into CLI, HTTP and MCP interfaces"
+  desc "Build typed OCaml functions into CLI, HTTP, MCP and gRPC interfaces"
   homepage "https://github.com/Percolation-Labs/uf"
   url "https://github.com/Percolation-Labs/uf.git",
       revision: "9e797a689eb5a298e06041227feb767854024ba7"
@@ -8,6 +8,7 @@ class Uf < Formula
 
   depends_on "opam"
   depends_on "ocaml" => :build
+  depends_on "protobuf"
 
   def install
     system "ocamlopt", "-I", "+unix", "-c", "cli/bootstrap.ml", "-o", "bootstrap.cmx"

@@ -61,51 +61,74 @@ let %s_decode status raw =
 
 let deferred entry = not (List.mem (lookup "execution" entry) [ "immediate"; "stream" ])
 
+let deferred_types buf name cases =
+  let cap = String.capitalize_ascii name in
+  if cases = [] then bprintf buf "type %s_error = string [@@deriving yojson]\n" name;
+  bprintf buf "type %s_run = { run_id : string }\n" name;
+  bprintf buf
+    "type %s_invocation = %s_submit of { input : %s_input; key : string; at : int option } | %s_resume of %s_run\n"
+    name cap name cap name;
+  bprintf buf
+    "type %s_outcome = %s_pending of %s_run * string | %s_completed of %s_output | %s_domain_error of %s_error | %s_declined | %s_failed of string | %s_transport_error of int * Yojson.Safe.t\n"
+    name cap name cap name cap name cap cap cap;
+  bprintf buf "let %s_decode_domain_error body = match Yojson.Safe.Util.member \"error\" body with\n" name;
+  if cases = [] then Buffer.add_string buf "| `String message -> Ok message | _ -> Error \"Invalid domain error\"\n"
+  else (
+    Buffer.add_string buf
+      "| `Assoc fields -> (match List.assoc_opt \"code\" fields with | Some code -> let args = match List.assoc_opt \"details\" fields with Some x -> [x] | None -> [] in (match ";
+    bprintf buf "%s_error_of_yojson (`List (code :: args)) with | Ok error -> Ok error | Error message -> Error message) | None -> Error \"Missing error code\")\n| _ -> Error \"Invalid domain error\"\n" name);
+  bprintf buf
+    {|let %s_parse response =
+  match response.status with
+  | 202 ->
+      (match response.location with
+       | Some location ->
+           (match String.index_opt location '=' with
+            | Some i -> Ok (%s_pending ({ run_id = String.sub location (i + 1) (String.length location - i - 1) }, "queued"))
+            | None -> Error "Missing run ID in Location")
+       | None -> Error "Missing Location header")
+  | 200 -> Result.map (fun value -> %s_completed value) (%s_output_of_yojson response.body)
+  | 422 -> Result.map (fun value -> %s_domain_error value) (%s_decode_domain_error response.body)
+  | 409 -> Ok %s_declined
+  | 503 ->
+      let message = match Yojson.Safe.Util.member "error" response.body with `String s -> s | _ -> "Run failed" in
+      Ok (%s_failed message)
+  | code -> Ok (%s_transport_error (code, response.body))
+let %s ~submit ~resume = function
+  | %s_submit { input; key; at } ->
+      let open Lwt.Syntax in
+      let+ response = submit ~key ~at ~path:"/%s" (%s_input_to_yojson input) in
+      %s_parse response
+  | %s_resume run ->
+      let open Lwt.Syntax in
+      let+ response = resume ~path:("/%s?run_id=" ^ run.run_id) in
+      %s_parse response
+|}
+    name cap cap name cap name cap cap cap name cap name name name cap name name
+
 let operation buf entry =
-  let n = ident (lookup "name" entry) and mode = lookup "execution" entry in
-  if n = "mcp" then failwith "mcp is a reserved route";
+  let name = ident (lookup "name" entry) and mode = lookup "execution" entry in
+  let cases = member "errors" entry |> to_list in
   List.iter
     (fun kind ->
       let schema = member kind entry in
       if member "type" schema <> `String "object" then
-        failwith "Operations require input and output records";
-      ignore (define buf (n ^ "_" ^ kind) schema))
+        fail "Operations require record contracts";
+      ignore (define buf (name ^ "_" ^ kind) schema))
     [ "input"; "output" ];
-  let cases = member "errors" entry |> to_list in
-  if cases <> [] then (
-    if mode <> "immediate" then
-      failwith "Typed business errors currently require immediate execution";
-    errors buf n cases);
+  if cases <> [] then errors buf name cases;
+  if deferred entry then deferred_types buf name cases;
   match mode with
   | "stream" ->
-      bprintf buf
-        "let %s ~stream q =\n  stream \"/%s\" (%s_input_to_yojson q) %s_output_of_yojson\n" n n n n
+      bprintf buf "let %s ~stream q = stream \"/%s\" (%s_input_to_yojson q) %s_output_of_yojson\n" name name name name
   | "immediate" ->
-      let result =
-        if cases = [] then n ^ "_output_of_yojson raw"
-        else "let status,body = raw in " ^ n ^ "_decode status body"
-      in
-      bprintf buf
-        {|let %s ~post q =
-  let open Lwt.Syntax in
-  let+ raw = post "/%s" (%s_input_to_yojson q) in
-  %s
-|}
-        n n n result
-  | _ ->
-      let at = if mode = "scheduled" then "~at " else "" in
-      bprintf buf
-        {|let %s ~submit ~key %sq =
-  let open Lwt.Syntax in
-  let+ raw=submit ~key %s"/%s" (%s_input_to_yojson q) in
-  uf_receipt_of_yojson raw
-|}
-        n at at n n
+      let result = if cases = [] then name ^ "_output_of_yojson raw" else "let status,body = raw in " ^ name ^ "_decode status body" in
+      bprintf buf "let %s ~post q = let open Lwt.Syntax in let+ raw = post \"/%s\" (%s_input_to_yojson q) in %s\n" name name name result
+  | _ -> ()
 
 let generate entries =
   let buf = Buffer.create 2048 in
   if List.exists deferred entries then
-    Buffer.add_string buf
-      "type uf_receipt = { run_id : string; state : string } [@@deriving yojson]\n";
+    Buffer.add_string buf "type uf_http_response = { status : int; body : Yojson.Safe.t; location : string option }\n";
   List.iter (operation buf) entries;
   Buffer.contents buf

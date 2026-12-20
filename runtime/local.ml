@@ -6,8 +6,19 @@ let finish = function
   | Error msg ->
       prerr_endline (Domain.render msg);
       exit 1
-  | Ok (Invoke.Value (_, j)) ->
+  | Ok (Invoke.Value j) ->
       print j;
+      Lwt.return_unit
+  | Ok (Invoke.Pending receipt) ->
+      print receipt;
+      Lwt.return_unit
+  | Ok (Invoke.Rejected body) ->
+      prerr_endline
+        (Yojson.Safe.to_string
+           (Option.value body ~default:(`Assoc [ ("error", `String "Approval rejected") ])));
+      Lwt.return_unit
+  | Ok (Invoke.Failed message) ->
+      prerr_endline message;
       Lwt.return_unit
   | Ok (Invoke.Items seq) ->
       seq (fun line ->

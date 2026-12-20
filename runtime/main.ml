@@ -22,27 +22,13 @@ let export () =
 let mcp actor entries msg =
   let pending = ref None in
   let server = Server.create ~name:"uf" ~version:"0.5.0" () in
-  let status_tool =
-    Tool.make ~description:"Read the state and result of a durable or workflow run by its run_id. Use after the immediate receipt; do not resubmit the operation."
-      ~input_schema:(`Assoc [
-        ("type", `String "object");
-        ("properties", `Assoc [ ("run_id", `Assoc [ ("type", `String "string"); ("minLength", `Int 1) ]) ]);
-        ("required", `List [`String "run_id"]);
-        ("additionalProperties", `Bool false)
-      ]) "uf_status" (fun input ->
-        let id = member "run_id" input |> to_string in
-        pending := Some (fun () ->
-          let+ result = Jobs.status actor entries id in
-          Tool.text (Yojson.Safe.to_string result));
-        Error "deferred")
-  in
   let server =
     Result.get_ok
       (Server.add_tools server
          (List.map
-            (Adapter.tool pending (Invoke.call actor (Adapter.tools entries)))
+            (Adapter.tool pending (Invoke.call actor (Adapter.tools entries)) (Invoke.resume actor entries))
             (Adapter.tools entries)
-          @ if List.exists (fun (t : Operation.t) -> Policy.deferred t.policy) entries then [status_tool] else []))
+          ))
   in
   let frame = Server.dispatch_http_json server msg in
   match (!pending, frame) with
@@ -74,7 +60,17 @@ let invoke actor entries req args =
   in
   match result with
   | Error message -> json 422 (Domain.body message)
-  | Ok (Invoke.Value (code, body)) -> json code body
+  | Ok (Invoke.Value body) -> json 200 body
+  | Ok (Invoke.Pending receipt) ->
+      let id = member "run_id" receipt |> to_string in
+      let+ res = Dream.empty `Accepted in
+      Dream.set_header res "Location"
+        ("/" ^ Dream.param req "name" ^ "?run_id=" ^ Uri.pct_encode id);
+      Dream.set_header res "Retry-After" "1";
+      res
+  | Ok (Invoke.Rejected (Some body)) -> json 422 body
+  | Ok (Invoke.Rejected None) -> error 409 "Approval rejected"
+  | Ok (Invoke.Failed message) -> error 503 message
   | Ok (Invoke.Items seq) ->
       let emit out line =
         if String.length line > Limits.response_bytes then raise Limits.Oversize;
@@ -91,6 +87,24 @@ let invoke actor entries req args =
               Dream.abort_stream out (Failure "Stream interrupted");
               Lwt.return_unit))
 
+let resume actor entries req =
+  let name = Dream.param req "name" in
+  match Dream.query req "run_id" with
+  | None -> error 404 "Unknown route"
+  | Some id ->
+      let* result = Invoke.resume actor entries name id in
+      match result with
+      | Invoke.Pending _ ->
+          let+ res = Dream.empty `Accepted in
+          Dream.set_header res "Location" ("/" ^ name ^ "?run_id=" ^ Uri.pct_encode id);
+          Dream.set_header res "Retry-After" "1";
+          res
+      | Invoke.Value body -> json 200 body
+      | Invoke.Rejected (Some body) -> json 422 body
+      | Invoke.Rejected None -> error 409 "Approval rejected"
+      | Invoke.Failed message -> error 503 message
+      | Invoke.Items _ -> error 500 "Invalid deferred stream"
+
 let dispatch token actor req =
   let entries () = Registry.visible token actor in
   match (Dream.method_ req, Dream.target req) with
@@ -101,6 +115,9 @@ let dispatch token actor req =
       let* entries = entries () in
       let* job = Jobs.status actor entries (Dream.param req "id") in
       json 200 job
+  | `GET, path when String.starts_with ~prefix:"/" path && path <> "/" ->
+      let* entries = entries () in
+      resume actor entries req
   | `POST, path -> (
       let* raw = Limits.request req in
       match Limits.parse raw with
@@ -144,14 +161,18 @@ let serve port =
       Dream.set_header res "Cache-Control" "private, no-store";
       res
   in
-  Dream.run ~interface:"127.0.0.1" ~port
-  @@ Dream.router
-       [
-         Dream.get "/docs" (fun _ -> Dream.html Page.html);
-         Dream.get "/openapi.json" secure;
-         Dream.get "/runs/:id" secure;
-         Dream.post "/:name" secure;
-       ]
+  let web =
+    Dream.serve ~interface:"127.0.0.1" ~port
+    @@ Dream.router
+         [
+           Dream.get "/docs" (fun _ -> Dream.html Page.html);
+           Dream.get "/openapi.json" secure;
+           Dream.get "/runs/:id" secure;
+           Dream.get "/:name" secure;
+           Dream.post "/:name" secure;
+         ]
+  in
+  Lwt_main.run (Lwt.join [ web; Grpc_server.serve (port + 1) ])
 
 let () =
   Option.iter

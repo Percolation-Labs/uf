@@ -53,6 +53,8 @@ let samples = Yojson.Safe.from_string %S
   write (app / "functions.ml") (read "functions.ml");
   write (app / "frozen.ml") "let expected = None\n";
   write (app / "client.ml") "";
+  write (app / "grpc_generated.ml")
+    "let make_service _actor _entries _visible = Grpc_lwt.Server.Service.v ()\n";
   (docs, names samples)
 
 let build offline =
@@ -73,6 +75,20 @@ let build offline =
   if List.exists (fun n -> not (List.mem n ids)) samples then
     failwith "Unknown operation ID in requests.json";
   let client = Client.generate entries in
+  let grpc_proto = Grpc.generate entries in
+  write ".uf/uf.proto" grpc_proto;
+  write (app / "uf.proto") grpc_proto;
+  write (app / "grpc_generated.ml") (Grpc.generate_dispatch entries);
+  run
+    [
+      "opam";
+      "exec";
+      "--";
+      "protoc";
+      "--proto_path=" ^ app;
+      "--ocaml_out=" ^ app;
+      app / "uf.proto";
+    ];
   write (app / "frozen.ml") (Printf.sprintf "let expected = Some %S\n" policies);
   write (app / "client.ml") client;
   compile ();

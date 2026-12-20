@@ -90,8 +90,17 @@ Rebuild and restart it when the function declarations change.
 | [`/docs`](http://127.0.0.1:8787/docs) | Open in a browser and paste a project token to load functions. |
 | `GET /openapi.json` | Fetch the OpenAPI document for the current caller. |
 | `POST /<operation_id>` | Send the input record as JSON. |
+| `GET /<operation_id>?run_id=<id>` | Resume the same durable operation and receive its typed output when ready. |
 | `POST /mcp` | Connect with an MCP Streamable HTTP client. |
-| `GET /runs/{id}` | Read your deferred run's state and result when durable execution is enabled. |
+| `GET /runs/{id}` | Read your run's discriminated state and typed result when durable execution is enabled. |
+
+UF also listens for gRPC on the next loopback port (for example, HTTP 8787
+and gRPC 8788). `.uf/uf.proto` contains the generated operation-specific
+messages and service. Send the same bearer token as gRPC metadata:
+`authorization: Bearer <token>`. Durable RPCs accept a submit or resume
+request case and return a typed protobuf `oneof` outcome. Infrastructure
+failures use standard gRPC status codes. Stream operations remain available
+over HTTP NDJSON and are omitted from the generated gRPC service.
 
 In a second terminal, enter the same project directory. For the standalone
 example, send the same input you used at the CLI.
@@ -122,6 +131,11 @@ Connect and list tools. For the standalone project, call `split` with
 `structuredContent`. With the platform example on port 8788, connect to
 `http://127.0.0.1:8788/mcp` using a token from that project. Sam can call
 `quote`, `estimate` and `review`.
+
+Durable MCP tools return a typed `Pending` result with the operation name and
+run ID. Call that same tool with `{"run_id":"..."}` to resume; it returns a
+typed pending or terminal result. A generic `GET /runs/{id}` view is available
+for clients such as Studio that need cross-operation status browsing.
 
 **Streamable HTTP** describes how MCP messages travel. UF replies with JSON.
 Functions that yield a sequence stream records through HTTP NDJSON and the

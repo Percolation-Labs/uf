@@ -21,6 +21,10 @@
   lwt
   yojson
   mcp-kit
+  grpc
+  grpc-lwt
+  h2-lwt-unix
+  ocaml-protoc-plugin
   ppx_deriving_jsonschema.runtime
   ppx_deriving_yojson.runtime)
  (preprocess

@@ -33,9 +33,10 @@ let submit (actor : Auth.actor) t args key at =
     | Scheduled, None | _, Some _ -> fail 422
     | _, None -> `Null
   in
-  rpc
-    (if Option.is_some t.plan then "submit_graph" else "submit")
-    [
+  let+ receipt =
+    rpc
+      (if Option.is_some t.plan then "submit_graph" else "submit")
+      [
       ( "data",
         `Assoc
           [
@@ -50,7 +51,11 @@ let submit (actor : Auth.actor) t args key at =
             ("retry", `Int (if Option.is_some t.plan then 2 else t.policy.retries));
             ("approval", `Bool t.policy.approval);
           ] );
-    ]
+      ]
+  in
+  match receipt with
+  | `Assoc fields -> `Assoc (("kind", `String "accepted") :: List.remove_assoc "kind" fields)
+  | _ -> fail 502
 
 let status (actor : Auth.actor) entries id =
   let+ doc = rpc "status" [ ("who", `String actor.subject); ("ref", `String id) ] in
@@ -71,6 +76,8 @@ let perform root op last job =
         Trace.span op.name "worker" Result.is_ok (fun () -> invoke op input))
   in
   match result with
+  | Error err when Option.is_none root.plan && root.policy.steps = [] ->
+      ("domain_error", Domain.body err)
   | Error _ -> ("rejected_input", `Null)
   | Ok value -> ((if last then "done" else "next"), value)
 

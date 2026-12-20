@@ -14,6 +14,18 @@ let content ?sample schema =
 let response description = `Assoc [ ("description", `String description) ]
 let secured = `List [ `Assoc [ ("bearer", `List []) ] ]
 
+let run_headers =
+  `Assoc
+    [
+      ( "Location",
+        `Assoc
+          [
+            ("description", `String "Resume this operation with GET.");
+            ("schema", `Assoc [ ("type", `String "string"); ("format", `String "uri-reference") ]);
+          ] );
+      ("Retry-After", `Assoc [ ("description", `String "Seconds before retrying."); ("schema", Contract.field "integer") ]);
+    ]
+
 let parameter (_, name, ty) =
   `Assoc
     [
@@ -23,7 +35,7 @@ let parameter (_, name, ty) =
       ("schema", Contract.field ty);
     ]
 
-let status_path =
+let status_path entries =
   let param =
     `Assoc
       [
@@ -33,28 +45,7 @@ let status_path =
         ("schema", `Assoc [ ("type", `String "string"); ("format", `String "uuid") ]);
       ]
   in
-  let body =
-    Contract.object_schema
-      [
-        ("operation", Contract.field "string");
-        ("state", Contract.field "string");
-        ("run_id", Contract.field "string");
-        ("step", Contract.field "integer");
-        ("result", `Assoc []);
-        ("error", `Assoc []);
-      ]
-  in
-  let body =
-    let fields = Yojson.Safe.Util.to_assoc body in
-    let properties = Yojson.Safe.Util.(member "properties" body |> to_assoc) in
-    let rows = `Assoc [ ("type", `String "array"); ("items", Contract.field "object") ] in
-    `Assoc
-      (( "properties",
-         `Assoc
-           (properties
-           @ [ ("tasks", rows); ("history", rows); ("diagram", Contract.field "string") ]) )
-      :: List.remove_assoc "properties" fields)
-  in
+  let body = Contract.status_union entries in
   ( "/runs/{id}",
     `Assoc
       [
@@ -74,6 +65,36 @@ let status_path =
             ] );
       ] )
 
+let resume_get t =
+  let query =
+    `Assoc
+      [
+        ("name", `String "run_id");
+        ("in", `String "query");
+        ("required", `Bool true);
+        ("schema", `Assoc [ ("type", `String "string"); ("format", `String "uuid") ]);
+      ]
+  in
+  `Assoc
+    [
+      ("summary", `String ("Resume " ^ t.description));
+      ("security", secured);
+      ("parameters", `List [ query ]);
+      ( "responses",
+        `Assoc
+          [
+            ("200", `Assoc [ ("description", `String "Completed result"); ("content", content t.output) ]);
+            ("202", `Assoc [ ("description", `String "Still pending"); ("headers", run_headers) ]);
+            ("409", response "Workflow declined by approval");
+            ( "422",
+              `Assoc [ ("description", `String "Typed domain rejection"); ("content", content (Domain.schema t.errors)) ] );
+            ("401", response "Unauthorized");
+            ("403", response "Forbidden");
+            ("404", response "Run missing or belongs to another operation");
+            ("503", response "Run failed or dependency unavailable");
+          ] );
+    ]
+
 let path t =
   let input = input_schema t t.input and output = t.output in
   let sample = List.assoc_opt t.name (Yojson.Safe.Util.to_assoc Page.samples) in
@@ -84,8 +105,8 @@ let path t =
     else content (Contract.output t)
   in
   let ok =
-    `Assoc
-      [ ("description", `String (if deferred then "Accepted" else "Success")); ("content", media) ]
+    if deferred then `Assoc [ ("description", `String "Accepted"); ("headers", run_headers) ]
+    else `Assoc [ ("description", `String "Success"); ("content", media) ]
   in
   let post =
     `Assoc
@@ -98,7 +119,8 @@ let path t =
           ("x-execution", `String (Policy.mode t.policy));
           ("x-mcp", `Bool (Policy.mcp t.policy));
           ("x-approval", `Bool t.policy.approval);
-          ("x-result-schema", output);
+          ("x-result-schema", t.output);
+          ("x-error-schema", Domain.schema t.errors);
           ("parameters", `List (List.map parameter (Contract.params t)));
           ("operationId", `String t.name);
           ("summary", `String t.description);
@@ -106,7 +128,7 @@ let path t =
           ( "responses",
             `Assoc
               [
-                ((if deferred then "202" else "200"), ok);
+            ((if deferred then "202" else "200"), ok);
                 ("409", response "Idempotency conflict");
                 ("401", response "Unauthorized");
                 ("403", response "Forbidden");
@@ -128,11 +150,14 @@ let path t =
               ] );
         ])
   in
-  ("/" ^ t.name, `Assoc [ ("post", post) ])
+  ("/" ^ t.name,
+   `Assoc
+     ([ ("post", post) ]
+     @ if deferred then [ ("get", resume_get t) ] else []))
 
 let openapi entries =
   let extra =
-    if List.exists (fun t -> Policy.deferred t.policy) entries then [ status_path ] else []
+    if List.exists (fun t -> Policy.deferred t.policy) entries then [ status_path entries ] else []
   in
   `Assoc
     [

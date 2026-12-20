@@ -1,23 +1,27 @@
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["httpx"]
+# dependencies = ["httpx", "jsonschema", "grpcio", "grpcio-tools", "protobuf"]
 # ///
 """One contract per operation, exercised locally, through HTTP and over MCP."""
 
 import json
 import os
+import shutil
 import socket
 import subprocess as sp
 import tempfile
 import threading
 import time
 import uuid
+from urllib.parse import parse_qs, urlparse
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import ClassVar
 
 import httpx
+import grpc
+from jsonschema import Draft202012Validator
 
 UF = os.environ.get("UF_BIN", str(Path(__file__).resolve().parents[1] / "uf"))
 PROJECT = "uf-test-" + uuid.uuid4().hex[:12]
@@ -73,6 +77,110 @@ def status(ref):
     return json.loads(cli("status", ref))
 
 
+def grpc_protocol(address):
+    import sys
+
+    with tempfile.TemporaryDirectory() as generated:
+        sp.run(
+            [
+                sys.executable,
+                "-m",
+                "grpc_tools.protoc",
+                "-I",
+                ".uf",
+                "--python_out=" + generated,
+                ".uf/uf.proto",
+            ],
+            check=True,
+        )
+        sys.path.insert(0, generated)
+        try:
+            import uf_pb2
+
+            metadata = (("authorization", "Bearer " + cli("token")),)
+            with grpc.insecure_channel(f"127.0.0.1:{address}") as channel:
+                quote = channel.unary_unary(
+                    "/uf.v1.Functions/Quote",
+                    request_serializer=uf_pb2.QuoteRequest.SerializeToString,
+                    response_deserializer=uf_pb2.QuoteResponse.FromString,
+                )
+                result = quote(
+                    uf_pb2.QuoteRequest(
+                        submit=uf_pb2.SubmitQuote(
+                            input=uf_pb2.QuoteInput(units=3, price=4)
+                        )
+                    ),
+                    metadata=metadata,
+                    timeout=5,
+                )
+                assert result.WhichOneof("outcome") == "completed"
+                assert result.completed.amount == 12
+                try:
+                    quote(
+                        uf_pb2.QuoteRequest(
+                            submit=uf_pb2.SubmitQuote(
+                                input=uf_pb2.QuoteInput(units=3, price=4)
+                            )
+                        ),
+                        timeout=5,
+                    )
+                    raise AssertionError("gRPC call without a token succeeded")
+                except grpc.RpcError as error:
+                    assert error.code() == grpc.StatusCode.UNAUTHENTICATED
+                estimate = channel.unary_unary(
+                    "/uf.v1.Functions/Estimate",
+                    request_serializer=uf_pb2.EstimateRequest.SerializeToString,
+                    response_deserializer=uf_pb2.EstimateResponse.FromString,
+                )
+                try:
+                    estimate(
+                        uf_pb2.EstimateRequest(
+                            submit=uf_pb2.SubmitEstimate(
+                                input=uf_pb2.EstimateInput(units=3, price=4),
+                                idempotency_key="forbidden-" + uuid.uuid4().hex,
+                            )
+                        ),
+                        metadata=(("authorization", "Bearer " + cli("token", "other")),),
+                        timeout=5,
+                    )
+                    raise AssertionError("gRPC call without the operation grant succeeded")
+                except grpc.RpcError as error:
+                    assert error.code() == grpc.StatusCode.PERMISSION_DENIED
+                for units, expected in ((3, "completed"), (0, "invalid_order")):
+                    submitted = estimate(
+                        uf_pb2.EstimateRequest(
+                            submit=uf_pb2.SubmitEstimate(
+                                input=uf_pb2.EstimateInput(units=units, price=4),
+                                idempotency_key="grpc-" + uuid.uuid4().hex,
+                            )
+                        ),
+                        metadata=metadata,
+                        timeout=5,
+                    )
+                    assert submitted.WhichOneof("outcome") == "pending"
+                    run_id = submitted.pending.run_id
+                    for _ in range(12):
+                        work()
+                        outcome = estimate(
+                            uf_pb2.EstimateRequest(
+                                resume=uf_pb2.ResumeEstimate(run_id=run_id)
+                            ),
+                            metadata=metadata,
+                            timeout=5,
+                        )
+                        if outcome.WhichOneof("outcome") != "pending":
+                            break
+                    assert outcome.WhichOneof("outcome") == expected
+                    if expected == "completed":
+                        assert outcome.completed.amount == 12
+                    else:
+                        assert outcome.invalid_order.details == "Invalid order"
+        finally:
+            sys.path.remove(generated)
+            for module in ("uf_pb2", "uf_pb2_grpc"):
+                sys.modules.pop(module, None)
+
+
 def work():
     return json.loads(cli("worker", "--once"))
 
@@ -100,6 +208,42 @@ def generated_cli():
     print("Generated CLI help, privacy, arguments and authorization passed")
 
 
+def typed_client():
+    path = Path("typed-consumer")
+    path.mkdir()
+    shutil.copy(".uf/client.ml", path)
+    (path / "dune-project").write_text("(lang dune 3.11)")
+    (path / "dune").write_text("""(executable (name demo)
+    (libraries lwt yojson ppx_deriving_yojson.runtime)
+    (preprocess (pps ppx_deriving_yojson)))""")
+    (path / "demo.ml").write_text("""
+open Client
+let q : estimate_input = { units = 3; price = 4 }
+let submit ~key ~at ~path body =
+  assert (key = "typed-client" && at = None && path = "/estimate");
+  assert (body = estimate_input_to_yojson q);
+  Lwt.return { status = 202; body = `Null; location = Some "/estimate?run_id=run-1" }
+let resume ~path =
+  assert (path = "/estimate?run_id=run-1");
+  Lwt.return { status = 200; body = `Assoc ["amount",`Int 12]; location = None }
+let resume_error ~path =
+  assert (path = "/estimate?run_id=run-1");
+  Lwt.return { status = 422; body = `Assoc ["error",`Assoc ["code",`String "Invalid_order";
+    "details",`String "Invalid order"]]; location = None }
+let () =
+  let run : estimate_run = { run_id = "run-1" } in
+  match Lwt.state (estimate ~submit ~resume (Estimate_submit {input=q; key="typed-client"; at=None})) with
+  | Lwt.Return (Ok (Estimate_pending (pending, "queued"))) ->
+      assert (pending = run);
+      assert (Lwt.state (estimate ~submit ~resume (Estimate_resume run)) =
+        Lwt.Return (Ok (Estimate_completed { amount = 12 })));
+      assert (Lwt.state (estimate ~submit ~resume:resume_error (Estimate_resume run)) =
+        Lwt.Return (Ok (Estimate_domain_error (Invalid_order "Invalid order"))))
+  | _ -> failwith "typed submission failed"
+""")
+    sp.run(["opam", "exec", "--", "dune", "exec", "./demo.exe"], cwd=path, check=True)
+
+
 def parity(http):
     assert "normalize" not in {
         e["name"] for e in json.loads(Path(".uf/functions.json").read_text())
@@ -110,7 +254,6 @@ def parity(http):
         "quote",
         "estimate",
         "review",
-        "uf_status",
     }
     assert "403" in cli("call", "normalize", body=ORDER, deny=True)
     assert http.post("/normalize", json=ORDER).status_code == 403
@@ -134,18 +277,33 @@ def parity(http):
     assert "/review" not in paths and "/estimate" not in paths and "/quote" in paths
     assert http.post("/estimate", json=ORDER, headers=limited).status_code == 403
     assert http.post("/estimate", json=ORDER).status_code == 400
+    contract = http.get("/openapi.json").json()
+    estimate_contract = contract["paths"]["/estimate"]["post"]
+    assert estimate_contract["x-result-schema"]["properties"] == {"amount": {"type": "integer"}}
+    status_schema = contract["paths"]["/runs/{id}"]["get"]["responses"]["200"]["content"][
+        "application/json"
+    ]["schema"]
+    assert any(
+        branch.get("properties", {}).get("result", {}).get("properties")
+        == estimate_contract["x-result-schema"].get("properties")
+        for branch in status_schema["oneOf"]
+        if branch.get("properties", {}).get("operation", {}).get("const") == "estimate"
+    )
     ref = local("estimate", "--key", "one")["run_id"]
     receipt = rpc(http, "estimate", ORDER | {"idempotency_key": "one"})["result"]["structuredContent"]
-    assert receipt == {"run_id": ref, "state": "queued"}
-    first_status = rpc(http, "uf_status", {"run_id": ref})["result"]["content"][0]["text"]
-    assert json.loads(first_status)["run_id"] == ref
+    assert receipt == {"kind": "pending", "operation": "estimate", "run_id": ref, "state": "queued"}
+    tools = {tool["name"]: tool for tool in json.loads(Path(".uf/mcp.json").read_text())}
+    Draft202012Validator(tools["estimate"]["outputSchema"]).validate(receipt)
+    first_status = rpc(http, "estimate", {"run_id": ref})["result"]["structuredContent"]
+    assert first_status["run_id"] == ref and first_status["operation"] == "estimate"
     assert json.loads(cli("estimate", *FLAGS, "--key", "one"))["run_id"] == ref
     assert json.loads(cli("run", "estimate", *FLAGS, "--key", "one"))["run_id"] == ref
     retry = http.post("/estimate", json=ORDER, headers={"Idempotency-Key": "one"})
-    assert retry.status_code == 202 and retry.json()["run_id"] == ref
+    assert retry.status_code == 202 and not retry.content
+    assert parse_qs(urlparse(retry.headers["Location"]).query)["run_id"] == [ref]
     assert (
         rpc(http, "estimate", ORDER | {"idempotency_key": "one"})["result"]["structuredContent"]
-        == retry.json()
+        == receipt
     )
     assert (
         http.post(
@@ -158,29 +316,42 @@ def parity(http):
     assert responses.count({}) == 1
     assert http.get("/runs/" + ref).json() == status(ref)
     assert status(ref)["result"] == expected
-    completed = json.loads(
-        rpc(http, "uf_status", {"run_id": ref})["result"]["content"][0]["text"]
-    )
-    assert completed["state"] == "succeeded" and completed["result"] == expected
+    Draft202012Validator(status_schema).validate(http.get("/runs/" + ref).json())
+    completed = rpc(http, "estimate", {"run_id": ref})["result"]["structuredContent"]
+    assert completed == {"kind": "completed", "operation": "estimate", "result": expected}
+    Draft202012Validator(tools["estimate"]["outputSchema"]).validate(completed)
+    domain_error_ref = local("estimate", "--key", "domain-error", body={"units": 0, "price": 4})[
+        "run_id"
+    ]
+    assert work()["state"] == "rejected"
+    domain_status = status(domain_error_ref)
+    assert domain_status["domain_error"] == {
+        "error": {"code": "Invalid_order", "details": "Invalid order"}
+    }
+    mcp_status = rpc(http, "estimate", {"run_id": domain_error_ref})["result"]["structuredContent"]
+    Draft202012Validator(tools["estimate"]["outputSchema"]).validate(mcp_status)
+    assert mcp_status["kind"] == "rejected" and mcp_status["domain_error"] == domain_status["domain_error"]
+    assert http.get("/estimate", params={"run_id": domain_error_ref}).status_code == 422
     assert (
         http.get(
             "/runs/" + ref, headers={"Authorization": "Bearer " + cli("token", "other")}
         ).status_code
         == 404
     )
+    grpc_protocol(http.base_url.port + 1)
     assert http.post(rest + "/rpc/uf_claim", json={"version": "x"}).status_code in (
         401,
         403,
         404,
     )
-    print("Local, HTTP, MCP, voice status follow-up, privacy, streams, atomic replay, worker race and ownership passed")
+    print("Local, HTTP, MCP, gRPC typed resume, privacy, streams, atomic replay, worker race and ownership passed")
 
 
 def concurrent_replay(http):
     def submit(_):
         reply = http.post("/estimate", json=ORDER, headers={"Idempotency-Key": "race"})
         assert reply.status_code == 202
-        return reply.json()["run_id"]
+        return parse_qs(urlparse(reply.headers["Location"]).query)["run_id"][0]
 
     with ThreadPoolExecutor(8) as pool:
         ids = set(pool.map(submit, range(100)))
@@ -192,6 +363,14 @@ def concurrent_replay(http):
 
 
 def transitions(http):
+    status_schema = http.get("/openapi.json").json()["paths"]["/runs/{id}"]["get"][
+        "responses"
+    ]["200"]["content"]["application/json"]["schema"]
+    status_tool_schema = next(
+        tool["outputSchema"]
+        for tool in json.loads(Path(".uf/mcp.json").read_text())
+        if tool["name"] == "review"
+    )
     scheduled = json.loads(
         cli("later", *FLAGS, "--key", "schedule", "--at", str(int(time.time()) + 90))
     )
@@ -206,7 +385,12 @@ def transitions(http):
     assert sql(f"select count(*) from uf.events where run_id='{ref}' and state='running'") == "2"
     denied = local("review", "--key", "deny")["run_id"]
     cli("reject", denied)
-    assert work() == {} and status(denied)["state"] == "rejected"
+    assert work() == {}
+    denied_status = status(denied)
+    assert denied_status["state"] == "rejected" and denied_status["domain_error"] is None
+    Draft202012Validator(status_schema).validate(denied_status)
+    denied_mcp = rpc(http, "review", {"run_id": denied})["result"]["structuredContent"]
+    Draft202012Validator(status_tool_schema).validate(denied_mcp)
     revoked = local("review", "--key", "revoked")["run_id"]
     cli("approve", revoked)
     work()
@@ -303,6 +487,7 @@ def exercise():
     policy_fixture(source, original)
     cli("build")
     generated_cli()
+    typed_client()
     os.environ["UF_TOKEN"] = cli("token")
     fixture = Path("checks.json")
     cases = json.loads(fixture.read_text())

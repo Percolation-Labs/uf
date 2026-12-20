@@ -1,9 +1,10 @@
 # Universal Functions
 
 Write a typed OCaml function once. UF turns it into a CLI command, an HTTP
-endpoint and an MCP tool for agents. You can still call it directly in OCaml.
+endpoint, an MCP tool for agents and a gRPC service. You can still call it
+directly in OCaml.
 
-## One function, four ways to call it
+## One function, five ways to call it
 
 How do you split 100 credits among three people? The [starter function](examples/functions.ml)
 returns both the equal share and the leftover credit.
@@ -26,10 +27,11 @@ let%universal split : request -> (receipt, string) result =
 | CLI | `uf run split --total 100 --people 3` |
 | HTTP | `POST /split` with `{"total":100,"people":3}` |
 | MCP | Call the `split` tool with the same JSON object |
+| gRPC | Call the generated `Split` RPC with a typed protobuf request |
 
 The input record defines the CLI flags and JSON fields. The result type
 tells callers what to expect on success or failure. The direct OCaml call
-is trusted. The other three check the caller’s token and `quote:read` scope.
+is trusted. The other four check the caller’s token and `quote:read` scope.
 
 ## Try it locally
 

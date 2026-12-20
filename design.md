@@ -201,6 +201,46 @@ mid-run signals and general event replay are outside this model.
 - The private event table is a transactional outbox. Consumers use event IDs
   for deduplication. There is no required external broker.
 
+## One typed operation across protocols
+
+An operation's OCaml declaration remains the single semantic source: named
+input, output and domain-error types, plus one handler. `[@@execution Durable]`
+changes the invocation protocol, not the domain function. Internally a durable
+invocation has three typed outcomes: still pending with an operation-scoped run
+reference, completed with the declared output or domain error, or failed with
+an infrastructure error. The generated adapters expose that same algebra in
+each protocol's idiom; no adapter invents a second function or result schema.
+
+| Protocol | Submit | Resume the same operation | Observable outcome |
+| --- | --- | --- | --- |
+| HTTP | `POST /<operation>` with domain input and `Idempotency-Key` | `GET /<operation>?run_id=...`, using the run monitor URI from `Location` | `202` while pending, `200` with the declared output when complete, `422` with the declared domain error when rejected |
+| MCP | Call the operation tool with its submit case | Call the same tool with its resume case and run ID | `structuredContent` is a typed `Pending`, `Completed`, `Rejected`, or `Declined` case; infrastructure failures remain MCP errors |
+| gRPC | Call the operation RPC with its submit request case | Call the same RPC with its resume request case and run ID | A protobuf `oneof` response selects `Pending`, the declared output, a declared domain error, or `Declined`; infrastructure failures use gRPC status |
+
+HTTP uses the standard `202 Accepted` status and a `Location` URI for the
+operation-scoped monitor. The pending response carries no domain output. A
+completed `200` body is the operation's output shape. MCP has no HTTP status
+line, so its tool output explicitly tags the pending and terminal cases. gRPC
+uses Protobuf `oneof` fields for submit/resume requests and pending/completed/
+rejected/declined responses. These wire shapes differ because the protocols differ;
+their typed meanings are generated from the same operation entry.
+
+The run reference is invocation context, not a field in the business input.
+The initial submission's idempotency key is also invocation context and is
+distinct from the returned run reference. Resume verifies the run's owner and
+operation before exposing any state or output. Pending is an ordinary outcome,
+not an exception or protocol error. The generated OCaml API uses variants to
+make that outcome explicit; effects and exceptions are not used to smuggle a
+run ID out of a typed function.
+
+The build generates each non-stream operation's HTTP/OpenAPI contract, MCP
+tool schemas, protobuf messages and service declarations, and OCaml client
+bindings. Stream functions remain HTTP NDJSON operations. The
+application author writes the typed operation once. Generated transport code
+handles request variants, run lookup, typed response encoding, and domain
+error decoding. Generic long-running-operation APIs can be added as optional
+transport conveniences, but do not replace operation-specific typed calls.
+
 ## Optional integrations
 
 The runtime can emit OTLP HTTP spans without request bodies or credentials.

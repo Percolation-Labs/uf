@@ -12,8 +12,9 @@ create table uf.runs(
  ('waiting','queued','running','succeeded','failed','rejected')),
  step int not null default 0, attempts int not null default 0,
  retries int not null check(retries between 0 and 10),
- lease uuid, lease_until timestamptz, result jsonb, failure text
+ lease uuid, lease_until timestamptz, result jsonb, domain_error jsonb, failure text
 );
+alter table uf.runs add column if not exists domain_error jsonb;
 create index uf_ready on uf.runs(build,due) where state in ('queued','running');
 create table uf.events(
  event_id bigint generated always as identity primary key, run_id uuid references uf.runs,
@@ -73,7 +74,7 @@ set search_path=pg_catalog as $$
 $$;
 create function uf.receipt(job uf.runs) returns jsonb language sql stable
 set search_path=pg_catalog as $$
- select jsonb_build_object('run_id',job.id,'state',job.state)
+ select jsonb_build_object('operation',job.operation,'run_id',job.id,'state',job.state)
 $$;
 
 create function api.uf_submit(data jsonb) returns jsonb language plpgsql security definer
@@ -101,7 +102,7 @@ end $$;
 create function api.uf_status(who text,ref uuid) returns jsonb language sql stable security definer
 set search_path=pg_catalog as $$
  select uf.receipt(r)||jsonb_build_object('operation',operation,'step',step,
- 'result',result,'error',failure,'required',required)||case when r.graph then uf.graph_status(r.id) else '{}'::jsonb end from uf.runs r where id=ref and principal=who
+ 'result',result,'domain_error',domain_error,'error',failure,'required',required)||case when r.graph then uf.graph_status(r.id) else '{}'::jsonb end from uf.runs r where id=ref and principal=who
 $$;
 
 create function api.uf_decide(ref uuid,approve boolean) returns jsonb language plpgsql security definer
@@ -232,11 +233,12 @@ begin
  if outcome='next' then
    r.step:=r.step+1; r.checkpoint:=value; r.state:='queued'; r.attempts:=0;
  elsif outcome='done' then r.state:='succeeded';r.result:=value;
+ elsif outcome='domain_error' then r.state:='rejected';r.domain_error:=value;r.failure:=null;
  elsif outcome='exception' and r.attempts<=r.retries then
    r.state:='queued';r.due:=clock_timestamp()+interval '1 second'*r.attempts;
  else r.state:='failed';r.failure:=outcome; end if;
  update uf.runs set state=r.state,step=r.step,attempts=r.attempts,due=r.due,
- checkpoint=r.checkpoint,result=r.result,failure=r.failure,lease=null,lease_until=null
+ checkpoint=r.checkpoint,result=r.result,domain_error=r.domain_error,failure=r.failure,lease=null,lease_until=null
  where id=ref returning * into r;
  return uf.receipt(r);
 end $$;

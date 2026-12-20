@@ -1,0 +1,3 @@
+(executable (name demo)
+    (libraries lwt yojson ppx_deriving_yojson.runtime)
+    (preprocess (pps ppx_deriving_yojson)))

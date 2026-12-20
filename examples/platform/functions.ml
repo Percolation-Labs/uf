@@ -6,6 +6,13 @@ let calculate q =
   if q.units <= 0 || q.price < 0 || q.price > max_int / q.units then Error "Invalid order"
   else Ok { amount = q.units * q.price }
 
+type estimate_error = Invalid_order of string
+
+let calculate_estimate q =
+  match calculate q with
+  | Ok total -> Ok total
+  | Error message -> Error (Invalid_order message)
+
 let%universal quote : order -> (total, string) result Lwt.t =
  fun q -> Lwt.map (fun () -> calculate q) (Lwt.pause ())
 [@@description "Calculate a quote asynchronously."]
@@ -26,7 +33,7 @@ let%universal normalize : order -> (order, string) result =
 [@@scope "quote:read"]
 [@@exposure Internal]
 
-let%universal estimate : order -> (total, string) result = calculate
+let%universal estimate : order -> (total, estimate_error) result = calculate_estimate
 [@@description "Persist a quote calculation for a worker."]
 [@@scope "quote:read"]
 [@@execution Durable]

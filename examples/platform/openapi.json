@@ -1,9 +1,6 @@
 {
   "openapi": "3.1.0",
-  "info": {
-    "title": "Universal Functions",
-    "version": "0.5.0"
-  },
+  "info": { "title": "Universal Functions", "version": "0.5.0" },
   "components": {
     "securitySchemes": {
       "bearer": {
@@ -14,38 +11,28 @@
       }
     }
   },
-  "tags": [
-    {
-      "name": "General"
-    }
-  ],
+  "tags": [ { "name": "General" } ],
   "paths": {
     "/quote": {
       "post": {
-        "tags": [
-          "General"
-        ],
+        "tags": [ "General" ],
         "x-source": "OCaml",
         "x-scope": "quote:read",
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
+        "security": [ { "bearer": [] } ],
         "x-execution": "immediate",
         "x-mcp": true,
         "x-approval": false,
         "x-result-schema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
-          "properties": {
-            "amount": {
-              "type": "integer"
-            }
-          },
-          "required": [
-            "amount"
-          ],
+          "properties": { "amount": { "type": "integer" } },
+          "required": [ "amount" ],
+          "additionalProperties": false
+        },
+        "x-error-schema": {
+          "type": "object",
+          "properties": { "error": { "oneOf": [ { "type": "string" } ] } },
+          "required": [ "error" ],
           "additionalProperties": false
         },
         "parameters": [],
@@ -59,17 +46,10 @@
                 "$schema": "https://json-schema.org/draft/2020-12/schema",
                 "type": "object",
                 "properties": {
-                  "price": {
-                    "type": "integer"
-                  },
-                  "units": {
-                    "type": "integer"
-                  }
+                  "price": { "type": "integer" },
+                  "units": { "type": "integer" }
                 },
-                "required": [
-                  "price",
-                  "units"
-                ],
+                "required": [ "price", "units" ],
                 "additionalProperties": false
               }
             }
@@ -83,67 +63,33 @@
                 "schema": {
                   "$schema": "https://json-schema.org/draft/2020-12/schema",
                   "type": "object",
-                  "properties": {
-                    "amount": {
-                      "type": "integer"
-                    }
-                  },
-                  "required": [
-                    "amount"
-                  ],
+                  "properties": { "amount": { "type": "integer" } },
+                  "required": [ "amount" ],
                   "additionalProperties": false
                 }
               }
             }
           },
-          "409": {
-            "description": "Idempotency conflict"
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "404": {
-            "description": "Missing"
-          },
-          "413": {
-            "description": "Request too large"
-          },
-          "502": {
-            "description": "RPC error"
-          },
-          "503": {
-            "description": "Busy or deadline exceeded"
-          },
-          "504": {
-            "description": "Dependency timeout"
-          },
-          "400": {
-            "description": "Malformed JSON"
-          },
-          "422": {
-            "description": "Invalid arguments"
-          },
-          "500": {
-            "description": "Contract failure"
-          }
+          "409": { "description": "Idempotency conflict" },
+          "401": { "description": "Unauthorized" },
+          "403": { "description": "Forbidden" },
+          "404": { "description": "Missing" },
+          "413": { "description": "Request too large" },
+          "502": { "description": "RPC error" },
+          "503": { "description": "Busy or deadline exceeded" },
+          "504": { "description": "Dependency timeout" },
+          "400": { "description": "Malformed JSON" },
+          "422": { "description": "Invalid arguments" },
+          "500": { "description": "Contract failure" }
         }
       }
     },
     "/installments": {
       "post": {
-        "tags": [
-          "General"
-        ],
+        "tags": [ "General" ],
         "x-source": "OCaml",
         "x-scope": "quote:read",
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
+        "security": [ { "bearer": [] } ],
         "x-execution": "stream",
         "x-mcp": false,
         "x-approval": false,
@@ -151,17 +97,16 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
           "properties": {
-            "amount": {
-              "type": "integer"
-            },
-            "number": {
-              "type": "integer"
-            }
+            "amount": { "type": "integer" },
+            "number": { "type": "integer" }
           },
-          "required": [
-            "amount",
-            "number"
-          ],
+          "required": [ "amount", "number" ],
+          "additionalProperties": false
+        },
+        "x-error-schema": {
+          "type": "object",
+          "properties": { "error": { "oneOf": [ { "type": "string" } ] } },
+          "required": [ "error" ],
           "additionalProperties": false
         },
         "parameters": [],
@@ -175,17 +120,10 @@
                 "$schema": "https://json-schema.org/draft/2020-12/schema",
                 "type": "object",
                 "properties": {
-                  "price": {
-                    "type": "integer"
-                  },
-                  "units": {
-                    "type": "integer"
-                  }
+                  "price": { "type": "integer" },
+                  "units": { "type": "integer" }
                 },
-                "required": [
-                  "price",
-                  "units"
-                ],
+                "required": [ "price", "units" ],
                 "additionalProperties": false
               }
             }
@@ -200,84 +138,64 @@
                   "$schema": "https://json-schema.org/draft/2020-12/schema",
                   "type": "object",
                   "properties": {
-                    "amount": {
-                      "type": "integer"
-                    },
-                    "number": {
-                      "type": "integer"
-                    }
+                    "amount": { "type": "integer" },
+                    "number": { "type": "integer" }
                   },
-                  "required": [
-                    "amount",
-                    "number"
-                  ],
+                  "required": [ "amount", "number" ],
                   "additionalProperties": false
                 }
               }
             }
           },
-          "409": {
-            "description": "Idempotency conflict"
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "404": {
-            "description": "Missing"
-          },
-          "413": {
-            "description": "Request too large"
-          },
-          "502": {
-            "description": "RPC error"
-          },
-          "503": {
-            "description": "Busy or deadline exceeded"
-          },
-          "504": {
-            "description": "Dependency timeout"
-          },
-          "400": {
-            "description": "Malformed JSON"
-          },
-          "422": {
-            "description": "Invalid arguments"
-          },
-          "500": {
-            "description": "Contract failure"
-          }
+          "409": { "description": "Idempotency conflict" },
+          "401": { "description": "Unauthorized" },
+          "403": { "description": "Forbidden" },
+          "404": { "description": "Missing" },
+          "413": { "description": "Request too large" },
+          "502": { "description": "RPC error" },
+          "503": { "description": "Busy or deadline exceeded" },
+          "504": { "description": "Dependency timeout" },
+          "400": { "description": "Malformed JSON" },
+          "422": { "description": "Invalid arguments" },
+          "500": { "description": "Contract failure" }
         }
       }
     },
     "/estimate": {
       "post": {
-        "tags": [
-          "General"
-        ],
+        "tags": [ "General" ],
         "x-source": "OCaml",
         "x-scope": "quote:read",
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
+        "security": [ { "bearer": [] } ],
         "x-execution": "durable",
         "x-mcp": true,
         "x-approval": false,
         "x-result-schema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
+          "properties": { "amount": { "type": "integer" } },
+          "required": [ "amount" ],
+          "additionalProperties": false
+        },
+        "x-error-schema": {
+          "type": "object",
           "properties": {
-            "amount": {
-              "type": "integer"
+            "error": {
+              "oneOf": [
+                { "type": "string" },
+                {
+                  "type": "object",
+                  "properties": {
+                    "code": { "const": "Invalid_order" },
+                    "details": { "type": "string" }
+                  },
+                  "required": [ "code", "details" ],
+                  "additionalProperties": false
+                }
+              ]
             }
           },
-          "required": [
-            "amount"
-          ],
+          "required": [ "error" ],
           "additionalProperties": false
         },
         "parameters": [
@@ -285,9 +203,7 @@
             "in": "header",
             "name": "Idempotency-Key",
             "required": true,
-            "schema": {
-              "type": "string"
-            }
+            "schema": { "type": "string" }
           }
         ],
         "operationId": "estimate",
@@ -300,17 +216,10 @@
                 "$schema": "https://json-schema.org/draft/2020-12/schema",
                 "type": "object",
                 "properties": {
-                  "price": {
-                    "type": "integer"
-                  },
-                  "units": {
-                    "type": "integer"
-                  }
+                  "price": { "type": "integer" },
+                  "units": { "type": "integer" }
                 },
-                "required": [
-                  "price",
-                  "units"
-                ],
+                "required": [ "price", "units" ],
                 "additionalProperties": false
               }
             }
@@ -324,84 +233,83 @@
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "run_id": {
-                      "type": "string"
-                    },
+                    "kind": { "const": "accepted" },
+                    "operation": { "const": "estimate" },
+                    "run_id": { "type": "string", "format": "uuid" },
                     "state": {
-                      "type": "string"
+                      "enum": [
+                        "queued", "waiting", "running", "succeeded",
+                        "failed", "rejected"
+                      ]
                     }
                   },
-                  "required": [
-                    "run_id",
-                    "state"
-                  ],
+                  "required": [ "kind", "operation", "run_id", "state" ],
                   "additionalProperties": false
                 }
               }
             }
           },
-          "409": {
-            "description": "Idempotency conflict"
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "404": {
-            "description": "Missing"
-          },
-          "413": {
-            "description": "Request too large"
-          },
-          "502": {
-            "description": "RPC error"
-          },
-          "503": {
-            "description": "Busy or deadline exceeded"
-          },
-          "504": {
-            "description": "Dependency timeout"
-          },
-          "400": {
-            "description": "Malformed JSON"
-          },
+          "409": { "description": "Idempotency conflict" },
+          "401": { "description": "Unauthorized" },
+          "403": { "description": "Forbidden" },
+          "404": { "description": "Missing" },
+          "413": { "description": "Request too large" },
+          "502": { "description": "RPC error" },
+          "503": { "description": "Busy or deadline exceeded" },
+          "504": { "description": "Dependency timeout" },
+          "400": { "description": "Malformed JSON" },
           "422": {
-            "description": "Invalid arguments"
+            "description": "Invalid arguments or a declared business error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "oneOf": [
+                        { "type": "string" },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": { "const": "Invalid_order" },
+                            "details": { "type": "string" }
+                          },
+                          "required": [ "code", "details" ],
+                          "additionalProperties": false
+                        }
+                      ]
+                    }
+                  },
+                  "required": [ "error" ],
+                  "additionalProperties": false
+                }
+              }
+            }
           },
-          "500": {
-            "description": "Contract failure"
-          }
+          "500": { "description": "Contract failure" }
         }
       }
     },
     "/later": {
       "post": {
-        "tags": [
-          "General"
-        ],
+        "tags": [ "General" ],
         "x-source": "OCaml",
         "x-scope": "quote:read",
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
+        "security": [ { "bearer": [] } ],
         "x-execution": "scheduled",
         "x-mcp": false,
         "x-approval": false,
         "x-result-schema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
-          "properties": {
-            "amount": {
-              "type": "integer"
-            }
-          },
-          "required": [
-            "amount"
-          ],
+          "properties": { "amount": { "type": "integer" } },
+          "required": [ "amount" ],
+          "additionalProperties": false
+        },
+        "x-error-schema": {
+          "type": "object",
+          "properties": { "error": { "oneOf": [ { "type": "string" } ] } },
+          "required": [ "error" ],
           "additionalProperties": false
         },
         "parameters": [
@@ -409,17 +317,13 @@
             "in": "header",
             "name": "Idempotency-Key",
             "required": true,
-            "schema": {
-              "type": "string"
-            }
+            "schema": { "type": "string" }
           },
           {
             "in": "header",
             "name": "X-UF-Run-At",
             "required": true,
-            "schema": {
-              "type": "integer"
-            }
+            "schema": { "type": "integer" }
           }
         ],
         "operationId": "later",
@@ -432,17 +336,10 @@
                 "$schema": "https://json-schema.org/draft/2020-12/schema",
                 "type": "object",
                 "properties": {
-                  "price": {
-                    "type": "integer"
-                  },
-                  "units": {
-                    "type": "integer"
-                  }
+                  "price": { "type": "integer" },
+                  "units": { "type": "integer" }
                 },
-                "required": [
-                  "price",
-                  "units"
-                ],
+                "required": [ "price", "units" ],
                 "additionalProperties": false
               }
             }
@@ -456,84 +353,56 @@
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "run_id": {
-                      "type": "string"
-                    },
+                    "kind": { "const": "accepted" },
+                    "operation": { "const": "later" },
+                    "run_id": { "type": "string", "format": "uuid" },
                     "state": {
-                      "type": "string"
+                      "enum": [
+                        "queued", "waiting", "running", "succeeded",
+                        "failed", "rejected"
+                      ]
                     }
                   },
-                  "required": [
-                    "run_id",
-                    "state"
-                  ],
+                  "required": [ "kind", "operation", "run_id", "state" ],
                   "additionalProperties": false
                 }
               }
             }
           },
-          "409": {
-            "description": "Idempotency conflict"
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "404": {
-            "description": "Missing"
-          },
-          "413": {
-            "description": "Request too large"
-          },
-          "502": {
-            "description": "RPC error"
-          },
-          "503": {
-            "description": "Busy or deadline exceeded"
-          },
-          "504": {
-            "description": "Dependency timeout"
-          },
-          "400": {
-            "description": "Malformed JSON"
-          },
-          "422": {
-            "description": "Invalid arguments"
-          },
-          "500": {
-            "description": "Contract failure"
-          }
+          "409": { "description": "Idempotency conflict" },
+          "401": { "description": "Unauthorized" },
+          "403": { "description": "Forbidden" },
+          "404": { "description": "Missing" },
+          "413": { "description": "Request too large" },
+          "502": { "description": "RPC error" },
+          "503": { "description": "Busy or deadline exceeded" },
+          "504": { "description": "Dependency timeout" },
+          "400": { "description": "Malformed JSON" },
+          "422": { "description": "Invalid arguments" },
+          "500": { "description": "Contract failure" }
         }
       }
     },
     "/review": {
       "post": {
-        "tags": [
-          "General"
-        ],
+        "tags": [ "General" ],
         "x-source": "OCaml",
         "x-scope": "quote:read",
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
+        "security": [ { "bearer": [] } ],
         "x-execution": "workflow",
         "x-mcp": true,
         "x-approval": true,
         "x-result-schema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
-          "properties": {
-            "amount": {
-              "type": "integer"
-            }
-          },
-          "required": [
-            "amount"
-          ],
+          "properties": { "amount": { "type": "integer" } },
+          "required": [ "amount" ],
+          "additionalProperties": false
+        },
+        "x-error-schema": {
+          "type": "object",
+          "properties": { "error": { "oneOf": [ { "type": "string" } ] } },
+          "required": [ "error" ],
           "additionalProperties": false
         },
         "parameters": [
@@ -541,9 +410,7 @@
             "in": "header",
             "name": "Idempotency-Key",
             "required": true,
-            "schema": {
-              "type": "string"
-            }
+            "schema": { "type": "string" }
           }
         ],
         "operationId": "review",
@@ -556,17 +423,10 @@
                 "$schema": "https://json-schema.org/draft/2020-12/schema",
                 "type": "object",
                 "properties": {
-                  "price": {
-                    "type": "integer"
-                  },
-                  "units": {
-                    "type": "integer"
-                  }
+                  "price": { "type": "integer" },
+                  "units": { "type": "integer" }
                 },
-                "required": [
-                  "price",
-                  "units"
-                ],
+                "required": [ "price", "units" ],
                 "additionalProperties": false
               }
             }
@@ -580,75 +440,46 @@
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "run_id": {
-                      "type": "string"
-                    },
+                    "kind": { "const": "accepted" },
+                    "operation": { "const": "review" },
+                    "run_id": { "type": "string", "format": "uuid" },
                     "state": {
-                      "type": "string"
+                      "enum": [
+                        "queued", "waiting", "running", "succeeded",
+                        "failed", "rejected"
+                      ]
                     }
                   },
-                  "required": [
-                    "run_id",
-                    "state"
-                  ],
+                  "required": [ "kind", "operation", "run_id", "state" ],
                   "additionalProperties": false
                 }
               }
             }
           },
-          "409": {
-            "description": "Idempotency conflict"
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "404": {
-            "description": "Missing"
-          },
-          "413": {
-            "description": "Request too large"
-          },
-          "502": {
-            "description": "RPC error"
-          },
-          "503": {
-            "description": "Busy or deadline exceeded"
-          },
-          "504": {
-            "description": "Dependency timeout"
-          },
-          "400": {
-            "description": "Malformed JSON"
-          },
-          "422": {
-            "description": "Invalid arguments"
-          },
-          "500": {
-            "description": "Contract failure"
-          }
+          "409": { "description": "Idempotency conflict" },
+          "401": { "description": "Unauthorized" },
+          "403": { "description": "Forbidden" },
+          "404": { "description": "Missing" },
+          "413": { "description": "Request too large" },
+          "502": { "description": "RPC error" },
+          "503": { "description": "Busy or deadline exceeded" },
+          "504": { "description": "Dependency timeout" },
+          "400": { "description": "Malformed JSON" },
+          "422": { "description": "Invalid arguments" },
+          "500": { "description": "Contract failure" }
         }
       }
     },
     "/runs/{id}": {
       "get": {
         "summary": "Read the state and result of your run",
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
+        "security": [ { "bearer": [] } ],
         "parameters": [
           {
             "name": "id",
             "in": "path",
             "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "schema": { "type": "string", "format": "uuid" }
           }
         ],
         "responses": {
@@ -657,57 +488,483 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "operation": {
-                      "type": "string"
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "operation": { "const": "estimate" },
+                        "run_id": { "type": "string" },
+                        "state": { "const": "queued" },
+                        "step": { "type": "integer" },
+                        "tasks": {
+                          "type": "array",
+                          "items": { "type": "object" }
+                        },
+                        "history": {
+                          "type": "array",
+                          "items": { "type": "object" }
+                        },
+                        "diagram": { "type": "string" },
+                        "result": {},
+                        "domain_error": {},
+                        "error": {}
+                      },
+                      "required": [ "operation", "run_id", "state" ],
+                      "additionalProperties": false
                     },
-                    "state": {
-                      "type": "string"
+                    {
+                      "type": "object",
+                      "properties": {
+                        "operation": { "const": "estimate" },
+                        "run_id": { "type": "string" },
+                        "state": { "const": "waiting" },
+                        "step": { "type": "integer" },
+                        "tasks": {
+                          "type": "array",
+                          "items": { "type": "object" }
+                        },
+                        "history": {
+                          "type": "array",
+                          "items": { "type": "object" }
+                        },
+                        "diagram": { "type": "string" },
+                        "result": {},
+                        "domain_error": {},
+                        "error": {}
+                      },
+                      "required": [ "operation", "run_id", "state" ],
+                      "additionalProperties": false
                     },
-                    "run_id": {
-                      "type": "string"
+                    {
+                      "type": "object",
+                      "properties": {
+                        "operation": { "const": "estimate" },
+                        "run_id": { "type": "string" },
+                        "state": { "const": "running" },
+                        "step": { "type": "integer" },
+                        "tasks": {
+                          "type": "array",
+                          "items": { "type": "object" }
+                        },
+                        "history": {
+                          "type": "array",
+                          "items": { "type": "object" }
+                        },
+                        "diagram": { "type": "string" },
+                        "result": {},
+                        "domain_error": {},
+                        "error": {}
+                      },
+                      "required": [ "operation", "run_id", "state" ],
+                      "additionalProperties": false
                     },
-                    "step": {
-                      "type": "integer"
+                    {
+                      "type": "object",
+                      "properties": {
+                        "operation": { "const": "estimate" },
+                        "run_id": { "type": "string" },
+                        "state": { "const": "succeeded" },
+                        "step": { "type": "integer" },
+                        "tasks": {
+                          "type": "array",
+                          "items": { "type": "object" }
+                        },
+                        "history": {
+                          "type": "array",
+                          "items": { "type": "object" }
+                        },
+                        "diagram": { "type": "string" },
+                        "domain_error": {},
+                        "error": {},
+                        "result": {
+                          "type": "object",
+                          "properties": { "amount": { "type": "integer" } },
+                          "required": [ "amount" ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "operation", "run_id", "state", "result"
+                      ],
+                      "additionalProperties": false
                     },
-                    "result": {},
-                    "error": {},
-                    "tasks": {
-                      "type": "array",
-                      "items": {
-                        "type": "object"
-                      }
+                    {
+                      "type": "object",
+                      "properties": {
+                        "operation": { "const": "estimate" },
+                        "run_id": { "type": "string" },
+                        "state": { "const": "failed" },
+                        "step": { "type": "integer" },
+                        "tasks": {
+                          "type": "array",
+                          "items": { "type": "object" }
+                        },
+                        "history": {
+                          "type": "array",
+                          "items": { "type": "object" }
+                        },
+                        "diagram": { "type": "string" },
+                        "result": {},
+                        "domain_error": {},
+                        "error": { "type": "string" }
+                      },
+                      "required": [ "operation", "run_id", "state", "error" ],
+                      "additionalProperties": false
                     },
-                    "history": {
-                      "type": "array",
-                      "items": {
-                        "type": "object"
-                      }
+                    {
+                      "type": "object",
+                      "properties": {
+                        "operation": { "const": "estimate" },
+                        "run_id": { "type": "string" },
+                        "state": { "const": "rejected" },
+                        "step": { "type": "integer" },
+                        "tasks": {
+                          "type": "array",
+                          "items": { "type": "object" }
+                        },
+                        "history": {
+                          "type": "array",
+                          "items": { "type": "object" }
+                        },
+                        "diagram": { "type": "string" },
+                        "result": {},
+                        "error": {},
+                        "domain_error": {
+                          "type": "object",
+                          "properties": {
+                            "error": {
+                              "oneOf": [
+                                { "type": "string" },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "code": { "const": "Invalid_order" },
+                                    "details": { "type": "string" }
+                                  },
+                                  "required": [ "code", "details" ],
+                                  "additionalProperties": false
+                                }
+                              ]
+                            }
+                          },
+                          "required": [ "error" ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [ "operation", "run_id", "state" ],
+                      "additionalProperties": false
                     },
-                    "diagram": {
-                      "type": "string"
+                    {
+                      "type": "object",
+                      "properties": {
+                        "operation": { "const": "later" },
+                        "run_id": { "type": "string" },
+                        "state": { "const": "queued" },
+                        "step": { "type": "integer" },
+                        "tasks": {
+                          "type": "array",
+                          "items": { "type": "object" }
+                        },
+                        "history": {
+                          "type": "array",
+                          "items": { "type": "object" }
+                        },
+                        "diagram": { "type": "string" },
+                        "result": {},
+                        "domain_error": {},
+                        "error": {}
+                      },
+                      "required": [ "operation", "run_id", "state" ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "operation": { "const": "later" },
+                        "run_id": { "type": "string" },
+                        "state": { "const": "waiting" },
+                        "step": { "type": "integer" },
+                        "tasks": {
+                          "type": "array",
+                          "items": { "type": "object" }
+                        },
+                        "history": {
+                          "type": "array",
+                          "items": { "type": "object" }
+                        },
+                        "diagram": { "type": "string" },
+                        "result": {},
+                        "domain_error": {},
+                        "error": {}
+                      },
+                      "required": [ "operation", "run_id", "state" ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "operation": { "const": "later" },
+                        "run_id": { "type": "string" },
+                        "state": { "const": "running" },
+                        "step": { "type": "integer" },
+                        "tasks": {
+                          "type": "array",
+                          "items": { "type": "object" }
+                        },
+                        "history": {
+                          "type": "array",
+                          "items": { "type": "object" }
+                        },
+                        "diagram": { "type": "string" },
+                        "result": {},
+                        "domain_error": {},
+                        "error": {}
+                      },
+                      "required": [ "operation", "run_id", "state" ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "operation": { "const": "later" },
+                        "run_id": { "type": "string" },
+                        "state": { "const": "succeeded" },
+                        "step": { "type": "integer" },
+                        "tasks": {
+                          "type": "array",
+                          "items": { "type": "object" }
+                        },
+                        "history": {
+                          "type": "array",
+                          "items": { "type": "object" }
+                        },
+                        "diagram": { "type": "string" },
+                        "domain_error": {},
+                        "error": {},
+                        "result": {
+                          "type": "object",
+                          "properties": { "amount": { "type": "integer" } },
+                          "required": [ "amount" ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "operation", "run_id", "state", "result"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "operation": { "const": "later" },
+                        "run_id": { "type": "string" },
+                        "state": { "const": "failed" },
+                        "step": { "type": "integer" },
+                        "tasks": {
+                          "type": "array",
+                          "items": { "type": "object" }
+                        },
+                        "history": {
+                          "type": "array",
+                          "items": { "type": "object" }
+                        },
+                        "diagram": { "type": "string" },
+                        "result": {},
+                        "domain_error": {},
+                        "error": { "type": "string" }
+                      },
+                      "required": [ "operation", "run_id", "state", "error" ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "operation": { "const": "later" },
+                        "run_id": { "type": "string" },
+                        "state": { "const": "rejected" },
+                        "step": { "type": "integer" },
+                        "tasks": {
+                          "type": "array",
+                          "items": { "type": "object" }
+                        },
+                        "history": {
+                          "type": "array",
+                          "items": { "type": "object" }
+                        },
+                        "diagram": { "type": "string" },
+                        "result": {},
+                        "error": {},
+                        "domain_error": {
+                          "type": "object",
+                          "properties": {
+                            "error": { "oneOf": [ { "type": "string" } ] }
+                          },
+                          "required": [ "error" ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [ "operation", "run_id", "state" ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "operation": { "const": "review" },
+                        "run_id": { "type": "string" },
+                        "state": { "const": "queued" },
+                        "step": { "type": "integer" },
+                        "tasks": {
+                          "type": "array",
+                          "items": { "type": "object" }
+                        },
+                        "history": {
+                          "type": "array",
+                          "items": { "type": "object" }
+                        },
+                        "diagram": { "type": "string" },
+                        "result": {},
+                        "domain_error": {},
+                        "error": {}
+                      },
+                      "required": [ "operation", "run_id", "state" ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "operation": { "const": "review" },
+                        "run_id": { "type": "string" },
+                        "state": { "const": "waiting" },
+                        "step": { "type": "integer" },
+                        "tasks": {
+                          "type": "array",
+                          "items": { "type": "object" }
+                        },
+                        "history": {
+                          "type": "array",
+                          "items": { "type": "object" }
+                        },
+                        "diagram": { "type": "string" },
+                        "result": {},
+                        "domain_error": {},
+                        "error": {}
+                      },
+                      "required": [ "operation", "run_id", "state" ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "operation": { "const": "review" },
+                        "run_id": { "type": "string" },
+                        "state": { "const": "running" },
+                        "step": { "type": "integer" },
+                        "tasks": {
+                          "type": "array",
+                          "items": { "type": "object" }
+                        },
+                        "history": {
+                          "type": "array",
+                          "items": { "type": "object" }
+                        },
+                        "diagram": { "type": "string" },
+                        "result": {},
+                        "domain_error": {},
+                        "error": {}
+                      },
+                      "required": [ "operation", "run_id", "state" ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "operation": { "const": "review" },
+                        "run_id": { "type": "string" },
+                        "state": { "const": "succeeded" },
+                        "step": { "type": "integer" },
+                        "tasks": {
+                          "type": "array",
+                          "items": { "type": "object" }
+                        },
+                        "history": {
+                          "type": "array",
+                          "items": { "type": "object" }
+                        },
+                        "diagram": { "type": "string" },
+                        "domain_error": {},
+                        "error": {},
+                        "result": {
+                          "type": "object",
+                          "properties": { "amount": { "type": "integer" } },
+                          "required": [ "amount" ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "operation", "run_id", "state", "result"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "operation": { "const": "review" },
+                        "run_id": { "type": "string" },
+                        "state": { "const": "failed" },
+                        "step": { "type": "integer" },
+                        "tasks": {
+                          "type": "array",
+                          "items": { "type": "object" }
+                        },
+                        "history": {
+                          "type": "array",
+                          "items": { "type": "object" }
+                        },
+                        "diagram": { "type": "string" },
+                        "result": {},
+                        "domain_error": {},
+                        "error": { "type": "string" }
+                      },
+                      "required": [ "operation", "run_id", "state", "error" ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "operation": { "const": "review" },
+                        "run_id": { "type": "string" },
+                        "state": { "const": "rejected" },
+                        "step": { "type": "integer" },
+                        "tasks": {
+                          "type": "array",
+                          "items": { "type": "object" }
+                        },
+                        "history": {
+                          "type": "array",
+                          "items": { "type": "object" }
+                        },
+                        "diagram": { "type": "string" },
+                        "result": {},
+                        "error": {},
+                        "domain_error": {
+                          "type": "object",
+                          "properties": {
+                            "error": { "oneOf": [ { "type": "string" } ] }
+                          },
+                          "required": [ "error" ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [ "operation", "run_id", "state" ],
+                      "additionalProperties": false
                     }
-                  },
-                  "type": "object",
-                  "required": [
-                    "operation",
-                    "state",
-                    "run_id",
-                    "step",
-                    "result",
-                    "error"
-                  ],
-                  "additionalProperties": false
+                  ]
                 }
               }
             }
           },
-          "403": {
-            "description": "Forbidden"
-          },
-          "404": {
-            "description": "Missing"
-          }
+          "403": { "description": "Forbidden" },
+          "404": { "description": "Missing" }
         }
       }
     }

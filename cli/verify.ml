@@ -52,10 +52,34 @@ let check base token entry case =
         capture ~input ~env ~error:rejected [ server; "call"; name ])
   in
   let remote =
-    request ~headers ~body:args
-      ~status:(if rejected then 422 else if deferred then 202 else 200)
-      token
-      (base ^ "/" ^ name)
+    if deferred then
+      let uri = Uri.of_string (base ^ "/" ^ name) in
+      let headers =
+        Cohttp.Header.of_list
+          (("Authorization", "Bearer " ^ token) :: ("Content-Type", "application/json") :: headers)
+      in
+      let response, raw =
+        Lwt_main.run
+          (Lwt_unix.with_timeout 15. (fun () ->
+               let open Lwt.Syntax in
+               let* response, body =
+                 Cohttp_lwt_unix.Client.post ~headers
+                   ~body:(Cohttp_lwt.Body.of_string (Json.to_string args)) uri
+               in
+               let+ raw = Cohttp_lwt.Body.to_string body in
+               (response, raw)))
+      in
+      let code = Cohttp.Response.status response |> Cohttp.Code.code_of_status in
+      if code <> 202 || raw <> "" then failwith "deferred HTTP submit must return an empty 202";
+      let location = Cohttp.Header.get (Cohttp.Response.headers response) "location" in
+      (match location with
+      | None -> failwith "deferred HTTP submit missing Location"
+      | Some location ->
+          let uri = Uri.of_string (base ^ location) in
+          let run_id = Uri.get_query_param uri "run_id" in
+          Json.to_string (`Assoc [ ("run_id", `String (Option.value run_id ~default:"")) ]))
+    else
+      request ~headers ~body:args ~status:(if rejected then 422 else 200) token (base ^ "/" ^ name)
   in
   let decode = parse (lookup "execution" entry = "stream") in
   let results =
@@ -67,6 +91,21 @@ let check base token entry case =
       let id = lookup "run_id" (List.hd results) in
       if not (List.for_all (fun item -> lookup "run_id" item = id) results) then
         failwith "different run IDs";
+      let resume_uri = Uri.add_query_param' (Uri.of_string (base ^ "/" ^ name)) ("run_id", id) in
+      let response =
+        Lwt_main.run
+          (Lwt_unix.with_timeout 15. (fun () ->
+               Cohttp_lwt_unix.Client.get
+                 ~headers:(Cohttp.Header.of_list [ ("Authorization", "Bearer " ^ token) ])
+                 resume_uri))
+        |> fst
+      in
+      let code = Cohttp.Response.status response |> Cohttp.Code.code_of_status in
+      if code <> 202 then failwith "same-operation HTTP resume should remain pending";
+      if mcp then (
+        let resumed = tool base token name [ ("run_id", `String id) ] false in
+        if member "kind" resumed <> `String "pending" || member "run_id" resumed <> `String id then
+          failwith "same-tool MCP resume should remain pending");
       id)
     else
       let expected =

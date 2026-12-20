@@ -7,6 +7,12 @@ changing them.
 
 ## 1. Keep the function small and explicit
 
+- Keep OCaml's type and module boundaries as the internal design guide: model
+  expected outcomes with result types and variants, keep effects at explicit
+  boundaries, and make invalid states hard to represent. Adapt those ideas to
+  each transport's established conventions. Define each operation once as a
+  typed UF; generate the HTTP, MCP, gRPC, CLI and client boilerplate from that
+  declaration instead of maintaining transport-specific business functions.
 - Give each operation a stable ID. Keep helpers private. Use a typed error for an
   expected business refusal. An unexpected exception is an execution failure.
 - Prefer immutable inputs and outputs. Keep mutable state local to a call. Concurrent

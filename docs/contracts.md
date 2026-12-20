@@ -127,7 +127,7 @@ records at the top level of each function signature.
 | `Normal \| Urgent` | Case-sensitive string enum, such as `"Urgent"`. |
 | `string option` | Omit the field or flag for `None`. Explicit JSON `null` is invalid. |
 
-Use a named variant for typed errors on synchronous or Lwt immediate
+Use a named variant for typed errors on synchronous, asynchronous, or durable
 functions. Each constructor takes zero or one payload. A rejected order
 produces the following body.
 
@@ -139,7 +139,10 @@ HTTP returns 422. The CLI writes the JSON to stderr and exits with code 1.
 MCP sets `isError` and includes the body in `structuredContent` and text.
 Input validation errors retain the string format, such as
 `{"error":"Invalid arguments"}`. The OpenAPI 422 response describes both.
-For streams and deferred operations, keep the existing string error type.
+For a durable function, the worker records a typed domain error with the run.
+Resuming the same operation distinguishes that completed rejection from an
+execution failure such as an exhausted retry budget. The generated client
+decodes the domain error with the same variant type used by immediate calls.
 
 In the generated OCaml client, supply a `~post` callback that returns
 `(status, body)` in Lwt for a function with typed errors. Match a failure
@@ -185,8 +188,8 @@ Put shared examples in [checks.json](../examples/platform/checks.json).
 `uf check` starts a temporary loopback server and compares each expected
 result with local, HTTP and eligible MCP calls. For streams, supply an
 ordered array. For deferred work, supply `key` and, when scheduled, `at`
-instead of `expected`. UF compares run IDs. Test the eventual business
-result once in your worker tests. These calls are real. Use test data
+instead of `expected`. UF compares run IDs. Worker tests should verify the
+typed terminal result and domain-error status. These calls are real. Use test data
 because immediate handlers can run up to three times per example.
 
 Keep domain edge cases in OCaml. UF's [runtime suite](../test/execution.py)

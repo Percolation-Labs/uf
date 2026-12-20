@@ -47,10 +47,10 @@ The [offline reference](../examples/platform/reference.html) and
 | --- | --- | --- |
 | Plain result or Lwt result | 200 with JSON | Structured result |
 | `[@@execution Stream]` with `Seq.t` | One JSON record per line | Omitted |
-| `[@@execution Durable]` | 202 with run ID and state | Same receipt |
-| `[@@execution Scheduled]` | 202 receipt, requires `X-UF-Run-At` | Same receipt when public |
-| `[@@execution Workflow]` | Receipt for the whole chain | Same receipt |
-| `let%workflow` | Receipt for the typed graph | Same receipt |
+| `[@@execution Durable]` | POST returns 202 with `Location`; GET the same operation for its typed result | Call the same tool with `run_id`; tagged typed outcome |
+| `[@@execution Scheduled]` | POST returns 202 with `Location`; GET the same operation for its typed result | Same tool with `run_id` when public |
+| `[@@execution Workflow]` | POST returns 202 with `Location`; GET the same operation for its typed result | Same tool with `run_id` |
+| `let%workflow` | POST returns 202 with `Location`; GET the same operation for its typed result | Same tool with `run_id` |
 
 `[@@exposure Http]` keeps a function callable locally and over HTTP.
 `[@@exposure Internal]` restricts a registered function to workflow steps.
@@ -61,10 +61,11 @@ OCaml code. Both `uf run` and `uf call` apply authorization, validation and queu
 ## Submit once across transports
 
 The [example](../examples/platform/functions.ml) reuses the same calculation
-for a durable estimate. UF generates the submission and status interfaces.
+for a durable estimate. UF generates submit and resume cases from this one
+operation declaration.
 
 ```ocaml
-let%universal estimate : order -> (total, string) result = calculate
+let%universal estimate : order -> (total, estimate_error) result = calculate_estimate
 [@@description "Persist a quote calculation for a worker."]
 [@@scope "quote:read"]
 [@@execution Durable]
@@ -89,26 +90,30 @@ A continuous worker backs off after a temporary database outage and discards
 late completions. SIGTERM lets the current poll or step finish. Keep the old
 worker available to drain earlier builds. See the [recovery guide](../runtime/best-practices.md).
 
-Use `uf status <run_id>` or authenticated `GET /runs/<run_id>` to read
-the result. The playground has a **Refresh run** button. MCP adds
-`idempotency_key` to the arguments. Reusing a key for the same subject
-and operation with different arguments, schedule or build returns HTTP 409.
+HTTP submission returns an empty `202 Accepted` response with `Location` and
+`Retry-After` headers. GET that same operation URL to resume it. Pending stays
+202; completion returns the declared output with 200; a declared domain
+rejection returns 422. `GET /runs/<run_id>` remains a generic status view for
+Studio. MCP calls the same operation tool with `{"run_id":"..."}` and gets a
+tagged, operation-specific `Pending`, `Completed`, `Rejected` or `Declined`
+structured result. The generated OCaml client uses one request variant and
+one typed outcome for both submit and resume. Reusing an idempotency key for
+the same subject and operation with different arguments, schedule or build
+returns HTTP 409.
 
 ### Voice fast path and detailed follow-up
 
-For voice interactions, treat the durable receipt as the spoken fast path and
-the run status as later detail. A Durable or Workflow tool returns
-`{"run_id":"…","state":"queued"}` immediately. A voice client can answer
-“Queued; I’ll bring back the result” and retain `run_id` as the response
-identity. It can call the generated `uf_status` MCP tool with that ID when the
-user asks for progress or when it is ready to explain the outcome. The tool
-returns the same authorized run status as `uf status` and `GET /runs/{id}`.
+For voice interactions, speak the initial `Pending` result as the fast path
+and retain its run ID. Call the same operation tool with that ID for later
+detail; it returns `Pending` while work continues and a typed terminal result
+once complete. A separate `uf_status` MCP tool is not required.
 
 When a local UI such as BotBoard Studio is connected, stage one pending review
 using the same `run_id`, current selection and a short title. After
-`uf_status`, update that review with the terminal state, result or error detail.
-Do not hold the initial voice turn open while work runs, and do not resubmit the
-Durable or Workflow operation to retrieve its result. Reuse the run ID so
+the same operation tool returns its terminal outcome, update that review with
+the typed result or domain error. Do not hold the initial voice turn open
+while work runs. Resume with the run ID instead of submitting business input
+again. Reuse the run ID so
 reconnects and retries can find the same review. Keep the durable run as the
 source of truth; the UI review is a compact, inspectable presentation of it.
 

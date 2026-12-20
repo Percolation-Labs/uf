@@ -1,7 +1,12 @@
 open Lwt.Syntax
 open Operation
 
-type response = Value of int * json | Items of ((string -> unit Lwt.t) -> unit Lwt.t)
+type response =
+  | Value of json
+  | Pending of json
+  | Rejected of json option
+  | Failed of string
+  | Items of ((string -> unit Lwt.t) -> unit Lwt.t)
 
 let rec write emit items =
   let* item = Limits.pull items in
@@ -22,12 +27,12 @@ let call actor entries name args key at =
               Lwt.return (Error (Domain.Invalid "Invalid arguments"))
             else if Policy.deferred t.policy then
               let+ receipt = Jobs.submit actor t args key at in
-              Ok (Value (202, receipt))
+              Ok (Pending receipt)
             else
               match t.stream with
               | None ->
                   let+ result = invoke t args in
-                  Result.map (fun j -> Value (200, j)) result
+                  Result.map (fun j -> Value j) result
               | Some stream ->
                   let check item =
                     if Result.is_error (Mcp_kit.Schema.validate t.output item) then
@@ -43,4 +48,42 @@ let call actor entries name args key at =
                     result)
       in
       (* Transfer the lease only after all asynchronous setup, including tracing. *)
-      Result.map (function Items send -> Items (Limits.retain send) | Value _ as v -> v) result)
+      Result.map
+        (function
+          | Items send -> Items (Limits.retain send)
+          | (Value _ | Pending _ | Rejected _ | Failed _) as response -> response)
+        result)
+
+let resume actor entries name id =
+  let open Lwt.Syntax in
+  let t = try Registry.find entries name with Not_found -> raise (Remote.Rpc 404) in
+  if not (Policy.deferred t.policy) then raise (Remote.Rpc 404);
+  let+ doc = Jobs.status actor entries id in
+  if Yojson.Safe.Util.member "operation" doc <> `String name then raise (Remote.Rpc 404);
+  let field = Yojson.Safe.Util.member in
+  match field "state" doc with
+  | `String ("queued" | "waiting" | "running") ->
+      Pending
+        (`Assoc
+           [
+             ("kind", `String "accepted");
+             ("operation", `String name);
+             ("run_id", `String id);
+             ("state", field "state" doc);
+           ])
+  | `String "succeeded" ->
+      let result = field "result" doc in
+      if Result.is_error (Mcp_kit.Schema.validate t.output result) then raise (Remote.Rpc 502);
+      Value result
+  | `String "rejected" -> (
+      match field "domain_error" doc with
+      | `Null -> Rejected None
+      | body ->
+          if Result.is_error (Mcp_kit.Schema.validate (Domain.schema t.errors) body) then
+            raise (Remote.Rpc 502);
+          Rejected (Some body))
+  | `String "failed" ->
+      (match field "error" doc with
+       | `String message -> Failed message
+       | _ -> Failed "Run failed")
+  | _ -> raise (Remote.Rpc 502)
