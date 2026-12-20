@@ -26,4 +26,15 @@ let tools entries = List.filter (fun t -> Policy.mcp t.policy) entries
 
 let describe entries =
   let disabled _ _ _ _ = invalid_arg "build" in
+  let deferred = List.exists (fun t -> Policy.deferred t.policy) entries in
+  let status =
+    Tool.make ~description:"Read the state and result of a durable or workflow run by its run_id. Use after the immediate receipt; do not resubmit the operation."
+      ~input_schema:(`Assoc [
+        ("type", `String "object");
+        ("properties", `Assoc [ ("run_id", `Assoc [ ("type", `String "string"); ("minLength", `Int 1) ]) ]);
+        ("required", `List [`String "run_id"]);
+        ("additionalProperties", `Bool false)
+      ]) "uf_status" (fun _ -> Error "deferred")
+  in
   List.map (fun t -> Tool.to_yojson (tool (ref None) disabled t)) (tools entries)
+  @ if deferred then [Tool.to_yojson status] else []

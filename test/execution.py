@@ -110,6 +110,7 @@ def parity(http):
         "quote",
         "estimate",
         "review",
+        "uf_status",
     }
     assert "403" in cli("call", "normalize", body=ORDER, deny=True)
     assert http.post("/normalize", json=ORDER).status_code == 403
@@ -134,6 +135,10 @@ def parity(http):
     assert http.post("/estimate", json=ORDER, headers=limited).status_code == 403
     assert http.post("/estimate", json=ORDER).status_code == 400
     ref = local("estimate", "--key", "one")["run_id"]
+    receipt = rpc(http, "estimate", ORDER | {"idempotency_key": "one"})["result"]["structuredContent"]
+    assert receipt == {"run_id": ref, "state": "queued"}
+    first_status = rpc(http, "uf_status", {"run_id": ref})["result"]["content"][0]["text"]
+    assert json.loads(first_status)["run_id"] == ref
     assert json.loads(cli("estimate", *FLAGS, "--key", "one"))["run_id"] == ref
     assert json.loads(cli("run", "estimate", *FLAGS, "--key", "one"))["run_id"] == ref
     retry = http.post("/estimate", json=ORDER, headers={"Idempotency-Key": "one"})
@@ -153,6 +158,10 @@ def parity(http):
     assert responses.count({}) == 1
     assert http.get("/runs/" + ref).json() == status(ref)
     assert status(ref)["result"] == expected
+    completed = json.loads(
+        rpc(http, "uf_status", {"run_id": ref})["result"]["content"][0]["text"]
+    )
+    assert completed["state"] == "succeeded" and completed["result"] == expected
     assert (
         http.get(
             "/runs/" + ref, headers={"Authorization": "Bearer " + cli("token", "other")}
@@ -164,7 +173,7 @@ def parity(http):
         403,
         404,
     )
-    print("Local, HTTP, MCP, privacy, streams, atomic replay, worker race and ownership passed")
+    print("Local, HTTP, MCP, voice status follow-up, privacy, streams, atomic replay, worker race and ownership passed")
 
 
 def concurrent_replay(http):

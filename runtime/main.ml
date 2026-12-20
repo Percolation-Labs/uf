@@ -22,12 +22,27 @@ let export () =
 let mcp actor entries msg =
   let pending = ref None in
   let server = Server.create ~name:"uf" ~version:"0.5.0" () in
+  let status_tool =
+    Tool.make ~description:"Read the state and result of a durable or workflow run by its run_id. Use after the immediate receipt; do not resubmit the operation."
+      ~input_schema:(`Assoc [
+        ("type", `String "object");
+        ("properties", `Assoc [ ("run_id", `Assoc [ ("type", `String "string"); ("minLength", `Int 1) ]) ]);
+        ("required", `List [`String "run_id"]);
+        ("additionalProperties", `Bool false)
+      ]) "uf_status" (fun input ->
+        let id = member "run_id" input |> to_string in
+        pending := Some (fun () ->
+          let+ result = Jobs.status actor entries id in
+          Tool.text (Yojson.Safe.to_string result));
+        Error "deferred")
+  in
   let server =
     Result.get_ok
       (Server.add_tools server
          (List.map
             (Adapter.tool pending (Invoke.call actor (Adapter.tools entries)))
-            (Adapter.tools entries)))
+            (Adapter.tools entries)
+          @ if List.exists (fun (t : Operation.t) -> Policy.deferred t.policy) entries then [status_tool] else []))
   in
   let frame = Server.dispatch_http_json server msg in
   match (!pending, frame) with

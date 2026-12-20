@@ -94,6 +94,24 @@ the result. The playground has a **Refresh run** button. MCP adds
 `idempotency_key` to the arguments. Reusing a key for the same subject
 and operation with different arguments, schedule or build returns HTTP 409.
 
+### Voice fast path and detailed follow-up
+
+For voice interactions, treat the durable receipt as the spoken fast path and
+the run status as later detail. A Durable or Workflow tool returns
+`{"run_id":"…","state":"queued"}` immediately. A voice client can answer
+“Queued; I’ll bring back the result” and retain `run_id` as the response
+identity. It can call the generated `uf_status` MCP tool with that ID when the
+user asks for progress or when it is ready to explain the outcome. The tool
+returns the same authorized run status as `uf status` and `GET /runs/{id}`.
+
+When a local UI such as BotBoard Studio is connected, stage one pending review
+using the same `run_id`, current selection and a short title. After
+`uf_status`, update that review with the terminal state, result or error detail.
+Do not hold the initial voice turn open while work runs, and do not resubmit the
+Durable or Workflow operation to retrieve its result. Reuse the run ID so
+reconnects and retries can find the same review. Keep the durable run as the
+source of truth; the UI review is a compact, inspectable presentation of it.
+
 - **Schedule** with `uf run later --units 3 --price 4 --key order-18 --at $(($(date +%s)+30))`.
   This schedules one run. Start `uf worker` in the same project to process it when due.
   HTTP uses `X-UF-Run-At` in Unix seconds. Public scheduled tools use
