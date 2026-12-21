@@ -1,1 +1,1 @@
-{"format":0,"operation_id":"3710929550a031f99a30d1e6c41abc6b","expected_board":"a8535954646931be4735a28c02bdb4b830c5baf5","observed_at":1797889336,"request":{"args":["agent","register","uf","acceptance","Recollect acceptance","--model","GPT-6"],"attached":[]}}
+{"format":0,"operation_id":"f0158529de0e532b7adda0d368dcd158","expected_board":"6d30d1875d4788f6d0c674659509bcc65531c8f7","observed_at":1797889336,"request":{"args":["agent","register","uf","review","Recollect contract review","--model","GPT-6"],"attached":[]}}
