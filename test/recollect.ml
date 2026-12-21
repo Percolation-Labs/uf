@@ -166,6 +166,8 @@ let main () =
     ~finally:(fun () -> List.iter (fun (k, v) -> env k v) saved)
     (fun () ->
       with_project ~db:true "events" (fun () ->
+          write "functions.ml" (read (root ^ "/examples/recollect/functions.ml"));
+          build ();
           write "functions.ml" (fixture_source ());
           build ();
           login ();
