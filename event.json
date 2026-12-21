@@ -1,1 +1,1 @@
-{"format":0,"operation_id":"4028804d3da2fc34ecb38e4c38c49e96","expected_board":"6586dfef3fbb67b5af5db03d2b0d03efa6b7d47d","observed_at":1797889388,"request":{"args":["agent","register","uf","adapter","Recollect typed topic adapter","--model","GPT-6"],"attached":[]}}
+{"format":0,"operation_id":"76f9fd5756919da8d0b81e056546a1c0","expected_board":"244695690c72f38cb914972ac1a531cffe4abcb0","observed_at":1797889393,"request":{"args":["claim","uf","recollect-adapter","adapter"],"attached":[]}}
