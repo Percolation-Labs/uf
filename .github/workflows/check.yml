@@ -42,6 +42,10 @@ jobs:
           done
       - name: Database-backed execution and visibility
         run: |
+          result=0
           for test in execution visibility workflows events pipelines queues telemetry; do
-            opam exec -- uv run "test/$test.py"
+            echo "::group::$test"
+            opam exec -- uv run "test/$test.py" || result=1
+            echo "::endgroup::"
           done
+          exit "$result"
