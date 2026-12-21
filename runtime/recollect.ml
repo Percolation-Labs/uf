@@ -151,5 +151,5 @@ let record ?entity_type ?(valid_to = fun _ -> None) topic ~key ~valid_from value
       invalid "invalid configuration, mapping or encoded payload"
   in
   match prepared with
-  | Error _ as error -> Lwt.return error
+  | Error error -> Lwt.return (Error error)
   | Ok (uri, headers, request_id, body) -> send uri headers request_id body
