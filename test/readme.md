@@ -4,6 +4,13 @@ The core test harness and fixtures are OCaml. They build disposable UF projects
 and test observable behavior through the CLI, HTTP, MCP, gRPC and PostgreSQL.
 No Node or Python is required for the core gate.
 
+The optional Recollect adapter suite uses Docker and a Recollect executable
+supporting request-bound append receipts. Set `UF_RECOLLECT_BIN` to that binary
+(or put `recollectd` on PATH), then run `./test/run recollect`. It starts an
+isolated destination and exercises real topic delivery, commit-before-response
+loss, automatic/manual retries, conflicts and malformed acknowledgements. The
+ordinary test groups do not require Recollect.
+
 After `./uf setup`, use the same opam switch and install `protoc` and OpenSSL:
 
 ```sh

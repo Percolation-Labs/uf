@@ -90,6 +90,7 @@ UF is available under the [MIT License](license).
 - [Share grants and resource limits or connect an OIDC issuer](docs/access.md)
 - [Run background jobs and recover workflows](docs/execution.md)
 - [Submit to topics and run a server consumer pool](docs/events.md)
+- [Retain typed topic deliveries in Recollect](docs/recollect.md)
 - [Expose PostgreSQL functions through PostgREST](docs/postgrest.md)
 
 See the [design notes](design.md) and [runtime guidance](runtime/best-practices.md)

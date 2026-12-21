@@ -19,6 +19,9 @@ let () =
   | [ _; "events" ] ->
       Events.main ();
       print_endline "PASS events"
+  | [ _; "recollect" ] ->
+      Recollect.main ();
+      print_endline "PASS recollect"
   | [ _; "policies" ] ->
       Policies.main ();
       print_endline "PASS policies"

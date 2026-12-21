@@ -35,6 +35,10 @@ adapter for a real external ledger.
 inside the server process. Existing `uf worker` processes can consume the same
 queue concurrently. There is no separate event router or broker to run.
 
+To retain typed publications as entity history, use the
+[Recollect subscriber adapter](recollect.md). It reuses these delivery jobs and
+their retry identity rather than introducing another queue.
+
 ## Typed declarations
 
 ```ocaml

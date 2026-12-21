@@ -241,7 +241,9 @@ let once ~continuous () =
           (fun () ->
             let* outcome, value =
               Lwt.catch
-                (fun () -> execute entries root job)
+                (fun () ->
+                  Topic_delivery.with_job ~subscription:root.subscription job
+                    (fun () -> execute entries root job))
                 (function
                   | Limits.Busy -> Lwt.return ("busy", `Null)
                   | Remote.Rpc 413 -> Lwt.return ("rejected_input", `Null)
