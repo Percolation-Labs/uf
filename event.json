@@ -1,1 +1,1 @@
-{"format":0,"operation_id":"94c591338c28c10be8f983fde622fc4b","expected_board":"48eec784b16a17973a9c63305a1cf541fea6c972","observed_at":1797877428,"request":{"args":["agent","register","uf","versions","Build identity"],"attached":[]}}
+{"format":0,"operation_id":"56fb8bd8157afde958430ee23e2c6055","expected_board":"e2ff554b432c5a853e3deb9b71a05d9b454c0bf3","observed_at":1797877428,"request":{"args":["claim","uf","version-build-tag","versions"],"attached":[]}}
