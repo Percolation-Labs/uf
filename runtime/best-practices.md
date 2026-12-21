@@ -177,31 +177,32 @@ The next plan must include that completion. These are different failure cases.
 
 The [PostgreSQL example](../examples/platform/platform.sql) locks the parent
 before a task transition and records each state change in the same transaction.
-The [workflow test](../test/workflows.py) exercises these races. Microsoft's
+The [workflow test](../test/workflows.ml) exercises these races. Microsoft's
 [pg_durable](https://github.com/microsoft/pg_durable) provides a useful comparison
 for checkpointing and parallel work. UF runs OCaml steps in its own workers.
 
 ## 6. Verify every change at the failure boundary
 
 Run these from the repository root after setting up the OCaml switch.
-Install Node and TypeScript (`tsc` on PATH) for generated-client checks,
-`uv` for the Python test environments, and Docker Compose for database suites.
+The core checks use OCaml, `protoc` and OpenSSL. Database suites also need Docker
+Compose. Run `./test/run local` or `./test/run integration`; `./test/run` runs both.
+The [test guide](../test/readme.md) explains the coverage and pruning decisions.
 The [CI workflow](../.github/workflows/check.yml) records the selected tool versions.
-Python here is an independent test client. The shipped CLI and runtime use OCaml.
+TypeScript and desktop consumers are optional examples, outside the core gate.
 
 | Check | Evidence |
 | --- | --- |
-| `./uf --version` then `UF_BIN="$PWD/_build/uf-bootstrap" test/native.sh` | Clean project, no Python on PATH, build, call, check and diff |
-| `python3 test/policies.py` | Cumulative grants, exposure, pool contention, streaming, timeout retention, invalid overrides, mounted defaults and startup drift |
-| `python3 test/hardening.py` | Dropped connection, HTTP 503, stale finish, shutdown during finish, permanent refusal, malformed input, chunked overflow, interrupted stream, saturation, recovery and a real 30-second timeout |
-| `uv run test/events.py` with Docker | Publication deduplication, lane ordering, atomic output completion, competing pools and revocation |
-| `uv run test/workflows.py` with Docker | Typed wiring, bounded parallel maps, strict and partial joins, retry fencing, concurrent planning, fallback and revocation |
-| `uv run test/execution.py` with Docker | 100 submissions across eight callers, competing workers, lease recovery, revocation, checkpoints, retry budget and trace redaction against the platform fixture |
-| `uv run test/grpc_limits.py` | gRPC byte limits, synchronous policy rejection, saturation before handler effects and recovery |
-| `uv run test/visibility.py` with Docker | Protocol profiles, anonymous discovery and authenticated visibility across HTTP, MCP and gRPC |
-| `uv run test/protocols.py` | Protobuf identities across reordering, removal and type changes; setup diagnostics |
-| `uv run test/contracts.py` and `uv run test/check.py` | Generated client, typed errors, local, HTTP and MCP behavior |
-| `uv run test/oidc.py` and `python3 test/keycloak.py` with Docker | Key rotation, issuer, audience, token lifetime and real issuer integration |
+| `./uf --version` then `UF_BIN="$PWD/_build/uf-bootstrap" test/native.sh` | Clean project, no Python or Node on PATH, build, call, check and diff |
+| `./test/run policies` | Cumulative grants, exposure, pool contention, streaming, timeout retention, invalid overrides, mounted defaults and startup drift |
+| `./test/run limits` | Dropped connection, HTTP 503, stale finish, shutdown during finish, permanent refusal, malformed input, fixed/chunked body overflow, interrupted stream, saturation, recovery and a real 30-second timeout |
+| `./test/run events` with Docker | Publication deduplication, lane ordering, atomic output completion, competing pools and revocation |
+| `./test/run workflows` with Docker | Typed wiring, bounded parallel maps, strict and partial joins, retry fencing, concurrent planning, fallback and revocation |
+| `./test/run execution` with Docker | 16 concurrent submissions, competing workers, lease recovery, revocation, checkpoints, retry budget and deployment compatibility against the platform fixture |
+| `./test/run grpc` | gRPC byte limits, synchronous policy rejection, saturation before handler effects and recovery |
+| `./test/run visibility` with Docker | Protocol profiles, anonymous discovery and authenticated visibility across HTTP, MCP and gRPC |
+| `./test/run contracts` | Startup, development reload, CLI collisions, protobuf identities and compatibility |
+| `./test/run execution` | Separately compiled OCaml consumer and typed deferred outcomes |
+| `./test/run oidc` and `./test/run keycloak` with Docker | Key rotation, issuer, audience, token lifetime and real issuer integration |
 
 For each new failure, write the smallest reproducer, assert the observable
 outcome and verify that the next valid call succeeds. Update this table and

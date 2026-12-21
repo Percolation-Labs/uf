@@ -113,3 +113,6 @@ See [pure pipelines](docs/events.md#pure-pipelines).
 
 Durable functions and workflow tasks can select a worker queue with `[@@queue "cpu"]`.
 See [queue dispatch and KEDA metrics](docs/queues.md) and [automatic OpenTelemetry traces](docs/telemetry.md).
+
+Core checks: `./test/run local`, or `./test/run integration` with Docker.
+The [test guide](test/readme.md) describes the OCaml suites and optional client examples.

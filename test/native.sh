@@ -1,5 +1,5 @@
 #!/bin/sh
-# Exercise an installed UF with a fresh driver cache and no Python on PATH.
+# Exercise an installed UF with a fresh driver cache and no Python or Node on PATH.
 set -eu
 uf_bin=$(command -v "${UF_BIN:-uf}")
 tmp=$(mktemp -d)
@@ -14,8 +14,8 @@ for tool in opam sh env cc gcc clang ld ar as ranlib xcrun uname git make pkg-co
 done
 export PATH="$tmp/bin" XDG_CACHE_HOME="$tmp/cache"
 cd "$tmp"
-if command -v python || command -v python3; then exit 1; fi
-opam exec -- sh -c 'if command -v python || command -v python3; then exit 1; fi'
+if command -v python || command -v python3 || command -v node; then exit 1; fi
+opam exec -- sh -c 'if command -v python || command -v python3 || command -v node; then exit 1; fi'
 "$uf_bin" init --orders orders
 cd orders
 "$uf_bin" build

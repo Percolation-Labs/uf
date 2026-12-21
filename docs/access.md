@@ -172,7 +172,7 @@ Generate a client from `.uf/discovery.proto` with the same compiler used for
 is disabled.
 
 Run the real transport and grant-revocation checks with
-`uv run test/visibility.py`. They use disposable Docker containers and also
+`./test/run visibility`. They use disposable Docker containers and also
 exercise profiles inherited by modules, protocol-specific durable operations,
 generated contracts and clients, and the default-deny discovery setting.
 
@@ -218,6 +218,6 @@ playground. Use your secret manager to set the environment variable.
   lock and build operations against such a mount. The included database
   demos use local credentials. The demo durable queue requires local auth.
 
-Run `python3 test/keycloak.py` from the checkout with Docker to issue and use
-a real service account token in a temporary realm. Run `uv run test/oidc.py`
+Run `./test/run keycloak` from the checkout with Docker to issue and use
+a real service account token in a temporary realm. Run `./test/run oidc`
 for local key rotation and rejection cases.

@@ -71,8 +71,8 @@ uf --version
 If Homebrew asks for trust, review <a href="Formula/uf.rb">the formula</a>, then run
 <code>brew trust --formula percolation-labs/uf/uf</code> and retry the install.</p>
 <p>The CLI, build driver and application server run as native OCaml executables.
-UF uses opam and Dune to build projects. Python is only used by the repository's
-independent integration tests.
+UF uses opam and Dune to build projects and run its OCaml integration tests.
+TypeScript and desktop consumers are optional examples.
 Use an active opam switch (tested on OCaml 5.4.1).
 If you are new to opam, run <code>opam init --bare</code> and
 <code>opam switch create uf-demo 5.4.1</code> first.</p>
@@ -442,7 +442,7 @@ For streams and deferred operations, keep the existing string error type.</p>
 <code>(status, body)</code> in Lwt for a function with typed errors. Match a failure
 with <code>Error (`Domain (Insufficient_stock sku))</code>. Other failures are tagged
 <code>Decode</code> or <code>Http</code>. Functions with string errors keep the body-only callback.
-See the <a href="test/contracts.py">compiled consumer test</a>.</p>
+See the <a href="test/contracts.ml">compiled consumer test</a>.</p>
 <h2 id="connect-keycloak-or-another-oidc-issuer">Connect Keycloak or another OIDC issuer</h2>
 <p>UF verifies bearer access tokens. Your provider handles login, consent,
 token issuance and renewal. With a Keycloak realm named <code>shop</code>, configure
@@ -481,8 +481,8 @@ playground. Use your secret manager to set the environment variable.
   lock and build operations against such a mount. The included database
   demos use local credentials. The demo durable queue requires local auth.</li>
 </ul>
-<p>Run <code>python3 test/keycloak.py</code> from the checkout with Docker to issue and use
-a real service account token in a temporary realm. Run <code>uv run test/oidc.py</code>
+<p>Run <code>./test/run keycloak</code> from the checkout with Docker to issue and use
+a real service account token in a temporary realm. Run <code>./test/run oidc</code>
 for local key rotation and rejection cases.</p>
 <h2 id="develop-and-check-compatibility">Develop and check compatibility</h2>
 <p><code>uf dev</code> watches <code>functions.ml</code>, <code>policies.ml</code>, <code>uf.json</code>, <code>uf.lock</code> and <code>requests.json</code>.
@@ -503,8 +503,8 @@ cannot detect changes to handler behavior, issuer settings or database grants.</
 <p><code>uf check</code> replays <a href="examples/orders/checks.json">shared examples</a> and removes
 each required top-level input in turn to verify HTTP validation. Use
 <code>"expected"</code> for a successful result or <code>"error"</code> for the inner business error
-object. Run <code>uv run test/contracts.py</code> to exercise a separate compiled OCaml
-client, the watcher and the compatibility check.</p>
+object. Run <code>./test/run contracts</code> for watcher and compatibility checks.
+Run <code>./test/run execution</code> with Docker for the compiled OCaml consumer.</p>
 <h2 id="run-locally-then-serve-the-same-build">Run locally, then serve the same build</h2>
 <p>An asynchronous function keeps its OCaml signature. UF recognizes <code>Lwt.t</code>
 and waits for the result in each adapter. You write one function and one
@@ -759,9 +759,9 @@ ordered array. For deferred work, supply <code>key</code> and, when scheduled, <
 instead of <code>expected</code>. UF compares run IDs. Test the eventual business
 result once in your worker tests. These calls are real. Use test data
 because immediate handlers can run up to three times per example.</p>
-<p>Keep domain edge cases in OCaml. UF's <a href="test/execution.py">runtime suite</a>
+<p>Keep domain edge cases in OCaml. UF's <a href="test/execution.ml">runtime suite</a>
 covers transport mapping, authorization, replay, leases and checkpoints.
-Run it with <code>uv run test/execution.py</code> and Docker. Add application tests
+Run it with <code>./test/run execution</code> and Docker. Add application tests
 for your own grant rules, effects and workflow recovery boundaries.</p>
 <h2 id="optional-model-and-tracing">Optional model and tracing</h2>
 <p>Mark an immediate public function with <code>[@@agent]</code> to let a local model
@@ -1071,9 +1071,9 @@ and a <code>~submit</code> callback with <code>~key</code> and optional scheduli
 </tbody>
 </table>
 <p>Stop the server with Ctrl-C. Run <code>docker compose -p uf-bank down</code> to remove
-the disposable bank containers. For tests, run <code>uv run test/check.py</code> in the
-source checkout. Add <code>--bank</code> only against this checkout's seeded test
-database. It temporarily removes and restores a grant.</p>
+the disposable bank containers. For tests, run <code>./test/run contracts</code> in the
+source checkout. <code>./test/run integration</code> creates disposable databases
+and exercises grant revocation without touching the bank demo.</p>
 <h2>Example references</h2>
 <ul>
 <li><a href="examples/orders/reference.html">Orders</a> · Nested inputs, optional fields and business errors</li>

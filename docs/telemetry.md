@@ -77,7 +77,7 @@ and build. It samples every 15 seconds, or once with `--once`. Gauges are
 These are metrics, separate from traces. External scaling is described in
 [queue placement](queues.md); it is not part of the tracing runtime.
 
-`test/telemetry.py` uses an OTLP HTTP receiver and checks context across HTTP,
+`test/telemetry.ml` uses an OTLP HTTP receiver and checks context across HTTP,
 MCP, gRPC, persisted topic chains, DAG joins and retries; it also checks sampling,
 redaction, metric snapshots and that an unavailable collector does not fail work.
 The payload format follows the [OTLP JSON specification](https://opentelemetry.io/docs/specs/otlp/),

@@ -252,7 +252,7 @@ uses the same durable core, but direct topic subscriptions currently require
 `Durable` functions and cannot target a `let%workflow` declaration. Arbitrary
 remote child-job submission and awaiting its result is not a workflow primitive.
 
-`test/workflows.py` checks process handoff explicitly: a three-stage chain
+`test/workflows.ml` checks process handoff explicitly: a three-stage chain
 records three different worker names and process IDs. It also runs three
 competing worker processes on a six-item map with width two, holds the first
 two tasks at a test barrier, checks that the other four remain queued and the

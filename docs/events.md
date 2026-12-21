@@ -164,7 +164,7 @@ repeat that effect. Deduplicate using the application event identity or reconcil
 it before retrying; a database completion transaction cannot make a remote API
 exactly once.
 
-Run `uv run test/events.py` with Docker to exercise these contracts. The existing
+Run `./test/run events` with Docker to exercise these contracts. The existing
 execution, workflow and hardening suites continue to cover the shared core.
 
 
@@ -231,5 +231,5 @@ a callback that violates the no-I/O contract can still have effects. Native code
 can call `Event_stream.preview pipeline json` to get a result containing the
 ordered output list. Use `uf serve --consumers N` for a listening consumer pool.
 
-Run `uv run test/pipelines.py` with Docker to check preview, typed composition,
+Run `./test/run pipelines` with Docker to check preview, typed composition,
 batch bounds, rollback, output order and repeated completion.

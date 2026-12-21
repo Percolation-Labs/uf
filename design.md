@@ -52,7 +52,7 @@ can implement against an agreed example while the handler is in progress.
 The test owner records the expected result independently of the handler.
 Once the declaration builds, compile the consumer with the generated
 client and replay the same examples against the adapters. The
-[consumer test](test/contracts.py) shows how to do both.
+[consumer test](test/contracts.ml) shows how to do both.
 
 For example, changing the stock error from a string payload to a record
 affects pattern matches, serialized errors and the generated client. Agree
@@ -80,8 +80,8 @@ catalog, generates the client and checks that it compiles. The [fixture
 runner](cli/verify.ml) uses the compiled application for local invocation
 and starts a temporary loopback server for HTTP and MCP checks.
 Run `test/native.sh` with an installed UF to exercise the CLI in an
-environment without Python on PATH. The Python integration clients under
-`test/` are excluded from the Homebrew installation.
+environment without Python or Node on PATH. The OCaml contract suites under
+`test/` are development-only and excluded from the Homebrew installation.
 
 ## One local contract
 

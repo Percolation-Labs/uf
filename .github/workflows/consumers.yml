@@ -1,0 +1,39 @@
+name: Optional consumers
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'runtime/client.ts'
+      - 'runtime/desktop.cjs'
+      - 'cli/typescript.ml'
+      - 'cli/desktop.ml'
+      - 'examples/platform/typescript-consumer/**'
+      - 'examples/desktop/**'
+      - '.github/workflows/consumers.yml'
+permissions:
+  contents: read
+jobs:
+  examples:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ocaml/setup-ocaml@v3
+        with:
+          ocaml-compiler: "5.4.1"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Example tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y protobuf-compiler unzip
+          npm install --global typescript@5.9.3
+      - name: UF dependencies
+        run: opam exec -- ./uf setup
+        env:
+          OPAMYES: "1"
+      - name: TypeScript consumer
+        run: examples/platform/typescript-consumer/run
+      - name: Desktop adapter
+        run: OPAMSWITCH="$(opam switch show)" node examples/desktop/check.mjs

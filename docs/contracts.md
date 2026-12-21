@@ -148,7 +148,7 @@ In the generated OCaml client, supply a `~post` callback that returns
 `(status, body)` in Lwt for a function with typed errors. Match a failure
 with ``Error (`Domain (Insufficient_stock sku))``. Other failures are tagged
 `Decode` or `Http`. Functions with string errors keep the body-only callback.
-See the [compiled consumer test](../test/contracts.py).
+See the [compiled consumer test](../test/contracts.ml).
 
 ## Develop and check compatibility
 
@@ -174,8 +174,8 @@ cannot detect changes to handler behavior, issuer settings or database grants.
 `uf check` replays [shared examples](../examples/orders/checks.json) and removes
 each required top-level input in turn to verify HTTP validation. Use
 `"expected"` for a successful result or `"error"` for the inner business error
-object. Run `uv run test/contracts.py` to exercise a separate compiled OCaml
-client, the watcher and the compatibility check.
+object. Run `./test/run contracts` for the watcher and compatibility checks.
+Run `./test/run execution` with Docker for the separate compiled OCaml consumer.
 
 ## Test the behavior once
 
@@ -192,10 +192,11 @@ instead of `expected`. UF compares run IDs. Worker tests should verify the
 typed terminal result and domain-error status. These calls are real. Use test data
 because immediate handlers can run up to three times per example.
 
-Keep domain edge cases in OCaml. UF's [runtime suite](../test/execution.py)
+Keep domain edge cases in OCaml. UF's [runtime suite](../test/execution.ml)
 covers transport mapping, authorization, replay, leases and checkpoints.
-Run it with `uv run test/execution.py`, Docker, Node and TypeScript (`tsc` on
-PATH, or set `UF_TSC` to its executable). Add application tests
+Run it with `./test/run execution` and Docker. The
+[TypeScript consumer](../examples/platform/typescript-consumer/readme.md) is a separate
+optional example. Add application tests
 for your own grant rules, effects and workflow recovery boundaries.
 
 ## Group functions and keep IDs stable
@@ -262,7 +263,7 @@ The first comparison checks protobuf identities, including removals. The
 catalog comparison still checks application compatibility: adding a required
 input can preserve protobuf encoding while breaking an old caller.
 `uf diff` is conservative and cannot prove compatibility of business behavior.
-`uv run test/protocols.py` checks old encoded requests and failed migrations.
+`./test/run contracts` checks old encoded requests and failed migrations.
 
 ## Use the generated TypeScript client
 

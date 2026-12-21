@@ -1,0 +1,3 @@
+(executable
+ (name main)
+ (libraries mirage-crypto-rng.unix unix str zip yojson lwt.unix cohttp-lwt-unix jose grpc-lwt h2-lwt-unix))

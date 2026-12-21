@@ -145,6 +145,6 @@ create the login, hold scaler passwords or call the Kubernetes API.
 Apply the current `platform.sql` and then `topics.sql` with workers stopped.
 The migration preserves existing jobs, defaults old rows to `default`, and
 keeps one-argument claims and older completion calls working. Queue placement
-is part of the frozen build contract. `test/queues.py` exercises dispatch,
+is part of the frozen build contract. `test/queues.ml` exercises dispatch,
 metrics, schedules, approvals, topic lanes, recovery and the read-only role.
 The KEDA manifest is an integration example; the test does not start Kubernetes.

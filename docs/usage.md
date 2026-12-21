@@ -44,8 +44,8 @@ use the same installation in any second terminal.
 ### Prepare the compiler and build
 
 The CLI, build driver and application server run as native OCaml executables.
-UF uses opam and Dune to build projects. Python is only used by the repository's
-independent integration tests.
+UF uses opam and Dune to build projects. Its core integration tests are also
+OCaml; TypeScript and desktop clients are separate optional examples.
 Use an active opam switch (tested on OCaml 5.4.1).
 If you do not have a switch yet:
 
@@ -287,6 +287,6 @@ and a `~submit` callback with `~key` and optional scheduling controls for jobs.
 | 502 | Check PostgREST availability and the declared output fields. |
 
 Stop the server with Ctrl-C. Run `docker compose -p uf-bank down` to remove
-the disposable bank containers. For tests, run `uv run test/check.py` in the
-source checkout. Add `--bank` only against this checkout's seeded test
-database. It temporarily removes and restores a grant.
+the disposable bank containers. For tests, run `./test/run contracts` in the
+source checkout. `./test/run integration` creates its own disposable databases
+and exercises grant revocation without touching the bank demo.
