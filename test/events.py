@@ -41,7 +41,7 @@ def drained():
 def server(consumers):
     address = port()
     proc = sp.Popen([UF,"serve","--port",str(address),"--consumers",str(consumers)],
-                    stdout=sp.DEVNULL,stderr=sp.DEVNULL)
+                    stdout=sp.DEVNULL)
     def ready():
         assert proc.poll() is None, "server exited"
         try:

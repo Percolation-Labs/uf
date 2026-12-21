@@ -7,7 +7,6 @@
 import json
 import os
 import shutil
-import socket
 import subprocess as sp
 import tempfile
 import threading
@@ -21,17 +20,12 @@ from typing import ClassVar
 
 import httpx
 import grpc
+from ports import free_pair as port
 from jsonschema import Draft202012Validator
 
 UF = os.environ.get("UF_BIN", str(Path(__file__).resolve().parents[1] / "uf"))
 PROJECT = "uf-test-" + uuid.uuid4().hex[:12]
 ORDER = {"units": 3, "price": 4}
-
-
-def port():
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        return sock.getsockname()[1]
 
 
 def cli(*cmd, body=None, deny=False):
@@ -511,7 +505,7 @@ def upgrades():
     assert status(ref)["result"] == status(workflow)["result"] == {"amount": 12}
     address = str(port())
     assert "OK PostgREST" in cli("doctor", "--port", address, "--postgrest", rest)
-    with sp.Popen([UF, "serve", "--port", address], stderr=sp.DEVNULL) as server:
+    with sp.Popen([UF, "serve", "--port", address]) as server:
         try:
             with httpx.Client(base_url="http://127.0.0.1:" + address,
                              headers={"Authorization": "Bearer " + os.environ["UF_TOKEN"]}) as http:
@@ -528,7 +522,7 @@ def upgrades():
     # Rename the output field: a C caller must not receive A's incompatible shape.
     source.write_text(before.replace("amount", "subtotal"))
     cli("build")
-    with sp.Popen([UF, "serve", "--port", address], stderr=sp.DEVNULL) as server:
+    with sp.Popen([UF, "serve", "--port", address]) as server:
         try:
             with httpx.Client(base_url="http://127.0.0.1:" + address,
                              headers={"Authorization": "Bearer " + os.environ["UF_TOKEN"]}) as http:
@@ -585,7 +579,7 @@ def exercise():
     assert "differs from expected" in cli("check", deny=True)
     address = str(port())
     assert "OK PostgREST" in cli("doctor", "--port", address, "--postgrest", rest)
-    with sp.Popen([UF, "serve", "--port", address], stderr=sp.DEVNULL) as server:
+    with sp.Popen([UF, "serve", "--port", address]) as server:
         try:
             with httpx.Client(
                 base_url="http://127.0.0.1:" + address,

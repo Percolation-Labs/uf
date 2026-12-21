@@ -4,7 +4,7 @@ import http.client
 import json
 import os
 import shutil
-import socket
+from ports import free_pair
 import subprocess as sp
 import tempfile
 import time
@@ -218,9 +218,7 @@ if __name__ == "__main__":
         cli("build")
         os.environ["UF_TOKEN"] = cli("token")
         cli("check")
-        with socket.socket() as sock:
-            sock.bind(("127.0.0.1", 0))
-            port = sock.getsockname()[1]
+        port = free_pair()
         with sp.Popen([UF, "serve", "--port", str(port)]) as proc:
             try:
                 wait(lambda: call("staff")[0] == 200)

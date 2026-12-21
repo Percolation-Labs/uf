@@ -3,6 +3,7 @@
 import json
 import os
 import socket
+from ports import free_pair
 import subprocess as sp
 import tempfile
 import time
@@ -90,9 +91,7 @@ def check():
                 and Path(".env").read_bytes().strip() not in body
             )
         archive.extract(ENTRY)
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        port = sock.getsockname()[1]
+    port = free_pair()
     server = sp.Popen([UF, "serve", "--port", str(port)])
     try:
         ready(server, port)

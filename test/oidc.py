@@ -6,7 +6,7 @@
 
 import json
 import os
-import socket
+from ports import free_pair
 import subprocess as sp
 import tempfile
 import threading
@@ -68,9 +68,7 @@ def exercise():
     sp.run([UF, "build"], check=True)
     assert not Path(".env").exists()
     sign = rotate("first")
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        port = str(sock.getsockname()[1])
+    port = str(free_pair())
     with (
         sp.Popen([UF, "serve", "--port", port], stderr=sp.DEVNULL) as child,
         httpx.Client(base_url="http://127.0.0.1:" + port) as http,

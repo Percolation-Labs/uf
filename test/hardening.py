@@ -5,7 +5,7 @@ import contextlib
 import http.client
 import json
 import os
-import socket
+from ports import free_pair
 import subprocess as sp
 import tempfile
 import threading
@@ -282,9 +282,7 @@ if __name__ == "__main__":
             "Authorization": "Bearer " + token,
             "Content-Type": "application/json",
         }
-        with socket.socket() as sock:
-            sock.bind(("127.0.0.1", 0))
-            port = sock.getsockname()[1]
+        port = free_pair()
         worker()
         with process("serve", "--port", str(port)):
             wait(ready)

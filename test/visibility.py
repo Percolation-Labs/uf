@@ -37,7 +37,7 @@ def expect_grpc_error(call, code):
 @contextlib.contextmanager
 def server():
     port = fixture.port()
-    with sp.Popen([UF, "serve", "--port", str(port)], stderr=sp.DEVNULL) as proc:
+    with sp.Popen([UF, "serve", "--port", str(port)]) as proc:
         try:
             with httpx.Client(base_url=f"http://127.0.0.1:{port}", timeout=10) as http:
                 for _ in range(100):

@@ -7,7 +7,7 @@
 import json
 import os
 import shutil
-import socket
+from ports import free_pair
 import subprocess as sp
 import tempfile
 import time
@@ -71,9 +71,7 @@ def exercise():
     catalog = Path(".uf/functions.json")
     saved = Path("before.json")
     shutil.copy(catalog, saved)
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        port = str(sock.getsockname()[1])
+    port = str(free_pair())
     with (
         sp.Popen([UF, "dev", "--port", port], stderr=sp.DEVNULL) as proc,
         httpx.Client(

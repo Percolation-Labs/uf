@@ -4,7 +4,7 @@
 """Runtime guidance §3: gRPC rejects oversized or unadmitted work before effects."""
 import os
 from pathlib import Path
-import socket
+from ports import free_pair
 import subprocess as sp
 import sys
 import tempfile
@@ -68,9 +68,7 @@ with tempfile.TemporaryDirectory() as tmp:
     sys.path.insert(0, str(Path.cwd()))
     import uf_pb2 as pb
 
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        port = sock.getsockname()[1]
+    port = free_pair()
     server = sp.Popen([UF, "serve", "--port", str(port)], stdout=sp.DEVNULL, stderr=sp.DEVNULL)
     try:
         with grpc.insecure_channel(f"127.0.0.1:{port + 1}", options=[

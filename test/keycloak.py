@@ -3,7 +3,7 @@
 import json
 import os
 import secrets
-import socket
+from ports import free_pair as port
 import subprocess as sp
 import tempfile
 import time
@@ -13,12 +13,6 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 UF = str(Path(__file__).resolve().parents[1] / "uf")
-
-
-def port():
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
 
 
 def wait(url):
