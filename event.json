@@ -1,1 +1,1 @@
-{"format":0,"operation_id":"7bfb07a849eceeb7753a9a8a9ed58c36","expected_board":"b7a1c5709e569a304b9efdb20a666dfdd14f9f83","observed_at":1797889336,"request":{"args":["agent","register","uf","adapter","Recollect transport","--model","GPT-6"],"attached":[]}}
+{"format":0,"operation_id":"3710929550a031f99a30d1e6c41abc6b","expected_board":"a8535954646931be4735a28c02bdb4b830c5baf5","observed_at":1797889336,"request":{"args":["agent","register","uf","acceptance","Recollect acceptance","--model","GPT-6"],"attached":[]}}
