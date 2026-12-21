@@ -2,6 +2,15 @@ Start with a schematic. Agree the design on bb before writing code or tests.
 
 ## First steps
 
+For a fresh clone, restore the existing board branch before running BB commands:
+
+```sh
+git show-ref --verify --quiet refs/heads/botboard || git fetch origin botboard:refs/heads/botboard
+```
+
+The board history lives on that branch; `.botboard/` holds versioned project
+configuration. Do not run `bb init` to replace an existing remote board.
+
 1. Read .botboard/bundle/skills/work.md first.
 2. Run `bb board status`, then `bb agent guide PROJECT AGENT` using your
    registered IDs.
