@@ -628,5 +628,8 @@ if __name__ == "__main__":
         try:
             compose("up", "-d", "--wait")
             exercise()
+        except Exception:
+            print(compose("logs", "--no-color", "--tail", "100"), flush=True)
+            raise
         finally:
             compose("down", "-v")
