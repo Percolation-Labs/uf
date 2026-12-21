@@ -27,6 +27,8 @@ jobs:
           sudo apt-get install -y protobuf-compiler
           python -m pip install uv==0.10.3
           npm install --global typescript@5.9.3
+      - name: Keep the compiler switch across temporary test directories
+        run: echo "OPAMSWITCH=$(opam switch show)" >> "$GITHUB_ENV"
       - name: Runtime and driver dependencies
         run: opam exec -- ./uf setup
         env:

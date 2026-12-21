@@ -101,6 +101,8 @@ class Backend(BaseHTTPRequestHandler):
             elif Backend.claims in (2, 3):
                 body = {
                     "operation": "estimate",
+                    "attempt": 1,
+                    "context": {},
                     "lease": "lease",
                     "step": 0,
                     "run_id": str(Backend.claims),
