@@ -13,7 +13,9 @@ the existing durable worker; there is no second queue or scheduler.
 
 `Recollect.record` accepts any typed topic plus pure entity-key and valid-time
 mappings. Its asynchronous handler returns `(unit, string) result Lwt.t`.
-Successful completion requires a validated committed receipt from Recollect.
+Successful completion requires a validated committed receipt from Recollect,
+including an exact echo of the submitted `request_id`. Use a server supporting
+that receipt field; an older server's incomplete response cannot complete a job.
 The payload is the topic codec's JSON, serialized with stable object-key order.
 The entity type defaults to the topic name; the interval is half-open.
 
@@ -22,6 +24,9 @@ context, never from user payload. The configured namespace, subscription and
 publication ID form one unambiguous request identity. Retries, lease changes
 and worker restarts preserve it. The topic descriptor must match the subscribed
 operation. Direct calls and ordinary non-delivery jobs cannot use this sink.
+The subscriber must return or await the adapter's promise: detached sends are
+outside the durable completion guarantee. Context is trusted runtime provenance,
+not a sandbox for untrusted application code.
 
 Use a stable, deployment-specific `UF_RECOLLECT_NAMESPACE` and server-only
 `UF_RECOLLECT_URL`. An optional `UF_RECOLLECT_TOKEN` supplies a bearer credential

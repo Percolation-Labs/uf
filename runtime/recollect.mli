@@ -26,7 +26,8 @@ val record :
     Half-open intervals require valid_to > valid_from when provided.
 
     Success requires HTTP 200 with a well-formed committed receipt, including
-    nonempty lineage/stream and positive epoch/LSN/revision. Network failures,
+    nonempty lineage/stream, positive epoch/LSN/revision and an exact echoed
+    request_id. Recollect must support request-bound append receipts. Network failures,
     timeouts, 429, 5xx and malformed receipts raise Remote.Rpc for existing job
     retry handling. Configuration/context errors and permanent HTTP failures
     return Error. Responses and requests are bounded by the shared Limits
