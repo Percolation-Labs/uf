@@ -68,16 +68,16 @@ let delivery topic =
         invalid "delivery identity is invalid"
       else Ok context
 
+let identity prefix parts =
+  prefix ^ Yojson.Safe.to_string (`List (List.map (fun s -> `String s) parts))
+
 let request namespace context entity_type topic key valid_from valid_to value =
-  let request_id =
-    "uf-recollect:v1:"
-    ^ Yojson.Safe.to_string
-        (`List
-           (List.map
-              (fun s -> `String s)
-              [ namespace; context.Topic_delivery.subscription; context.event_id ]))
-  in
-  let entity_type = Option.value ~default:(Topic.descriptor topic).name entity_type in
+  let subscription = context.Topic_delivery.subscription in
+  let request_id = identity "uf-recollect:v1:" [ namespace; subscription; context.event_id ] in
+  let author = identity "uf-subscription:v1:" [ namespace; subscription ] in
+  let descriptor = Topic.descriptor topic in
+  let schema = Printf.sprintf "uf.topic:%s@%d" descriptor.name descriptor.version in
+  let entity_type = Option.value ~default:descriptor.name entity_type in
   let key = key value and first = valid_from value and last = valid_to value in
   if not (text entity_type && text key) then invalid "entity type and key must be nonempty text"
   else if Option.fold ~none:false ~some:(fun last -> last <= first) last then
@@ -88,6 +88,8 @@ let request namespace context entity_type topic key valid_from valid_to value =
     let fields =
       [
         ("request_id", `String request_id);
+        ("schema", `String schema);
+        ("author", `String author);
         ("entity_type", `String entity_type);
         ("key", `String key);
         ("valid_from_ms", integer first);

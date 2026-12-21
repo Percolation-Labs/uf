@@ -20,6 +20,10 @@ val record :
     URL's /v1/append path. URL credentials, query strings and fragments are refused. No redirects
     are followed.
 
+    Each record declares its schema identity as [uf.topic:NAME@VERSION] from the delivery's topic
+    descriptor and its author as the namespace and subscription, encoded without ambiguity. No read
+    basis is declared.
+
     The request identity encodes namespace, subscription and event ID without ambiguity. Redelivery
     retains that identity; changing the mappings or namespace changes the intended storage contract
     and requires coordination. Half-open intervals require valid_to > valid_from when provided.

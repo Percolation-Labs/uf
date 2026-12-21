@@ -43,7 +43,7 @@ include that field in the topic type, using a new wire contract when necessary.
 ## Run it
 
 Start a Recollect HTTP server separately. It must support the `request_id` field
-on committed append receipts. For a fresh UF project, run `uf init --events
+on committed append receipts and record provenance (`schema` and `author`). For a fresh UF project, run `uf init --events
 memory-demo`, replace its `functions.ml` with the example, and append the
 [example grants](../examples/recollect/grants.sql) to `init.sql` before creating
 the database. Then run from that project directory:
@@ -92,6 +92,10 @@ including an exact echo of the submitted `request_id`. Use a server supporting
 that receipt field; an older server's incomplete response cannot complete a job.
 The payload is the topic codec's JSON, serialized with stable object-key order.
 The entity type defaults to the topic name; the interval is half-open.
+Each record names its schema as `uf.topic:NAME@VERSION` from the topic
+descriptor and its author as the sink namespace and subscription, so history
+shows which contract and which subscriber asserted it. An older server accepts
+these appends but discards both fields, so use one that records provenance.
 
 The adapter obtains the publication ID and subscription from trusted worker
 context, never from user payload. The configured namespace, subscription and

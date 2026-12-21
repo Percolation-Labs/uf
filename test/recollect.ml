@@ -91,6 +91,10 @@ let lost_response base mode requests =
   eq (field last "valid_from_ms") (`Int 900);
   has (string last "request_id") "acceptance-sink";
   has (string last "request_id") "memory.readings";
+  eq (field last "schema") (`String "uf.topic:sensors.readings@1");
+  eq (field last "author") (field first "author");
+  has (string last "author") "acceptance-sink";
+  has (string last "author") "memory.readings";
   assert (field (json (string last "payload")) "request_id" = `Null);
   ignore (publish "lost");
   assert (work () = `Assoc []);
