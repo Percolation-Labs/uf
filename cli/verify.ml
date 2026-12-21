@@ -132,12 +132,26 @@ let missing base token entry case =
     (member "input" entry |> member "required" |> strings))
 
 let port () =
-  let fd = Unix.socket Unix.PF_INET Unix.SOCK_STREAM 0 in
-  Fun.protect
-    ~finally:(fun () -> Unix.close fd)
-    (fun () ->
-      Unix.bind fd (Unix.ADDR_INET (Unix.inet_addr_loopback, 0));
-      match Unix.getsockname fd with Unix.ADDR_INET (_, p) -> string_of_int p | _ -> assert false)
+  let with_socket f =
+    let fd = Unix.socket Unix.PF_INET Unix.SOCK_STREAM 0 in
+    Fun.protect ~finally:(fun () -> Unix.close fd) (fun () -> f fd)
+  in
+  let rec choose remaining =
+    if remaining = 0 then failwith "no available HTTP/gRPC port pair";
+    let candidate = with_socket (fun http ->
+        Unix.bind http (Unix.ADDR_INET (Unix.inet_addr_loopback, 0));
+        match Unix.getsockname http with
+        | Unix.ADDR_INET (_, p) when p < 65535 ->
+            with_socket (fun grpc ->
+                try
+                  Unix.bind grpc (Unix.ADDR_INET (Unix.inet_addr_loopback, p + 1));
+                  Some p
+                with Unix.Unix_error (Unix.EADDRINUSE, _, _) -> None)
+        | _ -> None)
+    in
+    match candidate with Some p -> string_of_int p | None -> choose (remaining - 1)
+  in
+  choose 100
 
 let run () =
   let token = Config.bearer () and p = port () in
