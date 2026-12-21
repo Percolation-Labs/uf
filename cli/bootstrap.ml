@@ -34,7 +34,9 @@ let init kind dest =
         | ("events" | "pipelines"), "init.sql" -> read "platform" file ^ "\n" ^ read kind "grants.sql"
         | _ -> read kind file
       in
-      Out_channel.with_open_bin (dest / file) (fun out -> output_string out data))
+      Out_channel.with_open_bin (dest / file) (fun out -> output_string out data);
+      (* PostgreSQL reads these non-secret bind mounts as a different uid. *)
+      if Filename.check_suffix file ".sql" then Unix.chmod (dest / file) 0o644)
     ("functions.ml" :: extra);
   Out_channel.with_open_text (dest / ".gitignore") (fun out -> output_string out ".uf/\n.env\n")
 

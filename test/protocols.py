@@ -59,6 +59,14 @@ with tempfile.TemporaryDirectory() as directory:
                      env={**os.environ, "PATH": "/usr/bin:/bin"}, capture_output=True, text=True)
     assert missing.returncode == 1 and "FAIL opam switch" in missing.stdout
     assert not Path(".env").exists()
+    # Container postgres runs as another uid; SQL is public template data,
+    # while the project directory and generated credentials remain private.
+    sp.run([UF, "init", "--platform", "private"], umask=0o077, check=True)
+    for sql in Path("private").glob("*.sql"):
+        assert sql.stat().st_mode & 0o777 == 0o644, sql
+    assert Path("private").stat().st_mode & 0o777 == 0o700
+    sp.run([UF, "key"], cwd="private", umask=0o077, check=True, stdout=sp.DEVNULL)
+    assert Path("private/.env").stat().st_mode & 0o777 == 0o600
     run("init", "--orders", "demo")
     os.chdir("demo")
     run("build")
