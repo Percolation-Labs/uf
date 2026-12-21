@@ -54,7 +54,7 @@ let stop pid =
     (try Unix.kill pid Sys.sigterm with Unix.Unix_error (Unix.ESRCH, _, _) -> ());
     ignore (wait pid))
 
-let capture ?(error = false) ?(env = Unix.environment ()) ?(input = Unix.stdin) args =
+let capture ?(propagate = false) ?(error = false) ?(env = Unix.environment ()) ?(input = Unix.stdin) args =
   let rd, wr = Unix.pipe ~cloexec:true () in
   let pid =
     Fun.protect
@@ -63,7 +63,10 @@ let capture ?(error = false) ?(env = Unix.environment ()) ?(input = Unix.stdin) 
   in
   let ic = Unix.in_channel_of_descr rd in
   let data = Fun.protect ~finally:(fun () -> close_in ic) (fun () -> In_channel.input_all ic) in
-  if wait pid <> if error then 1 else 0 then fail "unexpected exit status from %s" (List.hd args);
+  let status = wait pid in
+  if status <> (if error then 1 else 0) then (
+    if propagate then exit status;
+    fail "unexpected exit status from %s" (List.hd args));
   data
 
 let with_input body f =

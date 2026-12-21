@@ -13,6 +13,7 @@ let consumer () =
 
 let smoke () =
   with_project "" (fun () ->
+      save "uf.json" (json {|{"anonymous_discovery":["http","mcp","grpc"]}|});
       build ();
       login ();
       let body = json {|{"total":100,"people":3}|}
@@ -22,6 +23,13 @@ let smoke () =
           eq (result (post base "split" body)) expected;
           eq (field (field (tool base "split" body) "result") "structuredContent") expected;
           assert (code (post base "split" (json {|{"total":1,"people":0}|})) = 422));
+      has (cli ~deny:true [ "preview"; "split"; "{} " ]) "--input JSON";
+      save "requests.json" (json {|{"split":{"obsolete":true}}|});
+      let diagnostic = cli ~deny:true [ "build" ] in
+      has diagnostic "uf: Invalid input example in requests.json";
+      assert (
+        (not (contains diagnostic "Fatal error")) && not (contains diagnostic "unexpected exit"));
+      Sys.remove "requests.json";
       let original = read "functions.ml" in
       List.iter
         (fun name ->
@@ -130,6 +138,15 @@ let orders () =
 
 let diagnostics () =
   with_project "platform" (fun () ->
+      Unix.mkdir "existing" 0o700;
+      write "existing/.gitignore" "keep-me";
+      write "existing/board" "existing project";
+      ignore (cli [ "init"; "existing" ]);
+      assert (read "existing/.gitignore" = "keep-me\n.uf/\n.env\n");
+      assert (read "existing/board" = "existing project");
+      let source = read "existing/functions.ml" in
+      has (cli ~deny:true [ "init"; "existing" ]) "Refusing to overwrite";
+      assert (read "existing/functions.ml" = source);
       let socket = Unix.socket Unix.PF_INET Unix.SOCK_STREAM 0 in
       Fun.protect
         ~finally:(fun () -> Unix.close socket)

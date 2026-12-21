@@ -22,6 +22,17 @@ brew install percolation-labs/uf/uf
 uf --version
 ```
 
+For checkout and PATH diagnostics, run `type -a uf` and `uf --build-info`.
+The latter prints the resolved executable, its digest and the source directory.
+`--version` identifies the release; it does not prove an installed copy contains
+unreleased checkout changes. If an older binary rejects a documented command,
+use the checkout's absolute `uf` path or upgrade the installed package.
+The executable digest identifies the bootstrap binary, not the entire source tree.
+
+`uf init .` can add a scaffold to an existing directory, including one initialized
+by BotBoard. It refuses existing scaffold filenames before writing anything and
+preserves existing `.gitignore` entries.
+
 For an existing installation, run `brew update` and `brew upgrade percolation-labs/uf/uf`.
 If Homebrew asks for trust, review [the formula](../Formula/uf.rb), then run
 `brew trust --formula percolation-labs/uf/uf` and retry the install.

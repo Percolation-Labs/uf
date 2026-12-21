@@ -68,7 +68,7 @@ let build offline =
   compile ();
   let binary = app / "_build/default/main.exe" in
   let catalog, api, tools, policies =
-    match capture [ binary; "build" ] |> String.split_on_char '\n' with
+    match capture ~propagate:true [ binary; "build" ] |> String.split_on_char '\n' with
     | [ a; b; c; p; "" ] -> (Json.from_string a, b, Json.from_string c, p)
     | _ -> failwith "Invalid build metadata"
   in
@@ -96,7 +96,7 @@ let build offline =
   write (app / "frozen.ml") (Printf.sprintf "let expected = Some %S\n" policies);
   write (app / "client.ml") client;
   compile ();
-  ignore (capture [ binary; "build" ]);
+  ignore (capture ~propagate:true [ binary; "build" ]);
   save ".uf/functions.json" catalog;
   save ".uf/events.json" (Json.from_string (capture [ binary; "event-manifest" ]));
   save ".uf/openapi.json" (Json.from_string api);

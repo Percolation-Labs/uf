@@ -49,7 +49,8 @@ let main = function
   | cmd :: args when List.mem cmd commands && help args -> usage cmd
   | "preview" :: args ->
       let flags, pos = simple ["--input"] args in
-      let name = match pos with [name] -> name | _ -> failwith "Expected one pipeline name" in
+      let name = match pos with [name] -> name | _ ->
+        failwith "Usage: uf preview NAME [--input JSON] (or read JSON from stdin)" in
       Option.iter (fun data -> with_input data (fun fd -> Unix.dup2 fd Unix.stdin))
         (List.assoc_opt "--input" flags);
       execute ["preview"; name]

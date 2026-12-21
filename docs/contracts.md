@@ -239,6 +239,12 @@ end
 
 ## Preserve protobuf identities
 
+Generated names currently capitalize the first character while retaining
+underscores: `validate_claim` produces `Validate_claimRequest` and the
+`SubmitValidate_claim` method. These names are part of the published contract.
+UF does not silently convert them to PascalCase on rebuild; that would rename
+methods and invalidate existing clients and lock scopes.
+
 `uf build` creates `uf-proto.lock` beside `functions.ml`. Commit it with the
 source. It records field, enum and domain-error numbers, including removed
 identities. Reordering declarations keeps the same wire encoding; additions

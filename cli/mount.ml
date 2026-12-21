@@ -76,7 +76,10 @@ let register buf rpc (name, settings) =
     (default "summary" n desc) n n n n n
 
 let generate ~offline ~update config =
-  if List.for_all (( = ) "auth") (names config) then "let base = \"\"\nlet functions _ = []\n"
+  if not (has "postgrest" config) then (
+    if has "mount" config || member "durable" config = `Bool true then
+      failwith "uf.json: mount and durable storage require postgrest";
+    "let base = \"\"\nlet functions _ = []\n")
   else
     let base = lookup "postgrest" config and mounts = member "mount" config |> to_assoc in
     let rpc = schema ~offline ~update config base mounts in

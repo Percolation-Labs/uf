@@ -1,12 +1,12 @@
 open Operation
 
-let content ?sample schema =
+let content ?sample ?(name = "") schema =
   let fields =
     match sample with
     | None -> []
     | Some value ->
         if Result.is_error (Mcp_kit.Schema.validate_input schema value) then
-          failwith "Invalid input example in requests.json"
+          failwith ("Invalid input example in requests.json for " ^ name)
         else [ ("example", value) ]
   in
   `Assoc [ ("application/json", `Assoc (("schema", schema) :: fields)) ]
@@ -127,7 +127,7 @@ let path t =
           ("parameters", `List (List.map parameter (Contract.params t)));
           ("operationId", `String t.name);
           ("summary", `String t.description);
-          ("requestBody", `Assoc [ ("required", `Bool true); ("content", content ?sample input) ]);
+          ("requestBody", `Assoc [ ("required", `Bool true); ("content", content ?sample ~name:t.name input) ]);
           ( "responses",
             `Assoc
               [

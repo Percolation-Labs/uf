@@ -21,7 +21,17 @@ let init kind dest =
     | "platform" -> [ "uf.json"; "compose.yaml"; "init.sql"; "platform.sql"; "topics.sql"; "checks.json" ]
     | _ -> failwith "Unknown project template"
   in
-  Unix.mkdir dest 0o700;
+  let files = "functions.ml" :: extra in
+  let exists path =
+    try ignore (Unix.lstat path); true
+    with Unix.Unix_error (Unix.ENOENT, _, _) -> false in
+  List.iter (fun file ->
+    if exists (dest / file) then
+      failwith ("Refusing to overwrite " ^ (dest / file))) files;
+  let ignore_path = dest / ".gitignore" in
+  if exists ignore_path && (Unix.lstat ignore_path).Unix.st_kind <> Unix.S_REG then
+    failwith ("Expected a regular file: " ^ ignore_path);
+  if not (Sys.file_exists dest) then Unix.mkdir dest 0o700;
   List.iter
     (fun file ->
       let read dir name =
@@ -37,8 +47,16 @@ let init kind dest =
       Out_channel.with_open_bin (dest / file) (fun out -> output_string out data);
       (* PostgreSQL reads these non-secret bind mounts as a different uid. *)
       if Filename.check_suffix file ".sql" then Unix.chmod (dest / file) 0o644)
-    ("functions.ml" :: extra);
-  Out_channel.with_open_text (dest / ".gitignore") (fun out -> output_string out ".uf/\n.env\n")
+    files;
+  let previous = if Sys.file_exists ignore_path then
+      In_channel.with_open_bin ignore_path In_channel.input_all else "" in
+  let lines = String.split_on_char '\n' previous in
+  let missing = List.filter (fun line -> not (List.mem line lines)) [".uf/"; ".env"] in
+  if missing <> [] then
+    Out_channel.with_open_bin ignore_path (fun out ->
+      output_string out previous;
+      if previous <> "" && not (String.ends_with ~suffix:"\n" previous) then output_char out '\n';
+      List.iter (fun line -> output_string out (line ^ "\n")) missing)
 
 let opam args =
   let pid =
@@ -150,6 +168,9 @@ let () =
         print_endline "usage: uf doctor [--port PORT] [--postgrest URL]"
     | "doctor" :: args -> doctor args
     | [ "--version" ] -> print_endline ("uf " ^ version)
+    | [ "--build-info" ] ->
+        Printf.printf "uf %s\nexecutable: %s\nexecutable digest: %s\nsource: %s\n"
+          version self (Digest.to_hex (Digest.file self)) root
     | [ "init"; dest ] when not (String.starts_with ~prefix:"-" dest) -> init "" dest
     | [ "init"; flag; dest ] when String.starts_with ~prefix:"--" flag ->
         init (String.sub flag 2 (String.length flag - 2)) dest

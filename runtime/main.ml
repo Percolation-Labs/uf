@@ -214,14 +214,18 @@ let serve port consumers =
   Lwt_main.run (Lwt.finalize (fun () -> Poll.with_stop run) Trace.flush)
 
 let () =
-  Option.iter
-    (fun expected ->
-      if Registry.snapshot (Registry.all "") <> expected then
-        failwith "Resolved policies differ from build. Use deterministic policies and rebuild.")
-    Frozen.expected;
-  match Sys.argv with
-  | [| _; "build" |] -> export ()
-  | [| _; "event-manifest" |] -> Local.print (Subscriptions.manifest ())
-  | [| _; "serve"; port |] -> serve (int_of_string port) 0
-  | [| _; "serve"; port; consumers |] -> serve (int_of_string port) (int_of_string consumers)
-  | argv -> Local.run argv
+  try
+    Option.iter
+      (fun expected ->
+        if Registry.snapshot (Registry.all "") <> expected then
+          failwith "Resolved policies differ from build. Use deterministic policies and rebuild.")
+      Frozen.expected;
+    match Sys.argv with
+    | [| _; "build" |] -> export ()
+    | [| _; "event-manifest" |] -> Local.print (Subscriptions.manifest ())
+    | [| _; "serve"; port |] -> serve (int_of_string port) 0
+    | [| _; "serve"; port; consumers |] -> serve (int_of_string port) (int_of_string consumers)
+    | argv -> Local.run argv
+  with Failure message | Invalid_argument message ->
+    prerr_endline ("uf: " ^ message);
+    exit 1
