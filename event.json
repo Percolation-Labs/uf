@@ -1,1 +1,1 @@
-{"format":0,"operation_id":"220c42b4edbea4880781fcf3937b2d67","expected_board":"415a98c436b279388dda55b003d9de56b7d226ff","observed_at":1797893843,"request":{"args":["claim","uf","optimistic-agent-policy","codex"],"attached":[]}}
+{"format":0,"operation_id":"2736fafd209f2b4084f53377d5c6ab83","expected_board":"b21758b99d92f7ca08fe297bf1e5dbff2e8ce108","observed_at":1797893877,"request":{"args":["acquire","uf","optimistic-agent-policy","codex","220c42b4edbea4880781fcf3937b2d67","file",".botboard/bundle/skills/work.md"],"attached":[]}}
