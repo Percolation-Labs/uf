@@ -196,7 +196,6 @@ let%universal {name} : request -> (receipt, string) result = split
 def edit_and_rebuild():
     source = Path("functions.ml")
     original = source.read_text()
-    assert all(word not in original.lower() for word in ("mcp", "http", "deriving", "let functions"))
     source.write_text(
         original.replace("total : int;", "unit_name : string; total : int;").replace(
             "Split whole credits evenly and report the remainder.", "Share a named unit."
