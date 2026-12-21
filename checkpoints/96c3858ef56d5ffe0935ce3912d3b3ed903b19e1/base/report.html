@@ -1,0 +1,1083 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<title>uf · Developer guide</title>
+<style>
+body{margin:8vh auto;padding:0 6vw;max-width:790px;font:18px/1.55 system-ui;background:#f6f5ef;color:#192b29}
+small,h2{font:600 13px monospace;letter-spacing:.1em;color:#09655a;text-transform:uppercase}
+h1{font-size:clamp(36px,6vw,58px);line-height:1;letter-spacing:-.055em;margin:.45em 0}
+pre{background:#163d37;color:#ddf8cc;padding:22px;border-radius:10px;overflow:auto;font-size:16px}
+h2{border-top:1px solid #a7b9af;padding-top:20px;margin-top:32px}
+a{color:#086358;text-underline-offset:4px}code{font-size:.9em}li{margin:8px 0}
+
+nav{display:flex;flex-wrap:wrap;gap:8px 18px;font:600 15px system-ui;margin:24px 0}h2{font-size:17px;letter-spacing:.03em;scroll-margin:16px}
+td,th{padding:10px;text-align:left;border-bottom:1px solid #cad3cd}table{width:100%;border-collapse:collapse;font-size:16px}
+body{overflow-wrap:anywhere}pre code{font-size:15px}li{margin-bottom:14px}th{background:#e3ebe3}p code,li code,td code{background:#e5ece4;padding:2px 4px;border-radius:4px}
+</style><small id="top">uf / 0.5.0 &nbsp; · &nbsp; Developer guide</small>
+<h1 id="universal-functions">Universal Functions</h1>
+<p><strong>Write the business logic once in OCaml. Call it locally, from a terminal,
+over HTTP or from an agent.</strong> UF builds those interfaces from the function
+you already test.</p>
+<p>Consider splitting 100 credits among three people. The rule for the leftover
+credit belongs in one place.</p>
+<pre><code class="language-ocaml">type request = { total : int; people : int }
+type receipt = { each : int; remainder : int }
+
+let%universal split : request -&gt; (receipt, string) result =
+ fun q -&gt;
+  if q.total &lt; 0 || q.people &lt;= 0 then Error &quot;Invalid group or total&quot;
+  else Ok { each = q.total / q.people; remainder = q.total mod q.people }
+[@@description &quot;Split whole credits evenly and report the remainder.&quot;]
+[@@scope &quot;quote:read&quot;]
+</code></pre>
+<p>Run <code>uf build</code>. Each of these callers gets 33 credits per person and a
+remainder of 1.</p>
+<table>
+<thead>
+<tr>
+<th>Caller</th>
+<th>Invocation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>OCaml</td>
+<td><code>split { total = 100; people = 3 }</code></td>
+</tr>
+<tr>
+<td>Terminal</td>
+<td><code>uf run split --total 100 --people 3</code></td>
+</tr>
+<tr>
+<td>HTTP client</td>
+<td><code>POST /split</code> with <code>{"total":100,"people":3}</code></td>
+</tr>
+<tr>
+<td>MCP agent</td>
+<td>Call the <code>split</code> tool with the same JSON object</td>
+</tr>
+</tbody>
+</table>
+<p>The direct OCaml call runs trusted code. The CLI, HTTP and MCP adapters
+check the caller's token and <code>quote:read</code> scope before invoking the handler.
+UF also generates the typed client, OpenAPI document and playground.</p>
+<p><a href="#start-with-one-function">Quickstart</a> · <a href="#surface-engineering-with-people-and-agents">Surface engineering</a> · <a href="#share-grants-and-resource-pools">Shared policies</a> · <a href="#model-orders-and-errors">Orders and errors</a> · <a href="#connect-keycloak-or-another-oidc-issuer">OIDC</a> · <a href="#call-functions-from-the-terminal">CLI</a> · <a href="#serve-the-api-and-connect-an-mcp-client">Serve and connect MCP</a> · <a href="#submit-once-across-transports">Durable jobs</a> · <a href="#compose-durable-workflows">Workflow DAGs</a> · <a href="#mount-postgrest">PostgREST</a> · <a href="runtime/best-practices.md">Reliability guide</a> · <a href="design.md">Design</a></p>
+<h2 id="start-with-one-function">Start with one function</h2>
+<p>Install UF 0.5 with Homebrew. For a source install, clone the repository
+and run <code>export PATH="$PWD:$PATH"</code> from its root instead.</p>
+<pre><code class="language-sh">brew tap percolation-labs/uf https://github.com/Percolation-Labs/uf.git
+brew install percolation-labs/uf/uf
+uf --version
+</code></pre>
+<p>For an existing installation, run <code>brew update</code> and <code>brew upgrade percolation-labs/uf/uf</code>.
+If Homebrew asks for trust, review <a href="Formula/uf.rb">the formula</a>, then run
+<code>brew trust --formula percolation-labs/uf/uf</code> and retry the install.</p>
+<p>The CLI, build driver and application server run as native OCaml executables.
+UF uses opam and Dune to build projects and run its OCaml integration tests.
+TypeScript and desktop consumers are optional examples.
+Use an active opam switch (tested on OCaml 5.4.1).
+If you are new to opam, run <code>opam init --bare</code> and
+<code>opam switch create uf-demo 5.4.1</code> first.</p>
+<pre><code class="language-sh">uf setup
+uf init hello
+cd hello
+uf build
+uf token
+uf serve
+</code></pre>
+<p>Paste the token into <a href="http://127.0.0.1:8787/docs">the playground</a>, click
+<strong>Load functions</strong>, and run <code>split</code> with 100 credits and 3 people.
+Expect 33 each with 1 left over. To change the port, run <code>uf serve --port 8888</code>
+and open the corresponding loopback URL. Stop the server with Ctrl-C.</p>
+<p>Every build also writes a self-contained OpenAPI reference to <code>.uf/index.html</code>.
+Open it directly to search by group, operation ID, description or scope, filter by OCaml or
+PostgreSQL, inspect schemas and copy example calls. It lists every published
+function and explicitly mounted RPC. The live playground adds <strong>Run request</strong>
+and filters the list using the current token. Open <strong>CLI</strong> on a function to
+copy its <code>uf run</code> command. Run it from the project directory with <code>UF_TOKEN</code> set. Use <strong>Download JSON</strong>
+for the matching OpenAPI 3.1 document.</p>
+<h2 id="surface-engineering-with-people-and-agents">Surface engineering with people and agents</h2>
+<p>A <strong>surface</strong> is the contract another person, program or agent can depend
+on. Agree on the inputs, results, possible errors, access rules and execution
+behavior first. Then the people building each side can work independently.</p>
+<p>Take the <a href="examples/orders/functions.ml">orders example</a>. The team agrees
+that requesting 11 units of tea must return <code>Insufficient_stock "tea"</code>.
+That single example lets three contributors work in parallel.</p>
+<table>
+<thead>
+<tr>
+<th>Owner</th>
+<th>Work they can do against the agreed contract</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Function author</td>
+<td>Implement the stock rule and test it with a direct OCaml call.</td>
+</tr>
+<tr>
+<td>Client author</td>
+<td>Handle the typed error and show which item needs attention.</td>
+</tr>
+<tr>
+<td>Test author</td>
+<td>Record the rejected order in <a href="examples/orders/checks.json">checks.json</a> and verify the response across CLI, REST and MCP.</td>
+</tr>
+</tbody>
+</table>
+<p>If the error gains a second piece of information, OCaml flags incompatible
+uses when you recompile. Exhaustiveness warnings point to missing cases
+in pattern matches. The compiler cannot tell whether the stock threshold
+should be 10 or 100. The shared example catches that mistake.</p>
+<p>Use <code>uf diff</code> to review changes to the published contract and <code>uf check</code>
+to replay examples. Teams using BotBoard can record ownership, decisions
+and test evidence on the board. UF works independently of BotBoard.</p>
+<h3 id="where-the-same-code-runs">Where the same code runs</h3>
+<p>Use a direct call for fast domain tests, <code>uf run</code> for a local command and
+<code>uf serve</code> for an API. The same native executable also runs <code>uf worker</code>
+for the optional PostgreSQL job queue. Build for the target OS and CPU
+when moving between a laptop, server and container. You choose the database
+and deployment environment.</p>
+<p>Execution is part of the contract. The <a href="examples/platform/functions.ml">platform example</a>
+shares one calculation across an async quote, a durable estimate and a
+one-off scheduled job. Each declares the behavior its callers should
+expect. A quote returns a value. A job returns a run ID. A worker can
+finish that job after the submitting process exits.</p>
+<h2 id="call-functions-from-the-terminal">Call functions from the terminal</h2>
+<p>After <code>uf build</code>, run these in the project directory. The local command
+uses the compiled application directly. You can leave the HTTP server off.</p>
+<pre><code class="language-sh">uf run --help
+uf run split --help
+export UF_TOKEN=&quot;$(uf token sam)&quot;
+uf run split --total 100 --people 3
+# {&quot;each&quot;:33,&quot;remainder&quot;:1}
+</code></pre>
+<p>Every published operation has a command under <code>uf run</code>. Use this form in
+scripts. For names that are free at the top level, <code>uf split</code> is shorthand
+for <code>uf run split</code>. Built-ins keep their meaning. For example, <code>uf serve</code>
+starts the server, <code>uf run serve</code> calls a function named <code>serve</code>, and
+<code>uf run run</code> calls a function named <code>run</code>.</p>
+<p>The input record supplies the required flags and types. Both <code>--account-id</code> and <code>--account_id</code> map to
+<code>account_id</code>. Help shows the build catalog, including mounted operations.
+Execution checks your token and current grants. Internal steps stay hidden.</p>
+<p>For pipelines or sensitive inputs, pass JSON on stdin with
+<code>uf call split</code>. For a field that conflicts with a CLI option, use the spelling
+shown by help, such as <code>--field.key</code> alongside a durable submission's <code>--key</code>.</p>
+<h2 id="serve-the-api-and-connect-an-mcp-client">Serve the API and connect an MCP client</h2>
+<p><code>uf serve</code> listens on <code>127.0.0.1:8787</code>. Use <code>uf serve --port 8788</code> to
+choose another port. The same process serves the playground, REST and MCP.
+Rebuild and restart it when the function declarations change.</p>
+<table>
+<thead>
+<tr>
+<th>Path</th>
+<th>How to use it</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="http://127.0.0.1:8787/docs"><code>/docs</code></a></td>
+<td>Open in a browser and paste a project token to load functions.</td>
+</tr>
+<tr>
+<td><code>GET /openapi.json</code></td>
+<td>Fetch the OpenAPI document for the current caller.</td>
+</tr>
+<tr>
+<td><code>POST /&lt;operation_id&gt;</code></td>
+<td>Send the input record as JSON.</td>
+</tr>
+<tr>
+<td><code>POST /mcp</code></td>
+<td>Connect with an MCP Streamable HTTP client.</td>
+</tr>
+<tr>
+<td><code>GET /runs/{id}</code></td>
+<td>Read your deferred run's state and result when durable execution is enabled.</td>
+</tr>
+</tbody>
+</table>
+<p>In a second terminal, enter the same project directory. For the standalone
+example, send the same input you used at the CLI.</p>
+<pre><code class="language-sh">export UF_TOKEN=&quot;$(uf token sam)&quot;
+curl -sS http://127.0.0.1:8787/split \
+  -H &quot;Authorization: Bearer $UF_TOKEN&quot; \
+  -H 'Content-Type: application/json' \
+  -d '{&quot;total&quot;:100,&quot;people&quot;:3}'
+</code></pre>
+<p>The server accepts up to 32 active requests and runs up to four synchronous
+handlers concurrently. Keep shared state thread-safe. Use nonblocking I/O in
+<code>Lwt.t</code> handlers. Requests have a 1 MiB body limit and a 30-second deadline.
+A timed-out handler can still finish. Check the <a href="runtime/best-practices.md">runtime limits and retry guidance</a>
+before retrying an operation with side effects.</p>
+<p>In your MCP client, choose <strong>Streamable HTTP</strong>. Use
+<code>http://127.0.0.1:8787/mcp</code> as the server URL. Set the header to
+<code>Authorization: Bearer &lt;token&gt;</code>, replacing <code>&lt;token&gt;</code> with the output of
+<code>uf token sam</code>. Use the client's secret store.
+Refresh the token after an hour. The client must be able to reach the machine's
+loopback interface. A cloud-hosted client cannot reach your laptop at this address.</p>
+<p>Connect and list tools. For the standalone project, call <code>split</code> with
+<code>{"total":100,"people":3}</code>. Expect <code>{"each":33,"remainder":1}</code> in
+<code>structuredContent</code>. With the platform example on port 8788, connect to
+<code>http://127.0.0.1:8788/mcp</code> using a token from that project. Sam can call
+<code>quote</code>, <code>estimate</code> and <code>review</code>.</p>
+<p><strong>Streamable HTTP</strong> describes how MCP messages travel. UF replies with JSON.
+Functions that yield a sequence stream records through HTTP NDJSON and the
+CLI. UF leaves these functions out of the MCP tool list.</p>
+<h2 id="configure-a-native-function">Configure a native function</h2>
+<p>Edit <a href="examples/functions.ml">functions.ml</a>. Use <code>let%universal</code> for each
+function you want to publish. Ordinary <code>let</code> helpers stay private.</p>
+<p>The build discovers each marked declaration and derives codecs and schemas
+from the records. Add another declaration to publish another function.
+Use named records for input and output. Rebuild and
+restart after changing the code, description or scope.</p>
+<table>
+<thead>
+<tr>
+<th>You write</th>
+<th>The build generates</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Function name <code>split</code></td>
+<td>A stable public name and client method</td>
+</tr>
+<tr>
+<td>Request and receipt types</td>
+<td>Input validation, result schema and typed client records</td>
+</tr>
+<tr>
+<td>Description</td>
+<td>The same summary in every interface</td>
+</tr>
+<tr>
+<td>Scope <code>quote:read</code></td>
+<td>A permission check for discovery and invocation</td>
+</tr>
+</tbody>
+</table>
+<p>The original function stays callable in OCaml as <code>split q</code>. A direct OCaml call
+is ordinary application code. The runtime authorizes the published entry point.
+Give each entry point the permissions needed for the work it performs.</p>
+<p><strong>Upgrading from 0.1</strong> — use the declaration above, remove the explicit
+deriving attributes and registration list, and move the scope onto each
+function. Run <code>uf setup</code>, rebuild and restart. Existing names keep their routes.</p>
+<h2 id="share-grants-and-resource-pools">Share grants and resource pools</h2>
+<p>A finance team can require <code>staff</code> for the whole project and <code>finance:access</code>
+for every function in its finance module. An audit also requires <code>audit:read</code>.
+Both operations share a single slot for the reporting service.</p>
+<p>Define the shared values in optional <a href="examples/policies/policies.ml">policies.ml</a>.</p>
+<pre><code class="language-ocaml">let standard = Policy.security (Security.require [ &quot;staff&quot; ])
+let finance = Security.require [ &quot;finance:access&quot; ]
+let compute = Pool.named &quot;compute&quot; ~concurrency:1 ~timeout:5 ~max_input_bytes:4096
+let reporting = Policy.create ~security:finance ~pool:compute
+</code></pre>
+<p>In <a href="examples/policies/functions.ml">functions.ml</a>, put one <code>[@@@policy ...]</code>
+before the first published declaration at each level. The project default also
+covers mounted RPCs. A module's policy stays inside that module.</p>
+<pre><code class="language-ocaml">open Policies
+[@@@policy standard]
+
+type invoice = { amount : int; paid : int }
+type balance = { due : int }
+type finding = { overpaid : bool }
+
+module Finance = struct
+  [@@@policy reporting]
+
+  let%universal balance : invoice -&gt; (balance, string) result =
+   fun q -&gt;
+    if q.amount &lt; 0 || q.paid &lt; 0 then Error &quot;Expected nonnegative amounts&quot;
+    else Ok { due = max 0 (q.amount - q.paid) }
+  [@@description &quot;Calculate outstanding credits on an invoice.&quot;]
+
+  let%universal audit : invoice -&gt; (finding, string) result =
+   fun q -&gt; Result.map (fun _ -&gt; { overpaid = q.paid &gt; q.amount }) (balance q)
+  [@@description &quot;Flag an overpaid invoice.&quot;]
+  [@@scope &quot;audit:read&quot;]
+  [@@timeout 2]
+  [@@max_input_bytes 512]
+end
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Function</th>
+<th>Every required grant</th>
+<th>Shared pool</th>
+<th>Time</th>
+<th>Argument bytes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>balance</code></td>
+<td><code>staff</code>, <code>finance:access</code></td>
+<td>compute</td>
+<td>5 s</td>
+<td>4096</td>
+</tr>
+<tr>
+<td><code>audit</code></td>
+<td><code>staff</code>, <code>finance:access</code>, <code>audit:read</code></td>
+<td>compute</td>
+<td>2 s</td>
+<td>512</td>
+</tr>
+</tbody>
+</table>
+<p>From the source checkout, try the <a href="examples/policies">example</a> with two different tokens.</p>
+<pre><code class="language-sh">cd examples/policies
+uf build
+export UF_TOKEN=$(uf token)
+uf check
+uf run audit --amount 80 --paid 90
+export UF_TOKEN=$(uf token sam --scopes &quot;staff finance:access&quot;)
+uf run balance --amount 80 --paid 40
+uf run audit --amount 80 --paid 90  # denied, missing audit:read
+</code></pre>
+<h3 id="resolve-a-policy">Resolve a policy</h3>
+<ul>
+<li>Use <code>[@@policy reporting]</code> on one function, <code>[@@security finance]</code> for grants
+  alone or <code>[@@pool compute]</code> for capacity alone. <code>Policy.pool compute</code> creates
+  a pool-only default. Existing declarations with just <code>[@@scope "..."]</code> still work.</li>
+<li>Each level adds grants. Every published function needs at least one.
+  <code>Security.require ~exposure:Http ["staff"]</code> keeps a group out of MCP.
+  An explicit function exposure may narrow the inherited one.</li>
+<li>Additional pools impose additional limits. A call must fit all of them.
+  Reusing the same pool twice consumes one slot. Capacity is shared per
+  process. A pool limits parallel calls and reserves no CPU or memory.</li>
+<li>The tightest inherited time and byte limits apply. A function can lower
+  them further. UF rejects invalid limits, duplicate pool names and wider
+  function overrides at build time. Keep policies deterministic. Each process
+  checks the resolved policy against the compiled snapshot before running.</li>
+<li>Pool timeouts apply to execution and separately to stream production.
+  Input limits measure compact JSON arguments after separating protocol
+  controls. The server also checks the entire request against its own cap.
+  See <a href="runtime/best-practices.md">runtime limits</a> for concurrency and timeout behavior.</li>
+</ul>
+<p>Inspect <code>uf run audit --help</code>, the <a href="examples/policies/reference.html">reference</a>
+or the <a href="examples/policies/openapi.json">OpenAPI file</a>. The <code>x-scopes</code> array
+lists the grants for a security context or a multi-grant operation. <code>x-resources</code> describes the pools and limits.
+The MCP tool input schema includes the same extensions. Discovery and
+invocation check the same effective grants.</p>
+<h2 id="model-orders-and-errors">Model orders and errors</h2>
+<p>The <a href="examples/orders/functions.ml">orders example</a> runs without Docker, a database
+or an identity provider. Start in a fresh directory with UF 0.5.</p>
+<pre><code class="language-sh">uf init --orders orders
+cd orders
+uf build
+export UF_TOKEN=&quot;$(uf token sam)&quot;
+uf run preview --customer Sam --priority Urgent \
+  --delivery '{&quot;city&quot;:&quot;Bath&quot;,&quot;postcode&quot;:&quot;BA1&quot;}' \
+  --items '[{&quot;sku&quot;:&quot;tea&quot;,&quot;quantity&quot;:3}]'
+uf check
+uf dev --port 8789
+</code></pre>
+<p>The result includes three units, the chosen priority and the destination.
+Open <a href="http://127.0.0.1:8789/docs">the playground</a> and use a token from this
+project. Change the quantity to 11 and run the request again. You can also
+inspect the <a href="examples/orders/reference.html">offline reference</a> and
+<a href="examples/orders/openapi.json">OpenAPI contract</a>.</p>
+<pre><code class="language-ocaml">type priority = Normal | Urgent
+type address = { city : string; postcode : string }
+type item = { sku : string; quantity : int }
+type order = {
+  customer : string;
+  delivery : address;
+  items : item list;
+  priority : priority;
+  notes : string option;
+}
+
+type order_error =
+  | Empty_order
+  | Invalid_quantity of string
+  | Insufficient_stock of string
+</code></pre>
+<p>The operation's signature is <code>order -&gt; (receipt, order_error) result</code>.
+The compiler follows the types referenced by the input, output and error.
+Declare named types separately, in dependency order. Keep input and output
+records at the top level of each function signature.</p>
+<table>
+<thead>
+<tr>
+<th>OCaml field</th>
+<th>JSON and generated CLI</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>int</code>, <code>float</code>, <code>bool</code>, <code>string</code></td>
+<td>Scalar values. Boolean flags take <code>true</code> or <code>false</code>.</td>
+</tr>
+<tr>
+<td>Nested record</td>
+<td>Object. Pass the CLI a quoted JSON object.</td>
+</tr>
+<tr>
+<td><code>item list</code></td>
+<td>Array. Pass the CLI a quoted JSON array.</td>
+</tr>
+<tr>
+<td><code>Normal</code> or <code>Urgent</code></td>
+<td>Case-sensitive string enum, such as <code>"Urgent"</code>.</td>
+</tr>
+<tr>
+<td><code>string option</code></td>
+<td>Omit the field or flag for <code>None</code>. Explicit JSON <code>null</code> is invalid.</td>
+</tr>
+</tbody>
+</table>
+<p>Use a named variant for typed errors on synchronous or Lwt immediate
+functions. Each constructor takes zero or one payload. A rejected order
+produces the following body.</p>
+<pre><code class="language-json">{&quot;error&quot;:{&quot;code&quot;:&quot;Insufficient_stock&quot;,&quot;details&quot;:&quot;tea&quot;}}
+</code></pre>
+<p>HTTP returns 422. The CLI writes the JSON to stderr and exits with code 1.
+MCP sets <code>isError</code> and includes the body in <code>structuredContent</code> and text.
+Input validation errors retain the string format, such as
+<code>{"error":"Invalid arguments"}</code>. The OpenAPI 422 response describes both.
+For streams and deferred operations, keep the existing string error type.</p>
+<p>In the generated OCaml client, supply a <code>~post</code> callback that returns
+<code>(status, body)</code> in Lwt for a function with typed errors. Match a failure
+with <code>Error (`Domain (Insufficient_stock sku))</code>. Other failures are tagged
+<code>Decode</code> or <code>Http</code>. Functions with string errors keep the body-only callback.
+See the <a href="test/contracts.ml">compiled consumer test</a>.</p>
+<h2 id="connect-keycloak-or-another-oidc-issuer">Connect Keycloak or another OIDC issuer</h2>
+<p>UF verifies bearer access tokens. Your provider handles login, consent,
+token issuance and renewal. With a Keycloak realm named <code>shop</code>, configure
+an audience mapper for <code>uf-orders</code> and a client scope named <code>orders:read</code>
+that is included in the token's scope. In the orders project add <code>uf.json</code>.</p>
+<pre><code class="language-json">{
+  &quot;auth&quot;: {
+    &quot;issuer&quot;: &quot;https://auth.example.com/realms/shop&quot;,
+    &quot;audience&quot;: &quot;uf-orders&quot;,
+    &quot;scope_claim&quot;: &quot;scope&quot;
+  }
+}
+</code></pre>
+<p>Replace the issuer with your realm's exact issuer URL. Use HTTPS. Plain HTTP
+is allowed for local tests on <code>127.0.0.1</code>. Run <code>uf build</code> and restart the
+service. Supply the provider's access token as <code>UF_TOKEN</code> for local commands,
+as <code>Authorization: Bearer &lt;token&gt;</code> for HTTP and MCP, or paste it into the
+playground. Use your secret manager to set the environment variable.
+<code>uf token</code> is disabled when external authentication is configured.</p>
+<ul>
+<li>The verifier reads the issuer's <a href="https://www.keycloak.org/securing-apps/oidc-layers">discovery document</a>
+  and loads signing keys from a same-origin <code>jwks_uri</code>. It accepts RS256
+  access tokens with a <code>kid</code>, an <code>at+jwt</code> or <code>application/at+jwt</code> header
+  type, or the Keycloak access-token marker <code>typ: Bearer</code> in the payload
+  with a JWT or absent header type. ID tokens and opaque tokens are unsupported.</li>
+<li>The signed issuer must match exactly. The audience must equal the configured
+  value or include it in an array. UF requires a nonempty subject and expiry
+  and checks <code>nbf</code> when supplied. Set <code>scope_claim</code> to a top-level claim
+  containing a space-separated string or a list of strings.</li>
+<li>Invalid credentials return HTTP 401. A valid caller lacking the operation
+  scope receives HTTP 403 on a direct REST call. Discovery hides the operation.
+  The CLI's static help describes the build. Execution always checks grants.</li>
+<li>External authentication works without a database. A mounted PostgREST
+  service must independently accept the issuer's tokens, expose the expected
+  capabilities RPC and enforce row permissions. Set <code>UF_TOKEN</code> for online
+  lock and build operations against such a mount. The included database
+  demos use local credentials. The demo durable queue requires local auth.</li>
+</ul>
+<p>Run <code>./test/run keycloak</code> from the checkout with Docker to issue and use
+a real service account token in a temporary realm. Run <code>./test/run oidc</code>
+for local key rotation and rejection cases.</p>
+<h2 id="develop-and-check-compatibility">Develop and check compatibility</h2>
+<p><code>uf dev</code> watches <code>functions.ml</code>, <code>policies.ml</code>, <code>uf.json</code>, <code>uf.lock</code> and <code>requests.json</code>.
+It stops the current server before rebuilding, then serves the new build.
+On a build failure it prints the error and waits for another edit. Use
+<code>uf serve</code> to serve the last build without watching files.</p>
+<pre><code class="language-sh">uf build
+cp .uf/functions.json baseline.json
+# Edit functions.ml and rebuild
+uf build
+uf diff baseline.json
+</code></pre>
+<p><code>uf diff</code> exits with code 1 for potential breaks. It detects removed operations,
+lost tool access, changed scopes, execution or approval requirements, removed
+input fields, newly required fields, narrowed enums, and changed output or
+error schemas. Output and error comparisons are conservative. The check
+cannot detect changes to handler behavior, issuer settings or database grants.</p>
+<p><code>uf check</code> replays <a href="examples/orders/checks.json">shared examples</a> and removes
+each required top-level input in turn to verify HTTP validation. Use
+<code>"expected"</code> for a successful result or <code>"error"</code> for the inner business error
+object. Run <code>./test/run contracts</code> for watcher and compatibility checks.
+Run <code>./test/run execution</code> with Docker for the compiled OCaml consumer.</p>
+<h2 id="run-locally-then-serve-the-same-build">Run locally, then serve the same build</h2>
+<p>An asynchronous function keeps its OCaml signature. UF recognizes <code>Lwt.t</code>
+and waits for the result in each adapter. You write one function and one
+example. You can run both before starting the web server.</p>
+<pre><code class="language-ocaml">let%universal quote : order -&gt; (total, string) result Lwt.t =
+ fun q -&gt; Lwt.map (fun () -&gt; calculate q) (Lwt.pause ())
+[@@description &quot;Calculate a quote asynchronously.&quot;]
+[@@scope &quot;quote:read&quot;]
+[@@agent]
+</code></pre>
+<p>Try the <a href="examples/platform/functions.ml">complete example</a> with Docker
+Compose. PostgreSQL stores grants and durable runs. Async functions and
+streams also work in standalone projects without PostgreSQL.</p>
+<pre><code class="language-sh">uf init --platform platform
+cd platform
+uf key
+docker compose -p uf-exec up -d --wait
+uf build
+export UF_TOKEN=&quot;$(uf token sam)&quot;
+uf run quote --units 3 --price 4
+uf run installments --units 3 --price 4
+uf check
+uf serve --port 8788
+</code></pre>
+<p>Expect <code>{"amount":12}</code> followed by three installment records. In another terminal in <code>platform</code>, run <code>uf token sam</code>
+and paste the token into the <a href="http://127.0.0.1:8788/docs">playground</a>.
+The <a href="examples/platform/reference.html">offline reference</a> and
+<a href="examples/platform/openapi.json">OpenAPI document</a> show the same operations.</p>
+<table>
+<thead>
+<tr>
+<th>Local contract</th>
+<th>HTTP</th>
+<th>MCP</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Plain result or Lwt result</td>
+<td>200 with JSON</td>
+<td>Structured result</td>
+</tr>
+<tr>
+<td><code>[@@execution Stream]</code> with <code>Seq.t</code></td>
+<td>One JSON record per line</td>
+<td>Omitted</td>
+</tr>
+<tr>
+<td><code>[@@execution Durable]</code></td>
+<td>202 with run ID and state</td>
+<td>Same receipt</td>
+</tr>
+<tr>
+<td><code>[@@execution Scheduled]</code></td>
+<td>202 receipt, requires <code>X-UF-Run-At</code></td>
+<td>Same receipt when public</td>
+</tr>
+<tr>
+<td><code>[@@execution Workflow]</code></td>
+<td>Receipt for the whole chain</td>
+<td>Same receipt</td>
+</tr>
+<tr>
+<td><code>let%workflow</code></td>
+<td>Receipt for the typed graph</td>
+<td>Same receipt</td>
+</tr>
+</tbody>
+</table>
+<p><code>[@@exposure Http]</code> keeps a function callable locally and over HTTP.
+<code>[@@exposure Internal]</code> restricts a registered function to workflow steps.
+Public is the default for marked functions. Private helpers use plain <code>let</code>.
+Direct calls such as <code>estimate q</code> execute the handler immediately in trusted
+OCaml code. Both <code>uf run</code> and <code>uf call</code> apply authorization, validation and queue semantics.</p>
+<h2 id="submit-once-across-transports">Submit once across transports</h2>
+<p>The <a href="examples/platform/functions.ml">example</a> reuses the same calculation
+for a durable estimate. UF generates the submission and status interfaces.</p>
+<pre><code class="language-ocaml">let%universal estimate : order -&gt; (total, string) result = calculate
+[@@description &quot;Persist a quote calculation for a worker.&quot;]
+[@@scope &quot;quote:read&quot;]
+[@@execution Durable]
+[@@idempotent]
+[@@retry 2]
+</code></pre>
+<p>From the same directory, with the server running in another terminal,
+submit locally and retry over HTTP. Both responses contain the same run ID.</p>
+<pre><code class="language-sh">export UF_TOKEN=&quot;$(uf token sam)&quot;
+order='{&quot;units&quot;:3,&quot;price&quot;:4}'
+uf run estimate --units 3 --price 4 --key order-17
+curl -s http://127.0.0.1:8788/estimate \
+  -H &quot;Authorization: Bearer $UF_TOKEN&quot; -H 'Content-Type: application/json' \
+  -H 'Idempotency-Key: order-17' -d &quot;$order&quot;
+uf worker --once
+</code></pre>
+<p>A continuous worker backs off after a temporary database outage and discards
+late completions. SIGTERM lets the current poll or step finish. Keep the old
+worker available to drain earlier builds. See the <a href="runtime/best-practices.md">recovery guide</a>.</p>
+<p>Use <code>uf status &lt;run_id&gt;</code> or authenticated <code>GET /runs/&lt;run_id&gt;</code> to read
+the result. The playground has a <strong>Refresh run</strong> button. MCP adds
+<code>idempotency_key</code> to the arguments. Reusing a key for the same subject
+and operation with different arguments, schedule or build returns HTTP 409.</p>
+<ul>
+<li><strong>Schedule</strong> with <code>uf run later --units 3 --price 4 --key order-18 --at $(($(date +%s)+30))</code>.
+  This schedules one run. Start <code>uf worker</code> in the same project to process it when due.
+  HTTP uses <code>X-UF-Run-At</code> in Unix seconds. Public scheduled tools use
+  <code>run_at</code>. The sample selects HTTP exposure for <code>later</code>.</li>
+<li><strong>Review</strong> with <code>uf run review --units 3 --price 4 --key order-19</code>.
+  The trusted local operator runs <code>uf approve &lt;run_id&gt;</code> or <code>uf reject &lt;run_id&gt;</code>.
+  After approval, one worker invocation checkpoints the internal
+  <code>normalize</code> step. Another finishes the calculation. Run <code>uf worker</code>
+  to process steps continuously.</li>
+<li><strong>Recover</strong> by restarting a worker with the same build. Each step must
+  finish within its 30-second lease and the original token lifetime.
+  Retries require <code>[@@idempotent]</code>. The developer must make repeated
+  effects safe. A single run ID can still involve multiple attempts.</li>
+</ul>
+<p>Recurring schedules and independent job identities are outside UF 0.5.
+The platform example sets <code>"durable": true</code> in <a href="examples/platform/uf.json">uf.json</a>
+and installs <a href="examples/platform/platform.sql">platform.sql</a> when creating
+its database. Use a fresh example database. Building applies no migrations.
+Stop the sample with <code>docker compose -p uf-exec down</code>.</p>
+<h2 id="compose-durable-workflows">Compose durable workflows</h2>
+<p>A <code>let%workflow</code> is a typed OCaml function that describes work. You can
+use ordinary records, <code>if</code>, <code>match</code>, lists and local functions to connect steps.
+Declare the steps as internal <code>let%universal</code> functions first, in the same
+module. Inside the workflow the compiler binds their names to durable calls.
+Outside it, the original functions are available for direct unit tests.</p>
+<p>Here is the strict version of the <a href="examples/workflows/functions.ml">report example</a>.
+The two branches have different output types. OCaml checks their use in the join.</p>
+<pre><code class="language-ocaml">let%workflow report : batch -&gt; summary Workflow.t =
+ fun b -&gt;
+  let items = List.map (fun amount -&gt; { amount }) b.amounts in
+  let* lines = Workflow.map ~concurrency:2 price items
+  and* submitted = count_lines b in
+  let add n item =
+    if n &lt; 0 || item.amount &gt; max_int - n then -1 else n + item.amount
+  in
+  let total = List.fold_left add 0 lines in
+  summarise { total; count = submitted.count; rejected = 0 }
+[@@description &quot;Check each line and validate the total.&quot;]
+</code></pre>
+<pre><code class="language-text">             ┌─ price 0 ──────┐
+             ├─ price 1 ──────┤
+batch ───────┼─ price 2 ──────┼─ summarise → summary
+             ├─ price 3 ──────┤
+             └─ count_lines ──┘
+</code></pre>
+<p>At most two prices can run concurrently across workers for this map.
+<code>count_lines</code> can run alongside them. The reducer receives the lines in input
+order even if workers finish them out of order. A reduction that performs
+I/O belongs in its own step. Pure <code>List.fold_left</code> runs in the planner.</p>
+<table>
+<thead>
+<tr>
+<th>OCaml expression</th>
+<th>Durable behavior</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>let* x = a q in b x</code></td>
+<td>Start <code>b</code> after <code>a</code> succeeds.</td>
+</tr>
+<tr>
+<td><code>let* x = a q and* y = b q in ...</code></td>
+<td>Make both branches eligible and join them. Nest bindings for unequal branches.</td>
+</tr>
+<tr>
+<td><code>Workflow.map ~concurrency:2 f xs</code></td>
+<td>Wait for all children. Propagate a failure after siblings settle.</td>
+</tr>
+<tr>
+<td><code>Workflow.collect ~concurrency:2 f xs</code></td>
+<td>Return an ordered list of <code>Ok value</code> or <code>Error cause</code> for per-item handling.</td>
+</tr>
+<tr>
+<td><code>Workflow.attempt (f q)</code></td>
+<td>Turn a step or branch failure into a matchable result.</td>
+</tr>
+<tr>
+<td><code>Workflow.recover (f q) ~with_:fallback</code></td>
+<td>Run a fallback of the same output type on failure.</td>
+</tr>
+<tr>
+<td><code>Workflow.return x</code></td>
+<td>Finish a pure expression without scheduling a task.</td>
+</tr>
+</tbody>
+</table>
+<p>For example, a workflow can recover an unavailable price from a cached price.
+Both <code>live_price</code> and <code>cached_price</code> would be internal functions returning
+the same output type.</p>
+<pre><code class="language-ocaml">let* quote =
+  Workflow.recover (live_price request)
+    ~with_:(fun _cause -&gt; cached_price request)
+in
+summarise_quote quote
+</code></pre>
+<p>Use <code>Workflow.attempt</code> and <code>match</code> to distinguish <code>Rejected</code>, <code>Exhausted</code>,
+<code>Lease_expired</code> and <code>Output_limit</code>. A rejected input bypasses retries.
+An exception can retry only on a step marked <code>[@@idempotent]</code> with an
+explicit <code>[@@retry n]</code> budget. Root approval uses <code>[@@approval true]</code>.</p>
+<h3 id="run-the-example">Run the example</h3>
+<p>Use an unused directory and a fresh Docker Compose project. This template
+shares port 3392 with the platform example. Stop the other sample first if
+necessary. The new <a href="examples/platform/platform.sql">SQL schema</a> is for fresh
+installations. <code>uf build</code> does not migrate an existing database.</p>
+<pre><code class="language-sh">uf init --workflows reports
+cd reports
+uf key
+docker compose -p uf-reports up -d --wait
+uf build
+export UF_TOKEN=&quot;$(uf token sam)&quot;
+uf check
+uf run report --amounts '[2,4,-3,6]' --strict false --key sample
+uf worker
+</code></pre>
+<p>The check and the command reuse one submission. Start more <code>uf worker</code>
+processes in the same project for parallel execution. In another terminal,
+run <code>export UF_TOKEN="$(uf token sam)"</code> and <code>uf status RUN_ID</code> in the
+project directory. Expect <code>{"count":4,"total":12,"rejected":1}</code>. Set
+<code>--strict true</code> with a new key to see the failed child block the reducer.</p>
+<p>Run <code>uf serve</code> and open <a href="http://127.0.0.1:8787/docs">the playground</a>.
+Submit a report and choose <strong>Refresh run</strong> to see the graph. Status includes
+the actual nodes, dependencies, attempts, transition history and a Mermaid
+diagram. The status view omits intermediate payloads. See the
+<a href="examples/workflows/reference.html">offline reference</a> and
+<a href="examples/workflows/openapi.json">OpenAPI document</a>.</p>
+<h3 id="what-survives-recovery">What survives recovery</h3>
+<p>The planner recomputes the pure OCaml wiring from the original input and
+checkpointed step results. <strong>Keep effects, clocks and randomness inside
+steps.</strong> A choice based on outside information should be a step whose
+result you match. Successful tasks are reused. A worker that dies after
+an external write but before committing its result can leave an uncertain
+effect. Use a stable business key at the destination.</p>
+<p>A run supports up to 128 materialized tasks, a map width from 1 to 32,
+one level of dynamic mapping and 8 KiB per task input or result measured
+as PostgreSQL JSONB text. Use references for large documents. Each claim
+has a 30-second lease. The original authorization deadline still applies.
+The union of all referenced steps' grants is required, including fallback
+branches. Direct <code>[@@steps ...]</code> chains remain supported.</p>
+<p>Read the <a href="runtime/workflow.mli">typed interface</a> and the
+<a href="runtime/best-practices.md">recovery guide</a>. Stop the workers and use
+<code>docker compose -p uf-reports down</code> when finished.</p>
+<h2 id="test-the-behavior-once">Test the behavior once</h2>
+<p>Put shared examples in <a href="examples/platform/checks.json">checks.json</a>.</p>
+<pre><code class="language-json">[{&quot;operation&quot;:&quot;quote&quot;,&quot;input&quot;:{&quot;units&quot;:3,&quot;price&quot;:4},&quot;expected&quot;:{&quot;amount&quot;:12}}]
+</code></pre>
+<p><code>uf check</code> starts a temporary loopback server and compares each expected
+result with local, HTTP and eligible MCP calls. For streams, supply an
+ordered array. For deferred work, supply <code>key</code> and, when scheduled, <code>at</code>
+instead of <code>expected</code>. UF compares run IDs. Test the eventual business
+result once in your worker tests. These calls are real. Use test data
+because immediate handlers can run up to three times per example.</p>
+<p>Keep domain edge cases in OCaml. UF's <a href="test/execution.ml">runtime suite</a>
+covers transport mapping, authorization, replay, leases and checkpoints.
+Run it with <code>./test/run execution</code> and Docker. Add application tests
+for your own grant rules, effects and workflow recovery boundaries.</p>
+<h2 id="optional-model-and-tracing">Optional model and tracing</h2>
+<p>Mark an immediate public function with <code>[@@agent]</code> to let a local model
+choose it. Set <code>UF_MODEL_URL</code> to a loopback chat completions endpoint such
+as <code>http://127.0.0.1:8080/v1/chat/completions</code> and <code>UF_MODEL</code> to its model ID.
+With <code>UF_TOKEN</code> set, try <code>echo 'Quote 3 units at 4 each' | uf agent</code>.
+The model receives the prompt and permitted tool schemas. UF checks the
+single proposed call against current grants and validates its arguments.</p>
+<p>Set <code>UF_OTLP_URL</code> to an OTLP HTTP traces endpoint on the caller or worker
+to export operation spans. See the <a href="design.md">design notes</a> for the
+execution, authority and recovery contracts.</p>
+<h2 id="group-functions-and-keep-ids-stable">Group functions and keep IDs stable</h2>
+<p>Place related declarations inside a named OCaml module in <code>functions.ml</code>.
+The module supplies the default OpenAPI tag and the heading in the sidebar.
+Here the implementation can change names while the public operation stays <code>double</code>.</p>
+<pre><code class="language-ocaml">module Planning = struct
+  type request = { amount : int }
+  type receipt = { doubled : int }
+
+  let%universal double_credits : request -&gt; (receipt, string) result =
+   fun q -&gt;
+    if q.amount &lt; 0 || q.amount &gt; max_int / 2 then Error &quot;Invalid amount&quot;
+    else Ok { doubled = q.amount * 2 }
+  [@@operation_id &quot;double&quot;]
+  [@@description &quot;Double a whole number of credits.&quot;]
+  [@@scope &quot;quote:read&quot;]
+end
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Default</th>
+<th>Override</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Group</td>
+<td>Enclosing module, or <code>General</code> at the top level</td>
+<td><code>[@@group "Planning"]</code></td>
+</tr>
+<tr>
+<td>Public operation ID</td>
+<td>OCaml binding name or PostgREST RPC name</td>
+<td><code>[@@operation_id "double"]</code></td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>Groups</strong> organize discovery. Changing a group leaves URLs and grants intact.
+  A group can mix OCaml and database functions. The bank groups <code>format_money</code>
+  and <code>get_account</code> under <strong>Accounts</strong>. <strong>Planning</strong> includes <code>double</code>,
+  <code>savings_timeline</code> and <code>preview_debit</code>.</li>
+<li><strong>IDs</strong> are unique across the whole build. Use lowercase identifiers such as
+  <code>preview_debit</code>. The ID becomes the OpenAPI <code>operationId</code>, route segment,
+  CLI command, eligible tool name, client method and grant key. Changing it requires updating
+  callers, example keys and any live grant rows. Duplicate IDs fail the build.</li>
+<li><strong>Mounted RPCs</strong> accept <code>group</code> and <code>operation_id</code> inside the mount entry.
+  The key in <code>mount</code> still selects the original database RPC. Its SQL must
+  check the public grant key if you supply an alias.</li>
+</ul>
+<h2 id="mount-postgrest">Mount PostgREST</h2>
+<p>Stop the standalone server. From a parent directory with Docker Compose available,
+create the banking project. Skip creation if you already have the sample running.
+Run the remaining examples from the <strong>bank project directory</strong>.</p>
+<pre><code class="language-sh">uf init --bank bank
+cd bank
+uf key
+docker compose -p uf-bank up -d --wait
+uf build
+uf serve
+</code></pre>
+<p>Try these examples in the playground using a fresh <code>uf token sam</code> from the
+bank directory. The <a href="examples/bank/functions.ml">OCaml functions</a> and
+<a href="examples/bank/init.sql">PostgreSQL functions</a> share one <a href="examples/bank/openapi.json">OpenAPI document</a>.
+Open the <a href="examples/bank/reference.html">offline reference</a> locally to explore all five.</p>
+<table>
+<thead>
+<tr>
+<th>Function</th>
+<th>Example input</th>
+<th>Expected result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>double</code></td>
+<td><code>{"amount":4}</code></td>
+<td>8 credits</td>
+</tr>
+<tr>
+<td><code>savings_timeline</code></td>
+<td><code>{"target":1000,"saved":225,"monthly":100}</code></td>
+<td>775 remaining, 8 deposits</td>
+</tr>
+<tr>
+<td><code>format_money</code></td>
+<td><code>{"minor_units":-7,"currency":"gbp"}</code></td>
+<td><code>GBP -0.07</code></td>
+</tr>
+<tr>
+<td><code>get_account</code></td>
+<td><code>{"account_id":1}</code></td>
+<td>Sam's 100 GBP balance</td>
+</tr>
+<tr>
+<td><code>preview_debit</code></td>
+<td><code>{"account_id":1,"amount":120}</code></td>
+<td>Shortfall of 20, no balance change</td>
+</tr>
+</tbody>
+</table>
+<p>The preview uses whole credits. Its separate <code>payments:preview</code> scope allows
+the caller to see the projected balance. Grant it only to users who may see
+the balance. <a href="examples/bank/uf.json">uf.json</a> selects the RPCs to expose.</p>
+<pre><code class="language-json">{
+  &quot;postgrest&quot;: &quot;http://127.0.0.1:3391&quot;,
+  &quot;mount&quot;: {
+    &quot;get_account&quot;: {
+      &quot;group&quot;: &quot;Accounts&quot;,
+      &quot;scope&quot;: &quot;accounts:read&quot;,
+      &quot;output&quot;: {&quot;owner&quot;: &quot;string&quot;, &quot;balance&quot;: &quot;integer&quot;, &quot;currency&quot;: &quot;string&quot;}
+    },
+    &quot;preview_debit&quot;: {
+      &quot;group&quot;: &quot;Planning&quot;,
+      &quot;scope&quot;: &quot;payments:preview&quot;,
+      &quot;output&quot;: {&quot;outcome&quot;: &quot;string&quot;, &quot;projected_balance&quot;: &quot;integer&quot;}
+    }
+  }
+}
+</code></pre>
+<ul>
+<li><strong>Endpoint</strong> — use a loopback URL of the form <code>http://127.0.0.1:PORT</code>.
+  The <a href="examples/bank/compose.yaml">Compose file</a> exposes the <code>api</code> schema.</li>
+<li><strong>Contract</strong> — the build imports required arguments from the PostgREST
+  Swagger POST operation. Declare the JSON result fields under <code>output</code>.
+  The generated decoder checks them when the RPC returns.</li>
+<li><strong>Changes</strong> — after a deliberate contract change, run <code>uf lock</code>, inspect
+  <code>git diff -- uf.lock</code>, then rebuild and restart. Commit the reviewed lock.
+  Normal builds reject drift. <code>uf build --offline</code> skips live comparison.
+  Mounted applications still need PostgREST at runtime.</li>
+<li><strong>Shared configuration</strong> — <a href="examples/bank/init.sql">init.sql</a> seeds
+  <code>uf.settings</code> with the currency, <code>uf.grants</code> with per-user permissions,
+  and <code>bank.accounts</code> with Sam's balance. These tables stay private.
+  Editing the seed file affects fresh databases. Apply SQL directly for live changes.</li>
+</ul>
+<h2 id="how-local-bank-authentication-works">How local bank authentication works</h2>
+<p>Run these commands in another terminal in the same bank directory.</p>
+<pre><code class="language-sh">base=http://127.0.0.1:8787
+full=$(uf token sam)
+limited=$(uf token sam --scopes quote:read)
+curl -sS -H &quot;Authorization: Bearer $full&quot; -H 'Content-Type: application/json' \
+  -d '{&quot;account_id&quot;:1}' &quot;$base/get_account&quot;
+</code></pre>
+<p>Expect <code>{"owner":"sam","balance":100,"currency":"GBP"}</code>.
+Repeat with <code>$limited</code> to see HTTP 403. The lookup still requires account
+ownership, so Sam cannot read another user's balance by changing the ID.</p>
+<ol>
+<li><strong>Issue</strong> — <code>uf key</code> creates a local <code>.env</code> containing a random 64-hex-digit
+   <code>UF_SECRET</code>. The CLI reads this file from the working directory.
+   <code>uf token</code> signs a one-hour HS256 JWT. It defaults to subject <code>sam</code> and
+   all scopes in the built function catalog. Pass a quoted, space-separated
+   list to <code>--scopes</code> to choose scopes explicitly.</li>
+<li><strong>Verify</strong> — send the JWT as <code>Authorization: Bearer &lt;token&gt;</code>.
+   The <a href="runtime/auth.ml">server</a> checks the signature, issuer <code>uf-local</code>,
+   audience <code>uf</code>, expiry, nonempty subject and optional start time.
+   The demo token's database role is <code>member_user</code>.</li>
+<li><strong>Authorize</strong> — standalone functions require every effective scope in the token.
+   In the bank example, the <a href="runtime/registry.ml">runtime</a> forwards the bearer token to
+   <code>POST /rpc/capabilities</code> on every protected request. It expects a JSON
+   map from operation ID to the sorted, space-separated grant string.
+   For example, store <code>finance:access staff</code> for <code>balance</code>. Existing single
+   grants stay unchanged. For multiple grants, update the database capability
+   query to check all of them as in <a href="examples/bank/init.sql">bank SQL</a>.
+   Each database entry must match the operation's own grants exactly.
+   In durable mode the runtime uses a service credential for <code>uf_access</code>
+   and queue operations. The signed subject must hold live grants for the
+   workflow and all its steps. The workflow catalog includes the union. To set explicit scopes use
+   <code>uf token sam --scopes "quote:read promotion:apply"</code>.</li>
+<li><strong>Check the resource</strong> — the bank RPC checks the grant again and compares
+   the row owner with the signed subject. When adding an RPC, enforce its
+   grant and row access in SQL so direct PostgREST calls stay protected.</li>
+</ol>
+<p><strong>Local operator only.</strong> Anyone with the signing key can mint a token for any
+subject and scope. The sample also uses this key for database passwords.
+Keep <code>.env</code> and tokens private. Use separate credentials and a trusted issuer
+before deploying beyond this local demo.</p>
+<h2 id="compare-http-and-mcp-access">Compare HTTP and MCP access</h2>
+<p>The build writes the shared function catalog to <code>.uf/functions.json</code>.
+By default, each immediate function becomes a REST endpoint at <code>POST /&lt;operation_id&gt;</code> and a tool
+with the same ID. The same JSON object serves as the HTTP body or tool arguments.
+HTTP returns the result object. MCP returns it in <code>structuredContent</code>.
+The build applies this mapping to native and mounted functions alike.</p>
+<p>Use the same token for discovery and execution. In the bank example, the
+authorization rules give these results.</p>
+<table>
+<thead>
+<tr>
+<th>Caller</th>
+<th>HTTP routes and MCP tools</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Sam with default scopes and seeded grants</td>
+<td>All five bank functions</td>
+</tr>
+<tr>
+<td>Sam with only <code>planning:read</code></td>
+<td><code>savings_timeline</code></td>
+</tr>
+<tr>
+<td>Sam with only <code>quote:read</code></td>
+<td><code>double</code></td>
+</tr>
+<tr>
+<td>A new subject with no grant rows</td>
+<td>Empty list</td>
+</tr>
+<tr>
+<td>Missing, expired or invalid token</td>
+<td>HTTP 401</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-sh">curl -sS -H &quot;Authorization: Bearer $limited&quot; &quot;$base/openapi.json&quot;
+curl -sS -H &quot;Authorization: Bearer $limited&quot; -H 'Content-Type: application/json' \
+  -d '{&quot;jsonrpc&quot;:&quot;2.0&quot;,&quot;id&quot;:1,&quot;method&quot;:&quot;tools/list&quot;,&quot;params&quot;:{}}' &quot;$base/mcp&quot;
+</code></pre>
+<h3 id="run-a-tool-from-the-reference">Run a tool from the reference</h3>
+<p>Open <a href="http://127.0.0.1:8787/docs">the live reference</a>, load Sam's full
+token, find the <strong>Planning</strong> section and select <strong>MCP</strong> on <code>preview_debit</code>.
+Choose <strong>Copy</strong> for the JSON-RPC payload or <strong>Run MCP call</strong> to execute it.
+The <strong>Request</strong> tab switches back to HTTP. Edit the input fields to try a
+different amount. The static reference supports copying examples offline.</p>
+<pre><code class="language-json">{
+  &quot;jsonrpc&quot;: &quot;2.0&quot;,
+  &quot;id&quot;: 1,
+  &quot;method&quot;: &quot;tools/call&quot;,
+  &quot;params&quot;: {
+    &quot;name&quot;: &quot;preview_debit&quot;,
+    &quot;arguments&quot;: {&quot;account_id&quot;: 1, &quot;amount&quot;: 120}
+  }
+}
+</code></pre>
+<p>The example returns <code>{"outcome":"shortfall","projected_balance":-20}</code>
+in <code>result.structuredContent</code>. The actual balance stays at 100.</p>
+<p>To customize examples, add <a href="examples/bank/requests.json">requests.json</a> in
+the project root. Map public IDs to sample input objects. The build validates
+them and embeds them in the OpenAPI request bodies. The CLI, HTTP, cURL and MCP tabs share
+these examples. Use fictional data because the offline file includes them.</p>
+<p>UF checks authorization again on invocation, including calls made by name.</p>
+<h2 id="grant-and-revoke-without-rebuilding">Grant and revoke without rebuilding</h2>
+<p>Use a fresh example subject in the seeded bank. Keep the same JWT throughout.
+The first call returns 403. Adding a row makes it return <code>{"doubled":8}</code>.
+Deleting the row restores 403. Sam's grants are unchanged.</p>
+<pre><code class="language-sh">demo=$(uf token guide_demo --scopes quote:read)
+call_double() {
+  curl -sS -w ' HTTP %{http_code}\n' -H &quot;Authorization: Bearer $demo&quot; \
+    -H 'Content-Type: application/json' -d '{&quot;amount&quot;:4}' &quot;$base/double&quot;
+}
+bank_sql() {
+  docker compose -p uf-bank exec -T db psql -U postgres -v ON_ERROR_STOP=1 -c &quot;$1&quot;
+}
+call_double
+bank_sql &quot;insert into uf.grants values ('guide_demo','double','quote:read')&quot;
+call_double
+bank_sql &quot;delete from uf.grants where subject='guide_demo' and fn='double'&quot;
+call_double
+</code></pre>
+<h2 id="build-outputs-and-troubleshooting">Build outputs and troubleshooting</h2>
+<p>The <code>.uf/</code> directory contains <code>server</code>, <code>functions.json</code>, <code>openapi.json</code>, <code>mcp.json</code>,
+<code>index.html</code> and <code>client.ml</code>. These files describe the whole build.
+The live playground and discovery endpoints show the caller's current access.
+For immediate calls with string errors, pass the generated OCaml client a <code>~post</code> callback that adds the bearer header,
+accepts a path and JSON body, and returns JSON in Lwt. The client takes a <code>~stream</code> callback for streams
+and a <code>~submit</code> callback with <code>~key</code> and optional scheduling controls for jobs.</p>
+<table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Check</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>401</td>
+<td>Use a fresh token from the configured issuer or run <code>uf token</code> in the local demo directory.</td>
+</tr>
+<tr>
+<td>403</td>
+<td>Compare the JWT scopes, registered scope and subject's grant row.</td>
+</tr>
+<tr>
+<td>404 on account lookup</td>
+<td>Check the account ID and ownership.</td>
+</tr>
+<tr>
+<td>422</td>
+<td>Inspect the declared business error or check required fields and types.</td>
+</tr>
+<tr>
+<td>502</td>
+<td>Check PostgREST availability and the declared output fields.</td>
+</tr>
+</tbody>
+</table>
+<p>Stop the server with Ctrl-C. Run <code>docker compose -p uf-bank down</code> to remove
+the disposable bank containers. For tests, run <code>./test/run contracts</code> in the
+source checkout. <code>./test/run integration</code> creates disposable databases
+and exercises grant revocation without touching the bank demo.</p>
+<h2>Example references</h2>
+<ul>
+<li><a href="examples/orders/reference.html">Orders</a> · Nested inputs, optional fields and business errors</li>
+<li><a href="examples/bank/reference.html">Banking</a> · Native functions and mounted PostgreSQL RPCs</li>
+<li><a href="examples/platform/reference.html">Platform</a> · Async functions, streams and durable runs</li>
+</ul>
+<p><a href="#top">Back to top ↑</a></p></html>

@@ -1,0 +1,12 @@
+syntax = "proto3";
+package uf.discovery.v1;
+
+// Listing describes the published surface; it never grants permission to call.
+message ListRequest {}
+message Function {
+  string name = 1;
+  string description = 2;
+  repeated string scopes = 3;
+}
+message ListResponse { repeated Function functions = 1; }
+service Discovery { rpc List (ListRequest) returns (ListResponse); }

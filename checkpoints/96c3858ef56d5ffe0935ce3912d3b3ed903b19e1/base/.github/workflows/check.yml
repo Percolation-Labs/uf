@@ -1,0 +1,29 @@
+name: UF contracts
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  contracts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ocaml/setup-ocaml@v3
+        with:
+          ocaml-compiler: "5.4.1"
+      - name: Protobuf compiler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y protobuf-compiler openssl
+      - name: Runtime and driver dependencies
+        run: opam exec -- ./uf setup
+        env:
+          OPAMYES: "1"
+      - name: Local contracts and failure boundaries
+        run: ./test/run local
+      - name: Database-backed execution and visibility
+        run: ./test/run integration

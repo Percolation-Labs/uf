@@ -1,0 +1,394 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Function reference · uf</title>
+<style>
+:root{--paper:#fdfcf9;--bg:#fff;--ink:#202135;--muted:#626477;--line:#e5e4e9;--accent:#5945bc;--wash:#efecfd;--post:#047463;--mint:#e2f5ed;--mono:"SFMono-Regular",Consolas,"Liberation Mono",monospace;--serif:Georgia,"Times New Roman",serif}
+:root.dark{color-scheme:dark;--paper:#15151e;--bg:#1d1e2a;--ink:#f2f0fa;--muted:#b0afc4;--line:#343446;--accent:#bcadff;--wash:#332c50;--post:#89e5cb;--mint:#193b37}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+a{color:inherit;text-decoration:none}
+button,input,select,textarea,.link{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:10px 13px;min-width:0}
+button,.link{display:inline-flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;font-size:13px;font-weight:550}
+button:hover,.link:hover,input:focus{border-color:var(--accent)}
+button:disabled{opacity:.6;cursor:wait}
+:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+svg{flex:none}
+header{border-bottom:1px solid var(--line)}
+.bar,.layout{max-width:1540px;margin:auto;padding:0 4vw}
+.bar,.brand,.row,form,.tabs{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.bar{justify-content:space-between;min-height:72px;padding-block:13px}
+.brand{font-size:18px;letter-spacing:-.04em;font-weight:650;gap:10px}
+.logo{background:#6048d4;color:white;border-radius:11px;width:35px;height:35px;display:grid;place-items:center;font:italic 29px/1 var(--serif);padding-right:3px}
+#theme{padding:10px;border-radius:50%}
+.bar .link{background:var(--ink);color:var(--paper);border-color:transparent;padding:9px 15px}
+.bar .link:hover{background:var(--accent)}
+.layout{display:grid;grid-template-columns:clamp(200px,17vw,248px) minmax(0,1fr);gap:4vw}
+aside{position:sticky;top:0;align-self:start;padding:44px 24px 24px 0;max-height:100vh;overflow:auto}
+aside:after{content:"";position:absolute;top:0;right:0;bottom:0;border-right:1px solid var(--line)}
+aside:has(input[hidden]){display:none}
+.search{position:relative;color:var(--muted)}
+.search svg,kbd{position:absolute;top:50%;transform:translateY(-50%);left:12px}
+kbd{left:auto;right:10px;border:1px solid var(--line);padding:1px 6px;border-radius:4px;font:12px/1.4 var(--mono)}
+#search{width:100%;padding:11px 32px 11px 36px;font-size:14px;color:var(--ink)}
+#search:not(:placeholder-shown)+kbd{display:none}
+small{display:block;font-size:12px;font-weight:600;color:var(--muted)}
+nav small{margin:29px 0 8px 8px;color:var(--ink);font-size:14px;letter-spacing:-.02em}
+nav a{display:flex;align-items:center;gap:10px;padding:9px 8px;font:13px/1.5 var(--mono);color:var(--muted);overflow-wrap:anywhere;border-radius:7px}
+nav a:before{content:"";width:6px;height:6px;border-radius:50%;background:var(--accent);flex:none;opacity:.65}
+nav a[data-source=PostgreSQL]:before{background:var(--post)}
+nav a:hover,nav a.active{background:var(--wash);color:var(--accent)}
+main{min-width:0;padding:42px 0 110px}
+.layout:has(#search[hidden]) main{grid-column:1/-1;max-width:850px;width:100%;margin:7vh auto}
+.hero{position:relative;isolation:isolate}
+#wave{position:absolute;right:0;top:-16px;width:34%;height:158px;z-index:-1;color:var(--accent);opacity:.75}
+#edition{font:600 11px/1.55 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--accent)}
+h1,h3{font-family:var(--serif);font-weight:400;letter-spacing:-.05em}
+h1{font-size:clamp(36px,4.9vw,70px);line-height:1.04;margin:12px 0 14px}
+p{margin:9px 0 21px;color:var(--muted)}
+#intro{max-width:65%}
+#auth{padding:20px;background:var(--bg);border:1px solid var(--line);border-radius:14px;margin:26px 0}
+#auth p{flex-basis:100%;margin:0;font-size:14px}
+#token{flex:1;min-width:140px}
+.primary{background:#5b46c7;border-color:#5b46c7;color:#fff;padding:11px 16px}
+.primary:hover{background:#4835ad}
+#filters{gap:6px;border-bottom:1px solid var(--line)}
+#filters button{background:none;border:0;color:var(--muted);border-radius:0;padding:10px 13px 13px;border-bottom:2px solid transparent;margin-bottom:-1px;font-size:14px}
+#filters button[aria-pressed=true],#filters button:hover{color:var(--accent);border-color:currentColor}
+#filters span{font:12px var(--mono);background:var(--line);border-radius:5px;padding:2px 6px}
+#filters button[aria-pressed=true] span{background:var(--wash)}
+#message:not(:empty){color:var(--accent);margin-top:22px}
+h3{font-size:36px;margin:32px 0 15px;display:flex;align-items:center;gap:14px}
+h3:before{content:attr(data-index);font:12px var(--mono);color:var(--accent);letter-spacing:0}
+section{scroll-margin-top:16px;margin-bottom:22px;background:var(--bg);border:1px solid var(--line);border-radius:18px;box-shadow:0 3px 8px #25234104;padding:clamp(20px,2.2vw,34px)}
+section:target{border-color:var(--accent)}
+.method,.tag{font:600 11px/1.65 var(--mono);padding:3px 8px;border-radius:6px;background:var(--mint);color:var(--post)}
+.tag{background:var(--wash);color:var(--accent);margin-left:auto}
+.pg{background:var(--mint);color:var(--post)}
+h2{font:600 clamp(18px,2vw,24px)/1.35 var(--mono);letter-spacing:-.055em;margin:0;overflow-wrap:anywhere}
+h2 a:hover{color:var(--accent)}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.13fr);gap:clamp(20px,3vw,46px);align-items:start}
+code,.opid,.scope{font:12px/1.65 var(--mono);overflow-wrap:anywhere}
+.opid,.scope{color:var(--muted);display:inline-block;margin-right:16px}
+.scope{color:var(--accent)}
+.fields{margin:19px 0}
+.fields small{letter-spacing:.065em;text-transform:uppercase;font-size:11px}
+.field{display:flex;align-items:center;justify-content:space-between;gap:7px;border-bottom:1px solid var(--line);padding:10px 0;font:13px/1.45 var(--mono);overflow-wrap:anywhere}
+.field span{font:12px/1.5 -apple-system,BlinkMacSystemFont,sans-serif;color:var(--muted);text-align:right}
+details{font-size:13px;color:var(--muted)}summary{cursor:pointer;font-weight:550}details p{margin:6px 0}
+.panel{background:#1d1e31;border-radius:13px;color:#e3e5f6;overflow:hidden;border:1px solid #34364e}
+.tabs{border-bottom:1px solid #37384c;gap:4px;padding:0 12px;background:#25263b}
+.tabs button{color:#bfc1d8;font-size:13px;border:none;border-radius:0;border-bottom:2px solid transparent;background:none;padding:13px 7px 11px}
+.tabs button[aria-pressed=true],.tabs button:hover{color:white;border-bottom-color:#ab99ff}
+.tabs .copy{margin-left:auto;color:#c5baff}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;padding:21px;margin:0;min-height:150px;font:14px/1.8 var(--mono);tab-size:2}
+.key{color:#bfb0ff}.value{color:#8be6cf}.number{color:#ffbe8d}
+.caption{border-top:1px solid #37384c;padding:11px 18px;font:11px/1.55 var(--mono);color:#bfc1d8;overflow-wrap:anywhere}
+.run{align-items:flex-end;margin-top:18px}
+.run label{display:grid;gap:6px;flex:1;min-width:100px;font:12px/1.5 var(--mono);overflow-wrap:anywhere}
+.run input,.run select,.run textarea{font-size:14px;width:100%}.run textarea{resize:vertical;line-height:1.45}
+@media(max-width:1160px){.layout{gap:3vw}.grid{gap:20px}aside{padding-right:16px}.tabs{padding:0 7px}.tabs button{font-size:12px;padding-inline:4px}}
+@media(max-width:990px){.layout{display:block}aside{position:static;padding:22px 0 0}aside:after,nav{display:none}main{padding-top:26px}.layout:has(#search[hidden]) main{margin:0 auto}}
+@media(max-width:760px){.grid{grid-template-columns:1fr}#wave{display:none}#intro{max-width:none}.bar .row{gap:7px}.brand{font-size:16px}.logo{width:30px;height:30px;font-size:25px}.link{font-size:12px}.bar{min-height:60px}.bar .link{padding:8px 10px}#theme{padding:8px}section{padding:18px}.row{gap:8px}h3{margin-top:20px;font-size:30px}.tabs{gap:2px}pre{padding:16px;font-size:13px}#filters button{font-size:13px;padding:9px 6px}.tag{margin-left:0}}
+@media(max-width:430px){.bar .link span{display:none}.tabs button{padding-inline:3px}.run .primary{width:100%}.field{font-size:12px}}
+</style>
+<header><div class="bar">
+<div class="brand"><span class="logo" aria-hidden="true">ƒ</span> Universal Functions</div>
+<div class="row"><button id="theme" type="button" aria-label="Dark mode" aria-pressed="false" title="Switch color theme"><svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="10" cy="10" r="8"/><path fill="currentColor" d="M10 2a8 8 0 0 1 0 16z"/></svg></button><a class="link" id="download" download="openapi.json" aria-label="Download JSON" title="Download JSON" hidden><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2v11m-5-5 5 5 5-5M3 14v3h14v-3"/></svg><span>Download JSON</span></a></div>
+</div></header>
+<div class="layout">
+<aside><div class="search"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8" cy="8" r="6"/><path d="M13 13l5 5"/></svg><input type="search" id="search" aria-label="Search functions" placeholder="Search functions" hidden><kbd>/</kbd></div><nav aria-label="Functions"></nav></aside>
+<main><div class="hero">
+<svg id="wave" viewBox="0 -17 330 185" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1"></svg>
+<small id="edition">Developer API</small><h1>Function reference</h1>
+<p id="intro">Load your authorized functions to inspect their schemas and try requests.</p></div>
+<form id="auth" hidden><p>Run <code>uf token</code> in your project directory. Paste the one-hour token below.</p>
+<input type="password" aria-label="Bearer token" required placeholder="Bearer token" autocomplete="off" id="token">
+<button class="primary" id="load">Load functions</button></form>
+<div id="filters" class="row"></div><div id="message" role="status"></div><div id="list"></div>
+</main></div>
+<script type="application/json" id="catalog">{"openapi":"3.1.0","info":{"title":"Universal Functions","version":"0.5.0"},"components":{"securitySchemes":{"bearer":{"type":"http","scheme":"bearer","bearerFormat":"JWT","description":"Local access token issued by uf token"}}},"tags":[{"name":"General"}],"paths":{"/quote":{"post":{"tags":["General"],"x-source":"OCaml","x-scope":"quote:read","security":[{"bearer":[]}],"x-execution":"immediate","x-mcp":true,"x-approval":false,"x-result-schema":{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"amount":{"type":"integer"}},"required":["amount"],"additionalProperties":false},"x-error-schema":{"type":"object","properties":{"error":{"oneOf":[{"type":"string"}]}},"required":["error"],"additionalProperties":false},"parameters":[],"operationId":"quote","summary":"Calculate a quote asynchronously.","requestBody":{"required":true,"content":{"application/json":{"schema":{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"price":{"type":"integer"},"units":{"type":"integer"}},"required":["price","units"],"additionalProperties":false}}}},"responses":{"200":{"description":"Success","content":{"application/json":{"schema":{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"amount":{"type":"integer"}},"required":["amount"],"additionalProperties":false}}}},"409":{"description":"Idempotency conflict"},"401":{"description":"Unauthorized"},"403":{"description":"Forbidden"},"404":{"description":"Missing"},"413":{"description":"Request too large"},"502":{"description":"RPC error"},"503":{"description":"Busy or deadline exceeded"},"504":{"description":"Dependency timeout"},"400":{"description":"Malformed JSON"},"422":{"description":"Invalid arguments"},"500":{"description":"Contract failure"}}}},"/installments":{"post":{"tags":["General"],"x-source":"OCaml","x-scope":"quote:read","security":[{"bearer":[]}],"x-execution":"stream","x-mcp":false,"x-approval":false,"x-result-schema":{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"amount":{"type":"integer"},"number":{"type":"integer"}},"required":["amount","number"],"additionalProperties":false},"x-error-schema":{"type":"object","properties":{"error":{"oneOf":[{"type":"string"}]}},"required":["error"],"additionalProperties":false},"parameters":[],"operationId":"installments","summary":"Stream one installment per unit.","requestBody":{"required":true,"content":{"application/json":{"schema":{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"price":{"type":"integer"},"units":{"type":"integer"}},"required":["price","units"],"additionalProperties":false}}}},"responses":{"200":{"description":"Success","content":{"application/x-ndjson":{"schema":{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"amount":{"type":"integer"},"number":{"type":"integer"}},"required":["amount","number"],"additionalProperties":false}}}},"409":{"description":"Idempotency conflict"},"401":{"description":"Unauthorized"},"403":{"description":"Forbidden"},"404":{"description":"Missing"},"413":{"description":"Request too large"},"502":{"description":"RPC error"},"503":{"description":"Busy or deadline exceeded"},"504":{"description":"Dependency timeout"},"400":{"description":"Malformed JSON"},"422":{"description":"Invalid arguments"},"500":{"description":"Contract failure"}}}},"/estimate":{"post":{"tags":["General"],"x-source":"OCaml","x-scope":"quote:read","security":[{"bearer":[]}],"x-execution":"durable","x-mcp":true,"x-approval":false,"x-result-schema":{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"amount":{"type":"integer"}},"required":["amount"],"additionalProperties":false},"x-error-schema":{"type":"object","properties":{"error":{"oneOf":[{"type":"string"},{"type":"object","properties":{"code":{"const":"Invalid_order"},"details":{"type":"string"}},"required":["code","details"],"additionalProperties":false}]}},"required":["error"],"additionalProperties":false},"parameters":[{"in":"header","name":"Idempotency-Key","required":true,"schema":{"type":"string"}}],"operationId":"estimate","summary":"Persist a quote calculation for a worker.","requestBody":{"required":true,"content":{"application/json":{"schema":{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"price":{"type":"integer"},"units":{"type":"integer"}},"required":["price","units"],"additionalProperties":false}}}},"responses":{"202":{"description":"Accepted","headers":{"Location":{"description":"Resume this operation with GET.","schema":{"type":"string","format":"uri-reference"}},"Retry-After":{"description":"Seconds before retrying.","schema":{"type":"integer"}}}},"409":{"description":"Idempotency conflict"},"401":{"description":"Unauthorized"},"403":{"description":"Forbidden"},"404":{"description":"Missing"},"413":{"description":"Request too large"},"502":{"description":"RPC error"},"503":{"description":"Busy or deadline exceeded"},"504":{"description":"Dependency timeout"},"400":{"description":"Malformed JSON"},"422":{"description":"Invalid arguments or a declared business error","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"oneOf":[{"type":"string"},{"type":"object","properties":{"code":{"const":"Invalid_order"},"details":{"type":"string"}},"required":["code","details"],"additionalProperties":false}]}},"required":["error"],"additionalProperties":false}}}},"500":{"description":"Contract failure"}}},"get":{"summary":"Resume Persist a quote calculation for a worker.","security":[{"bearer":[]}],"parameters":[{"name":"run_id","in":"query","required":true,"schema":{"type":"string","format":"uuid"}}],"responses":{"200":{"description":"Completed result","content":{"application/json":{"schema":{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"amount":{"type":"integer"}},"required":["amount"],"additionalProperties":false}}}},"202":{"description":"Still pending","headers":{"Location":{"description":"Resume this operation with GET.","schema":{"type":"string","format":"uri-reference"}},"Retry-After":{"description":"Seconds before retrying.","schema":{"type":"integer"}}}},"409":{"description":"Workflow declined by approval","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"},"code":{"const":"approval_declined"}},"required":["error","code"],"additionalProperties":false}}}},"422":{"description":"Typed domain rejection","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"oneOf":[{"type":"string"},{"type":"object","properties":{"code":{"const":"Invalid_order"},"details":{"type":"string"}},"required":["code","details"],"additionalProperties":false}]}},"required":["error"],"additionalProperties":false}}}},"401":{"description":"Unauthorized"},"403":{"description":"Forbidden"},"404":{"description":"Run missing or belongs to another operation"},"503":{"description":"Run failed or dependency unavailable"}}}},"/later":{"post":{"tags":["General"],"x-source":"OCaml","x-scope":"quote:read","security":[{"bearer":[]}],"x-execution":"scheduled","x-mcp":false,"x-approval":false,"x-result-schema":{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"amount":{"type":"integer"}},"required":["amount"],"additionalProperties":false},"x-error-schema":{"type":"object","properties":{"error":{"oneOf":[{"type":"string"}]}},"required":["error"],"additionalProperties":false},"parameters":[{"in":"header","name":"Idempotency-Key","required":true,"schema":{"type":"string"}},{"in":"header","name":"X-UF-Run-At","required":true,"schema":{"type":"integer"}}],"operationId":"later","summary":"Calculate a quote at a specified time.","requestBody":{"required":true,"content":{"application/json":{"schema":{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"price":{"type":"integer"},"units":{"type":"integer"}},"required":["price","units"],"additionalProperties":false}}}},"responses":{"202":{"description":"Accepted","headers":{"Location":{"description":"Resume this operation with GET.","schema":{"type":"string","format":"uri-reference"}},"Retry-After":{"description":"Seconds before retrying.","schema":{"type":"integer"}}}},"409":{"description":"Idempotency conflict"},"401":{"description":"Unauthorized"},"403":{"description":"Forbidden"},"404":{"description":"Missing"},"413":{"description":"Request too large"},"502":{"description":"RPC error"},"503":{"description":"Busy or deadline exceeded"},"504":{"description":"Dependency timeout"},"400":{"description":"Malformed JSON"},"422":{"description":"Invalid arguments"},"500":{"description":"Contract failure"}}},"get":{"summary":"Resume Calculate a quote at a specified time.","security":[{"bearer":[]}],"parameters":[{"name":"run_id","in":"query","required":true,"schema":{"type":"string","format":"uuid"}}],"responses":{"200":{"description":"Completed result","content":{"application/json":{"schema":{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"amount":{"type":"integer"}},"required":["amount"],"additionalProperties":false}}}},"202":{"description":"Still pending","headers":{"Location":{"description":"Resume this operation with GET.","schema":{"type":"string","format":"uri-reference"}},"Retry-After":{"description":"Seconds before retrying.","schema":{"type":"integer"}}}},"409":{"description":"Workflow declined by approval","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"},"code":{"const":"approval_declined"}},"required":["error","code"],"additionalProperties":false}}}},"422":{"description":"Typed domain rejection","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"oneOf":[{"type":"string"}]}},"required":["error"],"additionalProperties":false}}}},"401":{"description":"Unauthorized"},"403":{"description":"Forbidden"},"404":{"description":"Run missing or belongs to another operation"},"503":{"description":"Run failed or dependency unavailable"}}}},"/review":{"post":{"tags":["General"],"x-source":"OCaml","x-scope":"quote:read","security":[{"bearer":[]}],"x-execution":"workflow","x-mcp":true,"x-approval":true,"x-result-schema":{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"amount":{"type":"integer"}},"required":["amount"],"additionalProperties":false},"x-error-schema":{"type":"object","properties":{"error":{"oneOf":[{"type":"string"}]}},"required":["error"],"additionalProperties":false},"parameters":[{"in":"header","name":"Idempotency-Key","required":true,"schema":{"type":"string"}}],"operationId":"review","summary":"Approve a promotion, normalize the price and calculate the total.","requestBody":{"required":true,"content":{"application/json":{"schema":{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"price":{"type":"integer"},"units":{"type":"integer"}},"required":["price","units"],"additionalProperties":false}}}},"responses":{"202":{"description":"Accepted","headers":{"Location":{"description":"Resume this operation with GET.","schema":{"type":"string","format":"uri-reference"}},"Retry-After":{"description":"Seconds before retrying.","schema":{"type":"integer"}}}},"409":{"description":"Idempotency conflict"},"401":{"description":"Unauthorized"},"403":{"description":"Forbidden"},"404":{"description":"Missing"},"413":{"description":"Request too large"},"502":{"description":"RPC error"},"503":{"description":"Busy or deadline exceeded"},"504":{"description":"Dependency timeout"},"400":{"description":"Malformed JSON"},"422":{"description":"Invalid arguments"},"500":{"description":"Contract failure"}}},"get":{"summary":"Resume Approve a promotion, normalize the price and calculate the total.","security":[{"bearer":[]}],"parameters":[{"name":"run_id","in":"query","required":true,"schema":{"type":"string","format":"uuid"}}],"responses":{"200":{"description":"Completed result","content":{"application/json":{"schema":{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"amount":{"type":"integer"}},"required":["amount"],"additionalProperties":false}}}},"202":{"description":"Still pending","headers":{"Location":{"description":"Resume this operation with GET.","schema":{"type":"string","format":"uri-reference"}},"Retry-After":{"description":"Seconds before retrying.","schema":{"type":"integer"}}}},"409":{"description":"Workflow declined by approval","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"},"code":{"const":"approval_declined"}},"required":["error","code"],"additionalProperties":false}}}},"422":{"description":"Typed domain rejection","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"oneOf":[{"type":"string"}]}},"required":["error"],"additionalProperties":false}}}},"401":{"description":"Unauthorized"},"403":{"description":"Forbidden"},"404":{"description":"Run missing or belongs to another operation"},"503":{"description":"Run failed or dependency unavailable"}}}},"/runs/{id}":{"get":{"summary":"Read the state and result of your run","security":[{"bearer":[]}],"parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}],"responses":{"200":{"description":"Run","content":{"application/json":{"schema":{"oneOf":[{"type":"object","properties":{"operation":{"const":"estimate"},"run_id":{"type":"string"},"state":{"const":"queued"},"step":{"type":"integer"},"tasks":{"type":"array","items":{"type":"object"}},"history":{"type":"array","items":{"type":"object"}},"diagram":{"type":"string"},"result":{},"domain_error":{},"error":{}},"required":["operation","run_id","state"],"additionalProperties":false},{"type":"object","properties":{"operation":{"const":"estimate"},"run_id":{"type":"string"},"state":{"const":"waiting"},"step":{"type":"integer"},"tasks":{"type":"array","items":{"type":"object"}},"history":{"type":"array","items":{"type":"object"}},"diagram":{"type":"string"},"result":{},"domain_error":{},"error":{}},"required":["operation","run_id","state"],"additionalProperties":false},{"type":"object","properties":{"operation":{"const":"estimate"},"run_id":{"type":"string"},"state":{"const":"running"},"step":{"type":"integer"},"tasks":{"type":"array","items":{"type":"object"}},"history":{"type":"array","items":{"type":"object"}},"diagram":{"type":"string"},"result":{},"domain_error":{},"error":{}},"required":["operation","run_id","state"],"additionalProperties":false},{"type":"object","properties":{"operation":{"const":"estimate"},"run_id":{"type":"string"},"state":{"const":"succeeded"},"step":{"type":"integer"},"tasks":{"type":"array","items":{"type":"object"}},"history":{"type":"array","items":{"type":"object"}},"diagram":{"type":"string"},"domain_error":{},"error":{},"result":{"type":"object","properties":{"amount":{"type":"integer"}},"required":["amount"],"additionalProperties":false}},"required":["operation","run_id","state","result"],"additionalProperties":false},{"type":"object","properties":{"operation":{"const":"estimate"},"run_id":{"type":"string"},"state":{"const":"failed"},"step":{"type":"integer"},"tasks":{"type":"array","items":{"type":"object"}},"history":{"type":"array","items":{"type":"object"}},"diagram":{"type":"string"},"result":{},"domain_error":{},"error":{"type":"string"}},"required":["operation","run_id","state","error"],"additionalProperties":false},{"type":"object","properties":{"operation":{"const":"estimate"},"run_id":{"type":"string"},"state":{"const":"rejected"},"step":{"type":"integer"},"tasks":{"type":"array","items":{"type":"object"}},"history":{"type":"array","items":{"type":"object"}},"diagram":{"type":"string"},"result":{},"error":{},"domain_error":{"anyOf":[{"type":"object","properties":{"error":{"oneOf":[{"type":"string"},{"type":"object","properties":{"code":{"const":"Invalid_order"},"details":{"type":"string"}},"required":["code","details"],"additionalProperties":false}]}},"required":["error"],"additionalProperties":false},{"type":"null"}]}},"required":["operation","run_id","state"],"additionalProperties":false},{"type":"object","properties":{"operation":{"const":"later"},"run_id":{"type":"string"},"state":{"const":"queued"},"step":{"type":"integer"},"tasks":{"type":"array","items":{"type":"object"}},"history":{"type":"array","items":{"type":"object"}},"diagram":{"type":"string"},"result":{},"domain_error":{},"error":{}},"required":["operation","run_id","state"],"additionalProperties":false},{"type":"object","properties":{"operation":{"const":"later"},"run_id":{"type":"string"},"state":{"const":"waiting"},"step":{"type":"integer"},"tasks":{"type":"array","items":{"type":"object"}},"history":{"type":"array","items":{"type":"object"}},"diagram":{"type":"string"},"result":{},"domain_error":{},"error":{}},"required":["operation","run_id","state"],"additionalProperties":false},{"type":"object","properties":{"operation":{"const":"later"},"run_id":{"type":"string"},"state":{"const":"running"},"step":{"type":"integer"},"tasks":{"type":"array","items":{"type":"object"}},"history":{"type":"array","items":{"type":"object"}},"diagram":{"type":"string"},"result":{},"domain_error":{},"error":{}},"required":["operation","run_id","state"],"additionalProperties":false},{"type":"object","properties":{"operation":{"const":"later"},"run_id":{"type":"string"},"state":{"const":"succeeded"},"step":{"type":"integer"},"tasks":{"type":"array","items":{"type":"object"}},"history":{"type":"array","items":{"type":"object"}},"diagram":{"type":"string"},"domain_error":{},"error":{},"result":{"type":"object","properties":{"amount":{"type":"integer"}},"required":["amount"],"additionalProperties":false}},"required":["operation","run_id","state","result"],"additionalProperties":false},{"type":"object","properties":{"operation":{"const":"later"},"run_id":{"type":"string"},"state":{"const":"failed"},"step":{"type":"integer"},"tasks":{"type":"array","items":{"type":"object"}},"history":{"type":"array","items":{"type":"object"}},"diagram":{"type":"string"},"result":{},"domain_error":{},"error":{"type":"string"}},"required":["operation","run_id","state","error"],"additionalProperties":false},{"type":"object","properties":{"operation":{"const":"later"},"run_id":{"type":"string"},"state":{"const":"rejected"},"step":{"type":"integer"},"tasks":{"type":"array","items":{"type":"object"}},"history":{"type":"array","items":{"type":"object"}},"diagram":{"type":"string"},"result":{},"error":{},"domain_error":{"anyOf":[{"type":"object","properties":{"error":{"oneOf":[{"type":"string"}]}},"required":["error"],"additionalProperties":false},{"type":"null"}]}},"required":["operation","run_id","state"],"additionalProperties":false},{"type":"object","properties":{"operation":{"const":"review"},"run_id":{"type":"string"},"state":{"const":"queued"},"step":{"type":"integer"},"tasks":{"type":"array","items":{"type":"object"}},"history":{"type":"array","items":{"type":"object"}},"diagram":{"type":"string"},"result":{},"domain_error":{},"error":{}},"required":["operation","run_id","state"],"additionalProperties":false},{"type":"object","properties":{"operation":{"const":"review"},"run_id":{"type":"string"},"state":{"const":"waiting"},"step":{"type":"integer"},"tasks":{"type":"array","items":{"type":"object"}},"history":{"type":"array","items":{"type":"object"}},"diagram":{"type":"string"},"result":{},"domain_error":{},"error":{}},"required":["operation","run_id","state"],"additionalProperties":false},{"type":"object","properties":{"operation":{"const":"review"},"run_id":{"type":"string"},"state":{"const":"running"},"step":{"type":"integer"},"tasks":{"type":"array","items":{"type":"object"}},"history":{"type":"array","items":{"type":"object"}},"diagram":{"type":"string"},"result":{},"domain_error":{},"error":{}},"required":["operation","run_id","state"],"additionalProperties":false},{"type":"object","properties":{"operation":{"const":"review"},"run_id":{"type":"string"},"state":{"const":"succeeded"},"step":{"type":"integer"},"tasks":{"type":"array","items":{"type":"object"}},"history":{"type":"array","items":{"type":"object"}},"diagram":{"type":"string"},"domain_error":{},"error":{},"result":{"type":"object","properties":{"amount":{"type":"integer"}},"required":["amount"],"additionalProperties":false}},"required":["operation","run_id","state","result"],"additionalProperties":false},{"type":"object","properties":{"operation":{"const":"review"},"run_id":{"type":"string"},"state":{"const":"failed"},"step":{"type":"integer"},"tasks":{"type":"array","items":{"type":"object"}},"history":{"type":"array","items":{"type":"object"}},"diagram":{"type":"string"},"result":{},"domain_error":{},"error":{"type":"string"}},"required":["operation","run_id","state","error"],"additionalProperties":false},{"type":"object","properties":{"operation":{"const":"review"},"run_id":{"type":"string"},"state":{"const":"rejected"},"step":{"type":"integer"},"tasks":{"type":"array","items":{"type":"object"}},"history":{"type":"array","items":{"type":"object"}},"diagram":{"type":"string"},"result":{},"error":{},"domain_error":{"anyOf":[{"type":"object","properties":{"error":{"oneOf":[{"type":"string"}]}},"required":["error"],"additionalProperties":false},{"type":"null"}]}},"required":["operation","run_id","state"],"additionalProperties":false}]}}}},"403":{"description":"Forbidden"},"404":{"description":"Missing"}}}}}}</script>
+<script>
+const $=s=>document.querySelector(s),list=$('#list'),search=$('#search'),nav=$('nav'),link=$('#download');
+const theme=$('#theme');
+function setTheme(dark){
+ document.documentElement.classList.toggle('dark',dark);
+ theme.setAttribute('aria-pressed',dark)
+}
+try{setTheme(localStorage.getItem('uf-theme')==='dark')}catch{}
+theme.onclick=()=>{
+ const dark=!document.documentElement.classList.contains('dark');setTheme(dark);
+ try{localStorage.setItem('uf-theme',dark?'dark':'light')}catch{}
+};
+document.addEventListener('keydown',e=>{
+ if(e.key==='/'&&!search.hidden&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&e.target.tagName!=='INPUT'){
+  e.preventDefault();search.focus()
+ }
+});
+for(let i=0;i<24;i++){
+ const path=document.createElementNS('http://www.w3.org/2000/svg','path');
+ path.setAttribute('d','M 3 '+(110-i*2)+' C 95 '+(110+i*3)+' 105 '+(-128+i*13)+' 172 '+(65+i*2)+' S 261 '+(90-i*4)+' 327 '+(34+i*2));
+ path.setAttribute('opacity',0.35+i/40);$('#wave').append(path)
+}
+const data=$('#catalog').textContent, offline=data.startsWith('{');
+let group='All',version=0,entries=[];
+function add(parent,tag,text='',cls=''){
+ const el=document.createElement(tag);el.textContent=text;el.className=cls;parent.append(el);return el
+}
+function button(parent,title,action){
+ const b=add(parent,'button',title);b.type='button';b.onclick=action;return b
+}
+function example(schema){
+ if(schema.enum)return schema.enum[0];
+ if(schema.type==='object')return Object.fromEntries(Object.entries(schema.properties).filter(([k])=>schema.required.includes(k)).map(([k,v])=>[k,example(v)]));
+ if(schema.type==='array')return [example(schema.items)];
+ if(schema.type==='boolean')return true;
+ return schema.type==='string'?'string':1
+}
+function labelType(v){
+ if(v.enum)return v.enum.join(' | ');
+ if(v.type==='array')return labelType(v.items)+'[]';
+ return v.type
+}
+function fields(parent,title,schema){
+ const box=add(parent,'div','','fields');add(box,'small',title);
+ for(const [key,v] of Object.entries(schema.properties)){
+  const row=add(box,'div',key,'field');add(row,'span',labelType(v)+(schema.required.includes(key)?' · required':' · optional'));
+  const nested=v.type==='array'?v.items:v;
+  if(nested.type==='object'){
+   const inner=add(box,'details');add(inner,'summary',key+' fields');fields(inner,'',nested)
+  }
+ }
+}
+function inputField(form,body,name,v,required,update){
+ const nested=['object','array'].includes(v.type), numeric=['integer','number'].includes(v.type);
+ const choices=v.enum??(v.type==='boolean'?['true','false']:null);
+ const label=add(form,'label',name+(required?'':' (optional)'));
+ const el=add(label,choices?'select':nested?'textarea':'input');
+ el.required=required;el.name=name;
+ if(choices){
+  if(!required)add(el,'option','');
+  for(const value of choices)add(el,'option',value)
+ }else if(nested){label.style.flexBasis='100%';el.rows=4}
+ else if(numeric){el.type='number';el.step=v.type==='integer'?'1':'any'}
+ el.value=body[name]===undefined?'':nested?JSON.stringify(body[name],null,2):String(body[name]);
+ el.oninput=()=>{
+  el.setCustomValidity('');
+  try{
+   if(!required&&el.value==='')delete body[name];
+   else body[name]=numeric?el.valueAsNumber:nested?JSON.parse(el.value):v.type==='boolean'?el.value==='true':el.value;
+   update()
+  }catch{el.setCustomValidity('Enter valid JSON')}
+ }
+}
+function highlight(pre,text){
+ pre.replaceChildren();
+ const tokens=/"(?:\\.|[^"\\])*"(?=\s*:)|"(?:\\.|[^"\\])*"|-?\b\d+(?:\.\d+)?\b/g;
+ let offset=0;
+ for(const m of text.matchAll(tokens)){
+  pre.append(text.slice(offset,m.index));offset=m.index+m[0].length;
+  const style=m[0][0]!=='"'?'number':/^\s*:/.test(text.slice(offset))?'key':'value';
+  add(pre,'span',m[0],style)
+ }
+ pre.append(text.slice(offset))
+}
+function panel(parent,path,input,output,headers,op){
+ const wrap=add(parent,'div'),box=add(wrap,'div','','panel'),tabs=add(box,'div','','tabs');
+ const pre=add(box,'pre'),caption=add(box,'div','','caption');
+ const body={...(op.requestBody.content['application/json'].example??example(input))},json=obj=>JSON.stringify(obj,null,2);
+ const actions=[],controls={};
+ const params=op.parameters||[],queued=!!op.responses[202];
+ const refresh=()=>{for(const h of params)controls[h.name]=h.name==='Idempotency-Key'?crypto.randomUUID():Math.floor(Date.now()/1000)+60};
+ refresh();
+ const args=()=>queued?{...body,idempotency_key:controls['Idempotency-Key'],...(controls['X-UF-Run-At']?{run_at:controls['X-UF-Run-At']}:{})}:body;
+ let mode='Request';
+ const rpc=()=>({jsonrpc:'2.0',id:1,method:'tools/call',params:{name:op.operationId,arguments:args()}});
+ let run;
+ function show(active,text,note){
+  if(active)mode=active;
+  if(run)run.textContent=mode==='MCP'?'Run MCP call':'Run request';
+  highlight(pre,text);caption.textContent=note;
+  for(const b of actions)b.setAttribute('aria-pressed',b.textContent===active)
+ }
+ const base=offline?'http://127.0.0.1:8787':location.origin;
+ actions.push(button(tabs,'Request',()=>show('Request',json(body),'Example · application/json')));
+ actions.push(button(tabs,'Response',()=>show('Response',json(example(output)),(queued?'202':'200')+' · Illustrative values')));
+ actions.push(button(tabs,'cURL',()=>show('cURL','curl '+base+path+Object.entries(controls).map(([k,v])=>" -H '"+k+": "+String(v).replaceAll("'","'\\''")+"'").join('')+' \\\n  -H "Authorization: Bearer $UF_TOKEN" \\\n  -H "Content-Type: application/json" \\\n  -d \''+JSON.stringify(body).replaceAll("'","'\\''")+"'","Set UF_TOKEN with uf token")));
+ if(op['x-mcp'])actions.push(button(tabs,'MCP',()=>show('MCP',json(rpc()),'Streamable HTTP · POST /mcp · Authorization: Bearer $UF_TOKEN')));
+ function cli(){
+  const quote=v=>typeof v==='number'?String(v):"'"+String(v).replaceAll("'","'\\''")+"'";
+  const flags=['uf run',op.operationId];
+  const reserved=new Set(['help']);
+  if(queued){flags.push('--key='+quote(controls['Idempotency-Key']));reserved.add('key')}
+  if('X-UF-Run-At' in controls){flags.push('--at='+quote(controls['X-UF-Run-At']));reserved.add('at')}
+  for(const name of Object.keys(input.properties)){
+   if(!Object.hasOwn(body,name))continue;
+   const flag=reserved.has(name)?'field.'+name:name.replaceAll('_','-');
+   flags.push('--'+flag+'='+quote(typeof body[name]==='object'?JSON.stringify(body[name]):body[name]))
+  }
+  show('CLI',flags.join(' '),'Run in the project directory with UF_TOKEN set.')
+ }
+ actions.push(button(tabs,'CLI',cli));
+ function updateExample(){
+  const active=actions.find(b=>b.textContent===mode);
+  (['MCP','CLI','cURL'].includes(mode)?active:actions[0]).click()
+ }
+ const copy=button(tabs,'Copy',async()=>{
+  try{await navigator.clipboard.writeText(pre.textContent);copy.textContent='Copied'}
+  catch{const range=document.createRange();range.selectNodeContents(pre);window.getSelection().removeAllRanges();window.getSelection().addRange(range);copy.textContent='Selected'}
+  setTimeout(()=>copy.textContent='Copy',1400)
+ });copy.className='copy';actions[0].click();
+ if(offline)return;
+ const form=add(wrap,'form','','run');
+ for(const [name,v] of Object.entries(input.properties)){
+  inputField(form,body,name,v,input.required.includes(name),updateExample)
+ }
+ for(const param of params){
+  const field=add(add(form,'label',param.name),'input');field.value=controls[param.name];field.required=true;
+  if(param.schema.type==='integer')field.type='number';
+  field.oninput=()=>{controls[param.name]=field.type==='number'?field.valueAsNumber:field.value;updateExample()}
+ }
+ run=add(form,'button','Run request','primary');
+ const status=button(wrap,'Refresh run',async()=>{
+   const r=await fetch('/runs/'+encodeURIComponent(status.dataset.id),{headers});
+   const state=await r.json();
+   show('',json(state),r.status+' · Run status');
+   renderGraph(graph,state)
+ });status.hidden=true;
+ const graph=add(wrap,'div');graph.style.cssText='max-height:340px;overflow:auto';
+ form.onsubmit=async e=>{
+  e.preventDefault();run.disabled=true;
+  try{
+   graph.replaceChildren();status.hidden=true;const isMcp=mode==='MCP';
+   const r=await fetch(isMcp?'/mcp':path,{method:'POST',headers:{...headers,...(isMcp?{}:controls),'Content-Type':'application/json',Accept:'application/json, text/event-stream'},body:json(isMcp?rpc():body)});
+   if(r.headers.get('content-type')?.includes('ndjson')){
+    const stream=r.body.pipeThrough(new TextDecoderStream()).getReader();let text='';
+    while(true){const {value,done}=await stream.read();if(done)break;text=(text+value).slice(-8000);pre.textContent=text;caption.textContent='Streaming · latest 8 KB'}
+    caption.textContent='200 · Stream ended';return
+   }
+   const result=await r.json(),receipt=isMcp?result.result?.structuredContent:result;
+   if(queued&&receipt?.run_id){status.dataset.id=receipt.run_id;status.hidden=false}
+   show('',json(result),r.status+' · Live response')
+  }catch{show('','Check the local service.','Request failed')}finally{run.disabled=false}
+ }
+}
+function renderGraph(container,run){
+ container.replaceChildren();
+ if(!run.tasks?.length)return;
+ const nodes=new Map(run.tasks.map(t=>[t.node,t])), counts=[];
+ function depth(t){
+  if(t.level===undefined)t.level=t.depends_on.length?1+Math.max(...t.depends_on.map(k=>depth(nodes.get(k)))):0;
+  return t.level
+ }
+ for(const t of nodes.values()){
+  const i=depth(t),n=counts[i]||0;
+  t.x=6+i*222;t.y=6+n*66;counts[i]=n+1;
+ }
+ const el=(parent,name,attr)=>{
+  const child=document.createElementNS('http://www.w3.org/2000/svg',name);
+  for(const [k,v] of Object.entries(attr))child.setAttribute(k,v);
+  parent.append(child);return child
+ };
+ const svg=el(container,'svg',{width:counts.length*222,height:Math.max(...counts)*66+8,role:'img','aria-label':'Workflow dependencies, left to right'});
+ for(const t of nodes.values())for(const key of t.depends_on){
+   const p=nodes.get(key),x=p.x+178,y=p.y+25;
+   el(svg,'path',{d:'M'+x+' '+y+' C'+(x+27)+' '+y+' '+(t.x-27)+' '+(t.y+25)+' '+t.x+' '+(t.y+25),stroke:'currentColor',opacity:0.45,fill:'none'})
+ }
+ for(const t of nodes.values()){
+   const g=el(svg,'g',{transform:'translate('+t.x+','+t.y+')'});
+   el(g,'title',{}).textContent=t.node+' · '+t.operation;
+   el(g,'rect',{width:178,height:50,rx:7,fill:'var(--paper,white)',stroke:'currentColor','stroke-opacity':0.35});
+   el(g,'text',{x:9,y:19,fill:'currentColor','font-size':12}).textContent=t.operation.slice(0,23);
+   el(g,'text',{x:9,y:37,fill:t.state==='failed'?'#bb4938':'var(--accent)','font-size':11}).textContent=t.state+' · attempts '+t.attempts;
+ }
+}
+function section(path,op,headers){
+ const section=add(list,'section');section.id="fn-"+op.operationId;
+ const title=add(section,'div','','row');add(title,'span','POST','method');
+ const a=add(add(title,'h2'),'a',path);a.href='#'+section.id;
+ add(title,'span',op['x-source'],'tag'+(op['x-source']==='PostgreSQL'?' pg':''));
+
+ if(op['x-execution']!=='immediate')add(title,'span',op['x-execution']+(op['x-approval']?' · approval':''),'scope');
+ add(section,'p',op.summary);
+ const grid=add(section,'div','','grid'),meta=add(grid,'div');
+ add(meta,'span','operationId · '+op.operationId,'opid');
+ add(meta,'span',(op['x-scopes']?'All scopes · '+op['x-scopes'].join(' + '):'Scope · '+op['x-scope']),'scope');
+ const resources=op['x-resources'];
+ if(resources){
+   for(const p of resources.pools)add(meta,'span',p.name+' · '+p.concurrency+' shared slots','opid');
+   if(resources.timeout_seconds)add(meta,'span',resources.timeout_seconds+'s deadline','opid');
+   if(resources.max_input_bytes)add(meta,'span',resources.max_input_bytes+' B input','opid');
+ }
+ const input=op.requestBody.content['application/json'].schema,output=Object.values((op.responses[200]||op.responses[202]).content)[0].schema;
+ fields(meta,'Request body',input);fields(meta,op.responses[202]?'Receipt · 202':op['x-execution']==='stream'?'Stream item · NDJSON':'Response · 200',output);
+ if(op.responses[202]){add(meta,'p','Required headers: '+op.parameters.map(p=>p.name).join(', '));fields(meta,'Completed result',op['x-result-schema'])}
+ const errors=op.responses[422]?.content?.['application/json']?.schema.properties.error.oneOf;
+ if(errors){
+  const box=add(meta,'div','','fields');add(box,'small','Business errors · 422');
+  for(const item of errors.filter(e=>e.properties)){
+   const row=add(box,'div',item.properties.code.const,'field');
+   if(item.properties.details)add(row,'span',labelType(item.properties.details))
+  }
+ }
+ const details=add(meta,'details');add(details,'summary','Error responses');
+ for(const [code,r] of Object.entries(op.responses))if(code!=='200'&&code!=='202')add(details,'p',code+' · '+r.description);
+ panel(grid,path,input,output,headers,op);return section
+}
+function filter(){
+ const q=search.value.trim().toLowerCase();nav.replaceChildren();let count=0;
+ for(const category of new Set(entries.map(e=>e.category))){
+  let label=false;
+  for(const e of entries.filter(e=>e.category===category)){
+   e.section.hidden=!(group==='All'||group===e.source)||!e.text.includes(q);
+   if(e.section.hidden)continue;
+   if(!label){add(nav,'small',category);label=true}
+   const a=add(nav,'a',e.name);a.href='#'+e.section.id;a.dataset.source=e.source;count++;
+   if(location.hash===a.hash)a.className='active'
+  }
+  entries.find(e=>e.category===category).heading.hidden=!label
+ }
+ $('#message').textContent=count?'':entries.length?'No matching functions.':'No granted functions.'
+}
+function reset(){
+ version++;entries=[];group='All';search.value='';search.hidden=true;
+ list.replaceChildren();nav.replaceChildren();$('#filters').replaceChildren();$('#message').textContent='';
+ if(!link.hidden)URL.revokeObjectURL(link.href);link.hidden=true;
+ $('#edition').textContent='Developer API';$('#intro').textContent='Load your authorized functions to inspect their schemas and try requests.'
+}
+function render(api,headers){
+ link.href=URL.createObjectURL(new Blob([JSON.stringify(api,null,2)],{type:'application/json'}));link.hidden=false;
+ entries=[];
+ for(const tag of api.tags){
+  const heading=add(list,'h3',tag.name);heading.dataset.index=String(api.tags.indexOf(tag)+1).padStart(2,'0');
+  for(const [path,{post:op}] of Object.entries(api.paths)){
+   if(!op||op.tags[0]!==tag.name)continue;
+   entries.push({name:op.operationId,source:op['x-source'],category:tag.name,heading,
+    text:[path,op.summary,tag.name,op['x-source'],op['x-scope']].join(' ').toLowerCase(),section:section(path,op,headers)})
+  }
+ }
+ $('#edition').textContent='OpenAPI '+api.openapi+'   /   v'+api.info.version;
+ $('#intro').textContent=entries.length+' function'+(entries.length===1?'':'s')+(offline?' in this build. Use the live server to run requests.':' available with this token.');
+ search.hidden=false;
+ for(const source of new Set(['All',...entries.map(e=>e.source)])){
+  const total=entries.filter(e=>source==='All'||source===e.source).length;
+  const b=button($('#filters'),source,()=>{
+   group=source;for(const el of $('#filters').children)el.setAttribute('aria-pressed',el===b);filter()
+  });add(b,'span',total);b.setAttribute('aria-pressed',source===group)
+ }
+ filter();if(location.hash)document.getElementById(location.hash.slice(1))?.scrollIntoView()
+}
+search.oninput=filter;window.onhashchange=filter;
+if(offline)render(JSON.parse(data),{});
+else{
+ $('#auth').hidden=false;$('#token').oninput=reset;
+ $('#auth').onsubmit=async e=>{
+  e.preventDefault();reset();const stamp=version,headers={Authorization:'Bearer '+$('#token').value.trim()};
+  try{
+   const r=await fetch('/openapi.json',{headers});if(!r.ok)throw Error();
+   const api=await r.json();if(version===stamp)render(api,headers)
+  }catch{if(version===stamp)$('#message').textContent='Access unavailable. Check the token and service.'}
+ }
+}
+</script></html>

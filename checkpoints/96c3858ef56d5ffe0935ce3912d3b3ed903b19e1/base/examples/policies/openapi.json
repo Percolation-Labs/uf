@@ -1,0 +1,306 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Universal Functions",
+    "version": "0.5.0"
+  },
+  "components": {
+    "securitySchemes": {
+      "bearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "Local access token issued by uf token"
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "Finance"
+    }
+  ],
+  "paths": {
+    "/balance": {
+      "post": {
+        "x-resources": {
+          "pools": [
+            {
+              "name": "compute",
+              "concurrency": 1
+            }
+          ],
+          "timeout_seconds": 5,
+          "max_input_bytes": 4096
+        },
+        "x-scopes": [
+          "finance:access",
+          "staff"
+        ],
+        "tags": [
+          "Finance"
+        ],
+        "x-source": "OCaml",
+        "x-scope": "finance:access staff",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "x-execution": "immediate",
+        "x-mcp": true,
+        "x-approval": false,
+        "x-result-schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "due": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "due"
+          ],
+          "additionalProperties": false
+        },
+        "parameters": [],
+        "operationId": "balance",
+        "summary": "Calculate outstanding credits on an invoice.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "x-resources": {
+                  "pools": [
+                    {
+                      "name": "compute",
+                      "concurrency": 1
+                    }
+                  ],
+                  "timeout_seconds": 5,
+                  "max_input_bytes": 4096
+                },
+                "x-scopes": [
+                  "finance:access",
+                  "staff"
+                ],
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "paid": {
+                    "type": "integer"
+                  },
+                  "amount": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "paid",
+                  "amount"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "due": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "due"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Idempotency conflict"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Missing"
+          },
+          "413": {
+            "description": "Request too large"
+          },
+          "502": {
+            "description": "RPC error"
+          },
+          "503": {
+            "description": "Busy or deadline exceeded"
+          },
+          "504": {
+            "description": "Dependency timeout"
+          },
+          "400": {
+            "description": "Malformed JSON"
+          },
+          "422": {
+            "description": "Invalid arguments"
+          },
+          "500": {
+            "description": "Contract failure"
+          }
+        }
+      }
+    },
+    "/audit": {
+      "post": {
+        "x-resources": {
+          "pools": [
+            {
+              "name": "compute",
+              "concurrency": 1
+            }
+          ],
+          "timeout_seconds": 2,
+          "max_input_bytes": 512
+        },
+        "x-scopes": [
+          "audit:read",
+          "finance:access",
+          "staff"
+        ],
+        "tags": [
+          "Finance"
+        ],
+        "x-source": "OCaml",
+        "x-scope": "audit:read finance:access staff",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "x-execution": "immediate",
+        "x-mcp": true,
+        "x-approval": false,
+        "x-result-schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "overpaid": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "overpaid"
+          ],
+          "additionalProperties": false
+        },
+        "parameters": [],
+        "operationId": "audit",
+        "summary": "Flag an overpaid invoice.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "x-resources": {
+                  "pools": [
+                    {
+                      "name": "compute",
+                      "concurrency": 1
+                    }
+                  ],
+                  "timeout_seconds": 2,
+                  "max_input_bytes": 512
+                },
+                "x-scopes": [
+                  "audit:read",
+                  "finance:access",
+                  "staff"
+                ],
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "paid": {
+                    "type": "integer"
+                  },
+                  "amount": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "paid",
+                  "amount"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "overpaid": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "overpaid"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Idempotency conflict"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Missing"
+          },
+          "413": {
+            "description": "Request too large"
+          },
+          "502": {
+            "description": "RPC error"
+          },
+          "503": {
+            "description": "Busy or deadline exceeded"
+          },
+          "504": {
+            "description": "Dependency timeout"
+          },
+          "400": {
+            "description": "Malformed JSON"
+          },
+          "422": {
+            "description": "Invalid arguments"
+          },
+          "500": {
+            "description": "Contract failure"
+          }
+        }
+      }
+    }
+  }
+}

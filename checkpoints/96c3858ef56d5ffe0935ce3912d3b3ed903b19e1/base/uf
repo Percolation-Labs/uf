@@ -1,0 +1,16 @@
+#!/bin/sh
+# Source checkout only. Homebrew installs the compiled OCaml entry point.
+set -eu
+root=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
+bin="$root/_build/uf-bootstrap"
+if [ ! -x "$bin" ] || [ "$root/cli/bootstrap.ml" -nt "$bin" ]; then
+  mkdir -p "$root/_build"
+  (
+    tmp=$(mktemp -d "$root/_build/compile.XXXXXX")
+    trap 'for obj in "$tmp"/*; do if [ -f "$obj" ]; then rm "$obj"; fi; done; rmdir "$tmp"' EXIT
+    ocamlopt -I +unix -c "$root/cli/bootstrap.ml" -o "$tmp/bootstrap.cmx"
+    ocamlopt -I +unix unix.cmxa "$tmp/bootstrap.cmx" -o "$tmp/uf"
+    mv "$tmp/uf" "$bin"
+  )
+fi
+exec "$bin" "$@"

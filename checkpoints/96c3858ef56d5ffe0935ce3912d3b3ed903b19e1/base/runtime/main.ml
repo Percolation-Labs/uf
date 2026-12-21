@@ -1,0 +1,231 @@
+open Mcp_kit
+open Lwt.Syntax
+open Yojson.Safe.Util
+
+let json code body =
+  let raw = Yojson.Safe.to_string body in
+  if String.length raw > Limits.response_bytes then raise (Remote.Rpc 500);
+  Dream.json ~code raw
+
+let error ?kind code message =
+  let fields = [ ("error", `String message) ] in
+  json code (`Assoc (fields @ match kind with None -> [] | Some k -> [ ("code", `String k) ]))
+
+let export () =
+  let all = Registry.all "" in
+  Registry.validate all;
+  let entries = Registry.public all in
+  let emit doc = print_endline (Yojson.Safe.to_string doc) in
+  emit (`List (List.map Operation.describe entries));
+  print_endline (Reference.openapi entries);
+  emit (`List (Adapter.describe entries));
+  print_endline (Registry.snapshot all)
+
+let mcp_dispatch entries invoke resume msg =
+  let entries = Adapter.tools entries in
+  let pending = ref None in
+  let server = Server.create ~name:"uf" ~version:"0.5.0" () in
+  let server =
+    Result.get_ok (Server.add_tools server (List.map (Adapter.tool pending invoke resume) entries))
+  in
+  let frame = Server.dispatch_http_json server msg in
+  match (!pending, frame) with
+  | Some run, Some _ ->
+      let* result =
+        Lwt.catch run (function
+          | Limits.Busy -> Lwt.return (Tool.error_text "Server busy")
+          | Lwt_unix.Timeout -> Lwt.return (Tool.error_text "Execution deadline exceeded")
+          | Remote.Rpc code -> Lwt.return (Tool.error_text (Printf.sprintf "RPC failed (%d)" code))
+          | _ -> Lwt.return (Tool.error_text "RPC failed"))
+      in
+      json 200
+        (`Assoc
+           [
+             ("jsonrpc", `String "2.0");
+             ("id", member "id" msg);
+             ("result", Tool.result_to_yojson result);
+           ])
+  | _, Some result -> json 200 result
+  | _, None -> Dream.empty `Accepted
+
+let mcp actor entries msg =
+  let entries = Adapter.tools entries in
+  mcp_dispatch entries (Invoke.call actor entries) (Invoke.resume actor entries) msg
+
+let discover req =
+  match (Dream.method_ req, Dream.target req) with
+  | `GET, "/openapi.json" when List.mem "http" Page.anonymous_discovery ->
+      Dream.json (Reference.openapi (Registry.public (Registry.all "")))
+  | `POST, "/mcp" when List.mem "mcp" Page.anonymous_discovery -> (
+      let* raw = Limits.request req in
+      let msg = Limits.parse raw in
+      match msg with
+      | `Assoc _
+        when List.mem (member "method" msg)
+               (List.map
+                  (fun s -> `String s)
+                  [ "initialize"; "notifications/initialized"; "ping"; "tools/list" ]) ->
+          let deny _ _ _ _ = Lwt.return (Error (Domain.Invalid "Authentication required")) in
+          let resume _ _ = Lwt.return (Invoke.Failed "Authentication required") in
+          mcp_dispatch (Registry.public (Registry.all "")) deny resume msg
+      | _ -> error 401 "Authentication required")
+  | _ -> error 401 "Unauthorized"
+
+let header req key =
+  match Dream.headers req key with [] -> None | [ x ] -> Some x | _ -> raise (Remote.Rpc 400)
+
+let invoke actor entries req args =
+  let* result =
+    Invoke.call actor entries (Dream.param req "name") args (header req "Idempotency-Key")
+      (header req "X-UF-Run-At")
+  in
+  match result with
+  | Error message -> json 422 (Domain.body message)
+  | Ok (Invoke.Value body) -> json 200 body
+  | Ok (Invoke.Pending receipt) ->
+      let id = member "run_id" receipt |> to_string in
+      let+ res = Dream.empty `Accepted in
+      Dream.set_header res "Location" ("/" ^ Dream.param req "name" ^ "?run_id=" ^ Uri.pct_encode id);
+      Dream.set_header res "Retry-After" "1";
+      res
+  | Ok (Invoke.Rejected (Some body)) -> json 422 body
+  | Ok (Invoke.Rejected None) -> error ~kind:"approval_declined" 409 "Approval rejected"
+  | Ok (Invoke.Failed message) -> error ~kind:"run_failed" 503 message
+  | Ok (Invoke.Items seq) ->
+      let emit out line =
+        if String.length line > Limits.response_bytes then raise Limits.Oversize;
+        let* () = Dream.write out line in
+        Dream.flush out
+      in
+      Dream.stream
+        ~headers:[ ("Content-Type", "application/x-ndjson") ]
+        (fun out ->
+          Lwt.catch
+            (fun () -> Lwt_unix.with_timeout Limits.deadline (fun () -> seq (emit out)))
+            (fun _ ->
+              prerr_endline "uf: stream interrupted";
+              Dream.abort_stream out (Failure "Stream interrupted");
+              Lwt.return_unit))
+
+let resume actor entries req =
+  let name = Dream.param req "name" in
+  match Dream.query req "run_id" with
+  | None -> error 404 "Unknown route"
+  | Some id -> (
+      let* result = Invoke.resume actor entries name id in
+      match result with
+      | Invoke.Pending _ ->
+          let+ res = Dream.empty `Accepted in
+          Dream.set_header res "Location" ("/" ^ name ^ "?run_id=" ^ Uri.pct_encode id);
+          Dream.set_header res "Retry-After" "1";
+          res
+      | Invoke.Value body -> json 200 body
+      | Invoke.Rejected (Some body) -> json 422 body
+      | Invoke.Rejected None -> error ~kind:"approval_declined" 409 "Approval rejected"
+      | Invoke.Failed message -> error ~kind:"run_failed" 503 message
+      | Invoke.Items _ -> error 500 "Invalid deferred stream")
+
+let dispatch token actor req =
+  let entries () = Registry.visible token actor in
+  let http_entries () = Lwt.map (Registry.for_protocol Http) (entries ()) in
+  match (Dream.method_ req, Dream.target req) with
+  | `GET, "/openapi.json" ->
+      let* visible = http_entries () in
+      Dream.json (Reference.openapi visible)
+  | `GET, path when String.starts_with ~prefix:"/runs/" path ->
+      let* entries = http_entries () in
+      let* job = Jobs.status actor entries (Dream.param req "id") in
+      json 200 job
+  | `GET, path when String.starts_with ~prefix:"/" path && path <> "/" ->
+      let* entries = http_entries () in
+      resume actor entries req
+  | `POST, path -> (
+      let* raw = Limits.request req in
+      match Limits.parse raw with
+      | `Assoc _ as args ->
+          if Unix.gettimeofday () >= float_of_int actor.Auth.expires then raise (Remote.Rpc 401);
+          let* entries = entries () in
+          if path = "/mcp" then mcp actor entries args
+          else invoke actor (Registry.for_protocol Http entries) req args
+      | _ -> error 422 "Expected an object")
+  | _ -> error 404 "Unknown route"
+
+let failure = function
+  | Remote.Rpc code -> error code "RPC rejected"
+  | Limits.Invalid_json -> error 400 "Malformed JSON"
+  | Limits.Oversize -> error 413 "Request too large"
+  | Limits.Busy -> error 503 "Server busy"
+  | Lwt_unix.Timeout -> error 503 "Request deadline exceeded"
+  | _ -> error 500 "Execution failed"
+
+let serve port consumers =
+  ignore (Jobs.queue ());
+  if consumers < 0 || consumers > 32 then invalid_arg "Consumer count must be 0..32";
+  if consumers > 0 && not Page.durable then invalid_arg "Consumers require durable storage";
+  Limits.start_workers ();
+  let handler req =
+    match Dream.headers req "Authorization" with
+    | [ s ] when String.starts_with ~prefix:"Bearer " s -> (
+        let token = String.sub s 7 (String.length s - 7) in
+        let* actor = Auth.verify token in
+        match actor with Some scopes -> dispatch token scopes req | _ -> error 401 "Unauthorized")
+    | [] -> discover req
+    | _ -> error 401 "Unauthorized"
+  in
+  let secure req =
+    let origin = "http://127.0.0.1:" ^ string_of_int port in
+    if List.exists (( <> ) origin) (Dream.headers req "Origin") then error 403 "Invalid origin"
+    else
+      let+ res =
+        Lwt.catch
+          (fun () ->
+            Lwt_unix.with_timeout Limits.deadline (fun () ->
+                Limits.within Limits.requests (fun () ->
+                    Trace.with_parent (Dream.header req "traceparent") (fun () -> handler req))))
+          failure
+      in
+      Dream.set_header res "Cache-Control" "private, no-store";
+      res
+  in
+  let run stopped =
+    let web =
+      Dream.serve ~stop:stopped ~interface:"127.0.0.1" ~port
+      @@ Dream.router
+           [
+             Dream.get "/docs" (fun _ -> Dream.html Page.html);
+             Dream.get "/openapi.json" secure;
+             Dream.get "/runs/:id" secure;
+             Dream.get "/:name" secure;
+             Dream.post "/:name" secure;
+           ]
+    in
+    let workers = Jobs.consumers ~size:consumers ~stopped in
+    let drain =
+      let* () = stopped in
+      Lwt.pick [ Lwt.protected workers; Lwt_unix.sleep 35. ]
+    in
+    Lwt.pick
+      [
+        (let* () = Lwt.join [ web; Grpc_server.serve (port + 1); workers ] in
+         Lwt.return_unit);
+        drain;
+      ]
+  in
+  Lwt_main.run (Lwt.finalize (fun () -> Poll.with_stop run) Trace.flush)
+
+let () =
+  try
+    Option.iter
+      (fun expected ->
+        if Registry.snapshot (Registry.all "") <> expected then
+          failwith "Resolved policies differ from build. Use deterministic policies and rebuild.")
+      Frozen.expected;
+    match Sys.argv with
+    | [| _; "build" |] -> export ()
+    | [| _; "event-manifest" |] -> Local.print (Subscriptions.manifest ())
+    | [| _; "serve"; port |] -> serve (int_of_string port) 0
+    | [| _; "serve"; port; consumers |] -> serve (int_of_string port) (int_of_string consumers)
+    | argv -> Local.run argv
+  with Failure message | Invalid_argument message ->
+    prerr_endline ("uf: " ^ message);
+    exit 1

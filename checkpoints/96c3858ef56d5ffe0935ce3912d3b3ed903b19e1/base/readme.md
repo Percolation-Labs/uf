@@ -1,0 +1,119 @@
+# Universal Functions
+
+Write a typed OCaml function once. UF turns it into a CLI command, an HTTP
+endpoint, an MCP tool for agents and a gRPC service. You can still call it
+directly in OCaml.
+
+## One function, five ways to call it
+
+How do you split 100 credits among three people? The [starter function](examples/functions.ml)
+returns both the equal share and the leftover credit.
+
+```ocaml
+type request = { total : int; people : int }
+type receipt = { each : int; remainder : int }
+
+let%universal split : request -> (receipt, string) result =
+ fun q ->
+  if q.total < 0 || q.people <= 0 then Error "Invalid group or total"
+  else Ok { each = q.total / q.people; remainder = q.total mod q.people }
+[@@description "Split whole credits evenly and report the remainder."]
+[@@scope "quote:read"]
+```
+
+| Caller | How to call `split` |
+| --- | --- |
+| OCaml | `split { total = 100; people = 3 }` |
+| CLI | `uf run split --total 100 --people 3` |
+| HTTP | `POST /split` with `{"total":100,"people":3}` |
+| MCP | Call the `split` tool with the same JSON object |
+| gRPC | Call the generated `Split` RPC with a typed protobuf request |
+
+The input record defines the CLI flags and JSON fields. The result type
+tells callers what to expect on success or failure. The direct OCaml call
+is trusted. The other four check the caller’s token and `quote:read` scope.
+
+## Try it locally
+
+Install UF with Homebrew and use an active opam switch.
+The [setup guide](docs/usage.md#start-with-one-function) covers creating a switch
+and running from source.
+
+```sh
+brew tap percolation-labs/uf https://github.com/Percolation-Labs/uf.git
+brew install percolation-labs/uf/uf
+uf setup
+uf init hello
+cd hello
+uf build
+```
+
+The starter project includes `split`. Run it without starting a server.
+
+```sh
+export UF_TOKEN="$(uf token sam)"
+uf run split --total 100 --people 3
+# {"each":33,"remainder":1}
+```
+
+To try the same call over HTTP, run `uf token sam`, copy the token, then
+run `uf serve`. Paste the token into the [playground](http://127.0.0.1:8787/docs)
+and click **Load functions**.
+
+The source build also generates a [Claude Desktop extension](docs/usage.md#install-the-claude-desktop-extension)
+at `.uf/desktop.mcpb`. Install it locally and supply the port and a scoped
+token in the extension settings. It discovers tools from the running server.
+
+Try [one call followed by durable work](docs/quickstart.md) to see a job survive
+a stopped worker and resume through the same operation.
+
+## Work from a shared contract
+
+Agree on inputs, results, errors and access rules before building the client
+and the function. In the [orders example](examples/orders/functions.ml), asking
+for 11 units of tea returns `Insufficient_stock "tea"`. A client can handle
+that error, and a [shared test](examples/orders/checks.json) checks the stock rule.
+
+Use `uf diff` to spot changes to the published contract and `uf check` to
+replay examples across interfaces. Use test data because each example can
+invoke the function several times.
+
+## License
+
+UF is available under the [MIT License](license).
+
+## Guides
+
+- [Install UF, use the CLI and connect an MCP client](docs/usage.md)
+- [Install and verify the local Claude Desktop extension](docs/usage.md#install-the-claude-desktop-extension)
+- [Design functions, model errors and test compatibility](docs/contracts.md)
+- [Share grants and resource limits or connect an OIDC issuer](docs/access.md)
+- [Run background jobs and recover workflows](docs/execution.md)
+- [Submit to topics and run a server consumer pool](docs/events.md)
+- [Retain typed topic deliveries in Recollect](docs/recollect.md)
+- [Expose PostgreSQL functions through PostgREST](docs/postgrest.md)
+
+See the [design notes](design.md) and [runtime guidance](runtime/best-practices.md)
+for implementation details and reliability tradeoffs.
+
+### Protocol profiles and discovery
+
+Use `Policy.protocols [Http; Grpc]` in a named policy to keep backend operations
+out of MCP, and `Policy.protocols [Http; Mcp; Grpc]` for agent-facing operations.
+Project, module and function policies intersect; user scopes and live grants
+further restrict listings and calls. Optional `anonymous_discovery` settings
+publish each selected protocol's full catalogue without permitting calls.
+See [profiles and anonymous discovery](docs/access.md#choose-protocols-and-discovery)
+and the [runnable example](examples/profiles).
+
+Pure topic transformations can use `let%stream` with typed `Event_stream`
+combinators. `uf init --pipelines review` creates a runnable example;
+`uf preview` evaluates an input locally. Each input uses one existing durable job,
+with all output publications committed atomically with its checkpoint.
+See [pure pipelines](docs/events.md#pure-pipelines).
+
+Durable functions and workflow tasks can select a worker queue with `[@@queue "cpu"]`.
+See [queue dispatch and KEDA metrics](docs/queues.md) and [automatic OpenTelemetry traces](docs/telemetry.md).
+
+Core checks: `./test/run local`, or `./test/run integration` with Docker.
+The [test guide](test/readme.md) describes the OCaml suites and optional client examples.

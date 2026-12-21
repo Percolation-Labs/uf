@@ -1,0 +1,16 @@
+#!/bin/sh
+set -eu
+UF_TEST_ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+export UF_TEST_ROOT
+# Keep the selected compiler when fixtures change working directory.
+OPAMSWITCH=$(opam switch show)
+export OPAMSWITCH
+opam exec -- dune build --root "$UF_TEST_ROOT/test" main.exe
+case "${1:-all}" in
+  local) set -- contracts policies oidc limits grpc ;;
+  integration) set -- execution visibility workflows events pipelines queues telemetry ;;
+  all) set -- contracts policies oidc limits grpc execution visibility workflows events pipelines queues telemetry ;;
+esac
+for suite do
+  opam exec -- "$UF_TEST_ROOT/test/_build/default/main.exe" "$suite"
+done

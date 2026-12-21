@@ -1,0 +1,109 @@
+{
+  "config": {
+    "mount": {
+      "get_account": {
+        "group": "Accounts",
+        "output": {
+          "balance": "integer",
+          "currency": "string",
+          "owner": "string"
+        },
+        "scope": "accounts:read"
+      },
+      "preview_debit": {
+        "group": "Planning",
+        "output": {
+          "outcome": "string",
+          "projected_balance": "integer"
+        },
+        "scope": "payments:preview"
+      }
+    },
+    "postgrest": "http://127.0.0.1:3391"
+  },
+  "rpc": {
+    "get_account": {
+      "parameters": [
+        {
+          "in": "body",
+          "name": "args",
+          "required": true,
+          "schema": {
+            "description": "Read your balance in the configured currency.",
+            "properties": {
+              "account_id": {
+                "format": "integer",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "account_id"
+            ],
+            "type": "object"
+          }
+        },
+        {
+          "$ref": "#/parameters/preferParams"
+        }
+      ],
+      "produces": [
+        "application/json",
+        "application/vnd.pgrst.object+json;nulls=stripped",
+        "application/vnd.pgrst.object+json"
+      ],
+      "responses": {
+        "200": {
+          "description": "OK"
+        }
+      },
+      "summary": "Read your balance in the configured currency.",
+      "tags": [
+        "(rpc) get_account"
+      ]
+    },
+    "preview_debit": {
+      "parameters": [
+        {
+          "in": "body",
+          "name": "args",
+          "required": true,
+          "schema": {
+            "description": "Preview a debit in whole credits against your balance without moving funds.",
+            "properties": {
+              "account_id": {
+                "format": "integer",
+                "type": "integer"
+              },
+              "amount": {
+                "format": "integer",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "account_id",
+              "amount"
+            ],
+            "type": "object"
+          }
+        },
+        {
+          "$ref": "#/parameters/preferParams"
+        }
+      ],
+      "produces": [
+        "application/json",
+        "application/vnd.pgrst.object+json;nulls=stripped",
+        "application/vnd.pgrst.object+json"
+      ],
+      "responses": {
+        "200": {
+          "description": "OK"
+        }
+      },
+      "summary": "Preview a debit in whole credits against your balance without moving funds.",
+      "tags": [
+        "(rpc) preview_debit"
+      ]
+    }
+  }
+}

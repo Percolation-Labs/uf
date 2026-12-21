@@ -1,0 +1,314 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Universal Functions",
+    "version": "0.5.0"
+  },
+  "components": {
+    "securitySchemes": {
+      "bearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "Local access token issued by uf token"
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "General"
+    }
+  ],
+  "paths": {
+    "/preview": {
+      "post": {
+        "tags": [
+          "General"
+        ],
+        "x-source": "OCaml",
+        "x-scope": "orders:read",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "x-execution": "immediate",
+        "x-mcp": true,
+        "x-approval": false,
+        "x-result-schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "note": {
+              "type": "string"
+            },
+            "destination": {
+              "type": "object",
+              "properties": {
+                "postcode": {
+                  "type": "string"
+                },
+                "city": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "postcode",
+                "city"
+              ],
+              "additionalProperties": false
+            },
+            "priority": {
+              "type": "string",
+              "enum": [
+                "Normal",
+                "Urgent"
+              ]
+            },
+            "units": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "destination",
+            "priority",
+            "units"
+          ],
+          "additionalProperties": false
+        },
+        "parameters": [],
+        "operationId": "preview",
+        "summary": "Preview an order and check each line against sample stock.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "notes": {
+                    "type": "string"
+                  },
+                  "priority": {
+                    "type": "string",
+                    "enum": [
+                      "Normal",
+                      "Urgent"
+                    ]
+                  },
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "quantity": {
+                          "type": "integer"
+                        },
+                        "sku": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "quantity",
+                        "sku"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "delivery": {
+                    "type": "object",
+                    "properties": {
+                      "postcode": {
+                        "type": "string"
+                      },
+                      "city": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "postcode",
+                      "city"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "customer": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "priority",
+                  "items",
+                  "delivery",
+                  "customer"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "customer": "Sam",
+                "delivery": {
+                  "city": "Bath",
+                  "postcode": "BA1"
+                },
+                "items": [
+                  {
+                    "sku": "tea",
+                    "quantity": 3
+                  }
+                ],
+                "priority": "Normal"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "note": {
+                      "type": "string"
+                    },
+                    "destination": {
+                      "type": "object",
+                      "properties": {
+                        "postcode": {
+                          "type": "string"
+                        },
+                        "city": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "postcode",
+                        "city"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "priority": {
+                      "type": "string",
+                      "enum": [
+                        "Normal",
+                        "Urgent"
+                      ]
+                    },
+                    "units": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "destination",
+                    "priority",
+                    "units"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Idempotency conflict"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Missing"
+          },
+          "413": {
+            "description": "Request too large"
+          },
+          "502": {
+            "description": "RPC error"
+          },
+          "503": {
+            "description": "Busy or deadline exceeded"
+          },
+          "504": {
+            "description": "Dependency timeout"
+          },
+          "400": {
+            "description": "Malformed JSON"
+          },
+          "422": {
+            "description": "Invalid arguments or a declared business error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "oneOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "const": "Empty_order"
+                            }
+                          },
+                          "required": [
+                            "code"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "const": "Invalid_quantity"
+                            },
+                            "details": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "details"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "const": "Insufficient_stock"
+                            },
+                            "details": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "details"
+                          ],
+                          "additionalProperties": false
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Contract failure"
+          }
+        }
+      }
+    }
+  }
+}

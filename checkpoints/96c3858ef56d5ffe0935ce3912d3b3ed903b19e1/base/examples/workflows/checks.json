@@ -1,0 +1,3 @@
+[
+  {"operation":"report","key":"sample","input":{"amounts":[2,4,-3,6],"strict":false}}
+]

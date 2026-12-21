@@ -1,0 +1,4 @@
+[
+  {"operation":"quote","input":{"units":3,"price":4},"expected":{"amount":12}},
+  {"operation":"installments","input":{"units":2,"price":4},"expected":[{"number":1,"amount":4},{"number":2,"amount":4}]}
+]

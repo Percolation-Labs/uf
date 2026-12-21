@@ -1,0 +1,36 @@
+(library
+ (name ppx_uf)
+ (modules ppx_uf ppx_types ppx_workflow ppx_topics)
+ (kind ppx_rewriter)
+ (libraries ppxlib)
+ (preprocess (pps ppxlib.metaquot)))
+
+(executable
+ (name main)
+ (modules (:standard \ ppx_uf ppx_types ppx_workflow ppx_topics))
+ (libraries
+  dream
+  cohttp
+  cohttp-lwt
+  cohttp-lwt-unix
+  uri
+  jose
+  ptime
+  ptime.clock.os
+  unix
+  lwt
+  yojson
+  mcp-kit
+  grpc
+  grpc-lwt
+  h2-lwt-unix
+  ocaml-protoc-plugin
+  ppx_deriving_jsonschema.runtime
+  ppx_deriving_yojson.runtime)
+ (preprocess
+  (pps ppx_deriving_jsonschema ppx_deriving_yojson ppx_uf)))
+
+(rule
+ (targets discovery.ml)
+ (deps discovery.proto)
+ (action (run protoc --ocaml_out=. %{deps})))

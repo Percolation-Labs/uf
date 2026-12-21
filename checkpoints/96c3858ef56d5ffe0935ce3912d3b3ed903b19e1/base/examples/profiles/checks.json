@@ -1,0 +1,6 @@
+[
+  {"operation":"quote","input":{"units":3,"price":4},"expected":{"amount":12}},
+  {"operation":"audit","input":{"units":3,"price":4},"expected":{"amount":12}},
+  {"operation":"reconcile","input":{"units":3,"price":4},"expected":{"amount":12}},
+  {"operation":"report","input":{"units":3,"price":4},"expected":{"amount":12}}
+]

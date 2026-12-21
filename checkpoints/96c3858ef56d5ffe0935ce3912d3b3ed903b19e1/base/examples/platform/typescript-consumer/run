@@ -1,0 +1,44 @@
+#!/bin/sh
+# Optional client integration; not required by UF's OCaml core tests.
+set -eu
+ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../../.." && pwd)
+UF_BIN=${UF_BIN:-"$ROOT/uf"}
+export UF_BIN
+OPAMSWITCH=$(opam switch show)
+export OPAMSWITCH
+EXAMPLE="$ROOT/examples/platform/typescript-consumer"
+tmp=$(mktemp -d)
+project="uf-typescript-$$"
+server=
+cleanup() {
+  if [ -n "$server" ]; then kill "$server" 2>/dev/null || :; wait "$server" 2>/dev/null || :; fi
+  if [ -f compose.yaml ]; then docker compose -p "$project" down -v; fi
+  /usr/bin/find "$tmp" -depth -delete
+}
+trap cleanup EXIT HUP INT TERM
+cd "$tmp"
+"$UF_BIN" init --platform app
+cd app
+"$UF_BIN" key
+# Docker allocates the PostgREST port; no fixed host port is needed.
+sed 's/127.0.0.1:3392:3000/127.0.0.1::3000/' compose.yaml > compose.new
+mv compose.new compose.yaml
+docker compose -p "$project" up -d --wait
+rest=$(docker compose -p "$project" port rest 3000)
+sed "s/127.0.0.1:3392/$rest/" uf.json > uf.new
+mv uf.new uf.json
+"$UF_BIN" build
+UF_TOKEN=$("$UF_BIN" token)
+export UF_TOKEN
+cp "$EXAMPLE/check.ts" check.ts
+tsc --strict --target ES2022 --module commonjs --lib ES2022,DOM --outDir ts-build check.ts
+node "$EXAMPLE/check.mjs" "$PWD/ts-build/.uf/client.js"
+port=${UF_EXAMPLE_PORT:-18984}
+"$UF_BIN" serve --port "$port" >server.log 2>&1 &
+server=$!
+i=0
+until curl --fail --silent "http://127.0.0.1:$port/docs" >/dev/null; do
+  kill -0 "$server"
+  i=$((i+1)); [ "$i" -lt 100 ]; sleep .1
+done
+node "$EXAMPLE/check.mjs" "$PWD/ts-build/.uf/client.js" "http://127.0.0.1:$port"
