@@ -127,7 +127,10 @@ let doctor args =
   List.iter (fun port ->
       let socket = Unix.socket Unix.PF_INET Unix.SOCK_STREAM 0 in
       Fun.protect ~finally:(fun () -> Unix.close socket) (fun () ->
-          try Unix.bind socket (Unix.ADDR_INET (Unix.inet_addr_loopback, port));
+          try
+            (* Match a restarting server: closed connections may remain in TIME_WAIT. *)
+            Unix.setsockopt socket Unix.SO_REUSEADDR true;
+            Unix.bind socket (Unix.ADDR_INET (Unix.inet_addr_loopback, port));
             Printf.printf "OK loopback port %d is available\n" port
           with Unix.Unix_error _ -> failed := true;
             Printf.printf "FAIL loopback port %d unavailable; stop its server or choose --port\n" port))

@@ -235,11 +235,15 @@ Export is bounded and best effort. Keep recovery decisions in durable state,
 exclude payloads and credentials from telemetry, and test collector failure without
 failing application work. Instrument user-owned outgoing library calls separately.
 
+The runtime pins Lwt 6.1.2: a clean macOS OCaml 5.4.1 switch with Lwt 6.1.4
+hangs on an outbound Cohttp request, including its timeout. Keep the pin until
+the HTTP and durable quickstarts pass with a replacement version.
+
 For publication, build and test the exact source revision on each advertised
 platform, include the root MIT `license` notice, and review dependency notices
-for redistributed binaries. The Homebrew formula pins an older source commit;
-advance that pin and include the notice in its payload when shipping a new
-revision. `runtime/uf.opam` is the runtime dependency manifest used by
+for redistributed binaries. The Homebrew formula pins a source commit; advance
+that pin to the tested revision when shipping, and retain the notice in its
+payload. `runtime/uf.opam` is the runtime dependency manifest used by
 `uf setup`, not evidence of publication in the opam registry. Hosted CI must
 pass for the selected revision before describing it as a tested release.
 

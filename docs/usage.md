@@ -10,8 +10,11 @@
 
 ## Start with one function
 
-Install UF 0.5 with Homebrew. For a source install, clone the repository
-and run `export PATH="$PWD:$PATH"` from its root instead.
+Choose Homebrew or the source checkout below. Both need an opam switch
+and the protobuf compiler to build your functions. Docker is only needed
+for the database-backed examples.
+
+### Homebrew
 
 ```sh
 brew tap percolation-labs/uf https://github.com/Percolation-Labs/uf.git
@@ -23,12 +26,40 @@ For an existing installation, run `brew update` and `brew upgrade percolation-la
 If Homebrew asks for trust, review [the formula](../Formula/uf.rb), then run
 `brew trust --formula percolation-labs/uf/uf` and retry the install.
 
+### From source
+
+On macOS, install the build tools, then clone UF:
+
+```sh
+brew install opam ocaml protobuf zlib
+git clone https://github.com/Percolation-Labs/uf.git
+cd uf
+export PATH="$PWD:$PATH"
+```
+
+Keep this checkout: the `uf` launcher uses its adjacent `cli`, `runtime` and
+`examples` directories. This PATH change applies to the current terminal;
+use the same installation in any second terminal.
+
+### Prepare the compiler and build
+
 The CLI, build driver and application server run as native OCaml executables.
 UF uses opam and Dune to build projects. Python is only used by the repository's
 independent integration tests.
 Use an active opam switch (tested on OCaml 5.4.1).
-If you are new to opam, run `opam init --bare` and
-`opam switch create uf-demo 5.4.1` first.
+If you do not have a switch yet:
+
+```sh
+opam init --bare
+opam switch create uf-demo 5.4.1
+eval "$(opam env --switch=uf-demo --set-switch)"
+```
+
+With an existing switch, activate it using `eval "$(opam env)"` instead.
+The first `uf setup` downloads and builds dependencies and can take several
+minutes. Allow opam to install any system libraries it reports as missing.
+Later projects reuse them. Run setup again after upgrading UF.
+Choose a new directory name if `hello` already exists.
 
 ```sh
 uf setup

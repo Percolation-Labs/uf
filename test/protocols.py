@@ -40,6 +40,21 @@ with tempfile.TemporaryDirectory() as directory:
         occupied.bind(("127.0.0.1", 0))
         diagnostic = sp.run([UF, "doctor", "--port", str(occupied.getsockname()[1])], capture_output=True, text=True)
         assert diagnostic.returncode == 1 and "unavailable" in diagnostic.stdout
+    # A stopped server's accepted connection can leave TIME_WAIT on its port.
+    # A real listener must still be rejected; a restartable port must be accepted.
+    with socket.socket() as listener:
+        listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        listener.bind(("127.0.0.1", 0))
+        listener.listen()
+        address = listener.getsockname()
+        with socket.create_connection(address) as client:
+            connection, _ = listener.accept()
+            connection.close()
+            assert client.recv(1) == b""
+        diagnostic = sp.run([UF, "doctor", "--port", str(address[1])], capture_output=True, text=True)
+        assert f"FAIL loopback port {address[1]} unavailable" in diagnostic.stdout
+    diagnostic = sp.run([UF, "doctor", "--port", str(address[1])], capture_output=True, text=True)
+    assert f"OK loopback port {address[1]} is available" in diagnostic.stdout, diagnostic.stdout
     missing = sp.run([str(Path(UF).parent / "_build/uf-bootstrap"), "doctor"],
                      env={**os.environ, "PATH": "/usr/bin:/bin"}, capture_output=True, text=True)
     assert missing.returncode == 1 and "FAIL opam switch" in missing.stdout

@@ -2,7 +2,11 @@
 
 [Universal Functions](../readme.md)
 
-With UF installed, an active opam switch and Docker running:
+First complete [UF setup](usage.md#start-with-one-function). This example
+also needs Docker with Compose and a running Docker engine. It uses port 3392
+for PostgREST; stop any earlier UF database demo before starting this one.
+
+From a directory where `demo` does not already exist:
 
 ```sh
 uf setup
