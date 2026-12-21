@@ -146,13 +146,17 @@ let run () =
   if cases = [] then failwith "empty checks.json";
   let checked = Hashtbl.create 16 in
   let null = Unix.openfile "/dev/null" [ Unix.O_WRONLY ] 0 in
-  let pid = spawn ~env:(env (Config.credentials ())) ~err:null ~out:null [ server; "serve"; p ] in
+  let pid = spawn ~env:(env (Config.credentials ())) ~out:null [ server; "serve"; p ] in
   Unix.close null;
   Fun.protect
     ~finally:(fun () -> try stop pid with Unix.Unix_error (Unix.ECHILD, _, _) -> ())
     (fun () ->
       let rec ready n =
-        if n = 0 || fst (waitpid [ Unix.WNOHANG ] pid) <> 0 then failwith "test server unavailable";
+        if n = 0 then failwith "test server readiness timed out";
+        (match waitpid [ Unix.WNOHANG ] pid with
+        | 0, _ -> ()
+        | _, Unix.WEXITED code -> fail "test server exited with status %d" code
+        | _ -> failwith "test server terminated before becoming ready");
         try ignore (request "" (base ^ "/docs"))
         with _ ->
           Unix.sleepf 0.03;
