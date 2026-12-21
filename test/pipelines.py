@@ -27,8 +27,9 @@ def preview(n, size=0, deny=False):
 
 def reject(statement):
     r = sp.run(['docker','compose','-p',PROJECT,'exec','-T','db','psql',
-                '-U','postgres','-v','ON_ERROR_STOP=1','-c',statement],capture_output=True,text=True)
-    assert r.returncode != 0, r.stdout
+                '-U','postgres','-v','ON_ERROR_STOP=1','-f','-'],
+               input=statement,capture_output=True,text=True)
+    assert r.returncode == 3, (r.returncode, r.stdout, r.stderr)
     return r.stderr
 
 
