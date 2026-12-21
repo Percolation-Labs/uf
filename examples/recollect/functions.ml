@@ -15,6 +15,7 @@ let%universal remember : reading -> (stored, string) result Lwt.t =
 [@@scope "memory:write"]
 [@@execution Durable]
 [@@retry 3]
+[@@idempotent]
 [@@exposure Internal]
 [@@subscribe reading_topic]
 [@@subscription "memory.readings"]

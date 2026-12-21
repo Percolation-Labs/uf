@@ -27,12 +27,15 @@ let%universal remember : reading -> (stored, string) result Lwt.t =
        ~valid_from:(fun r -> Int64.of_int r.valid_from_ms) reading)
 [@@description "Retain a reading in Recollect."]
 [@@scope "memory:write"] [@@execution Durable] [@@retry 3]
+[@@idempotent]
 [@@exposure Internal]
 [@@subscribe reading_topic] [@@subscription "memory.readings"]
 ```
 
 UF operations return records, so the example maps the adapter's `unit` success
-to a small acknowledgement. Keep the subscriber internal; the topic publisher
+to a small acknowledgement. The explicit idempotent declaration permits retries;
+Recollect's request identity makes that promise hold for the append.
+Keep the subscriber internal; the topic publisher
 is the public entry point. Payloads do not need a request-ID field. To model a
 bounded correction, pass `~valid_to:(fun reading -> Some reading.end_ms)` and
 include that field in the topic type, using a new wire contract when necessary.
