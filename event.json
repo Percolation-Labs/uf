@@ -1,1 +1,1 @@
-{"format":0,"operation_id":"0b697b8e8aabff7d9d483cc95be7e6d7","expected_board":"7ec2d8f962bead2da4d3d10b553b9afede447922","observed_at":1797877648,"request":{"args":["finish","uf","version-build-tag","versions","56fb8bd8157afde958430ee23e2c6055","HEAD"],"attached":["b2900ba83fe6efb917723d1e0213d923fd40b0f6"]}}
+{"format":0,"operation_id":"df9dc90a6a3b2f8513d3d88e46c43202","expected_board":"5c4ee3223b2f1199d56eebf8250ff8760e9dd426","observed_at":1797889336,"request":{"args":["agent","register","uf","codex","Recollect integration","--model","GPT-6"],"attached":[]}}
