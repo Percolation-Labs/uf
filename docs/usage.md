@@ -24,7 +24,9 @@ uf --version
 
 For checkout and PATH diagnostics, run `type -a uf` and `uf --build-info`.
 The latter prints the resolved executable, its digest and the source directory.
-`--version` identifies the release; it does not prove an installed copy contains
+`--version` includes a build identifier covering the launcher and installed CLI/runtime files.
+It distinguishes changed source payloads as well as launchers. Older binaries
+without this suffix do not prove an installed copy contains
 unreleased checkout changes. If an older binary rejects a documented command,
 use the checkout's absolute `uf` path or upgrade the installed package.
 The executable digest identifies the bootstrap binary, not the entire source tree.

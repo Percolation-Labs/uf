@@ -9,6 +9,21 @@ let root =
 
 let version = "0.5.0"
 
+(* Identify the launcher and installed source payload, not the caller's project. *)
+let build_id () =
+  let files =
+    List.concat_map
+      (fun dir ->
+        let base = root / dir in
+        Sys.readdir base |> Array.to_list |> List.sort String.compare
+        |> List.filter_map (fun name ->
+            let path = base / name in
+            if Sys.is_directory path || String.starts_with ~prefix:"." name then None
+            else Some ((dir / name) ^ ":" ^ Digest.to_hex (Digest.file path))))
+      [ "cli"; "runtime" ]
+  in
+  Digest.to_hex (Digest.string (String.concat "\n" (Digest.to_hex (Digest.file self) :: files)))
+
 let init kind dest =
   let extra =
     match kind with
@@ -167,7 +182,7 @@ let () =
     | [ "doctor"; ("--help" | "-h") ] ->
         print_endline "usage: uf doctor [--port PORT] [--postgrest URL]"
     | "doctor" :: args -> doctor args
-    | [ "--version" ] -> print_endline ("uf " ^ version)
+    | [ "--version" ] -> Printf.printf "uf %s (build %s)\n" version (String.sub (build_id ()) 0 12)
     | [ "--build-info" ] ->
         Printf.printf "uf %s\nexecutable: %s\nexecutable digest: %s\nsource: %s\n"
           version self (Digest.to_hex (Digest.file self)) root
