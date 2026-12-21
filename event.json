@@ -1,1 +1,1 @@
-{"format":0,"operation_id":"56fb8bd8157afde958430ee23e2c6055","expected_board":"e2ff554b432c5a853e3deb9b71a05d9b454c0bf3","observed_at":1797877428,"request":{"args":["claim","uf","version-build-tag","versions"],"attached":[]}}
+{"format":0,"operation_id":"dde78335fcc6f34736e3f100e6b045f3","expected_board":"57d08f06c830438c62b01bda195b0d9effe3fe5a","observed_at":1797877447,"request":{"args":["acquire","uf","version-build-tag","versions","56fb8bd8157afde958430ee23e2c6055","file","cli/bootstrap.ml","docs/usage.md"],"attached":[["cli/bootstrap.ml","docs/usage.md"]]}}
