@@ -39,13 +39,21 @@ to a small acknowledgement. The explicit idempotent declaration permits retries;
 Recollect's request identity makes that promise hold for the append.
 Keep the subscriber internal; the topic publisher
 is the public entry point. Payloads do not need a request-ID field. To model a
-bounded correction, pass `~valid_to:(fun reading -> Some reading.end_ms)` and
+bounded correction, pass `~valid_to:(fun reading -> Some (Int64.of_int reading.end_ms))` and
 include that field in the topic type, using a new wire contract when necessary.
 
 ## Run it
 
-Start a Recollect HTTP server separately. It must support the `request_id` field
-on committed append receipts and record provenance (`schema` and `author`). For a fresh UF project, run `uf init --events
+Start a Recollect HTTP server separately from
+[Percolation-Labs/ufs](https://github.com/Percolation-Labs/ufs) — for example, a
+single-node server via:
+
+```sh
+dune exec bin/recollectd.exe -- --dir /tmp/recollect-data --port 7420
+```
+
+The server must support the `request_id` field on committed append receipts and
+record provenance (`schema` and `author`). For a fresh UF project, run `uf init --events
 memory-demo`, replace its `functions.ml` with the example, and append the
 [example grants](../examples/recollect/grants.sql) to `init.sql` before creating
 the database. Then run from that project directory:
@@ -110,8 +118,11 @@ not a sandbox for untrusted application code.
 
 Use a stable, deployment-specific `UF_RECOLLECT_NAMESPACE` and server-only
 `UF_RECOLLECT_URL`. An optional `UF_RECOLLECT_TOKEN` supplies a bearer credential
-for an authenticated reverse proxy; it does not add authentication to Recollect
-itself. HTTP and HTTPS are supported. Do not expose these settings as function
+sent in the `Authorization: Bearer ...` header. Use it with Recollect's built-in
+grants authentication (for example, `recollectd --auth-mode dev-hs256`, which
+requires the `recollect:write` grant and optional `recollect:stream:<name>`
+scope) or with an authenticated reverse proxy. HTTP and HTTPS are supported. Do
+not expose these settings as function
 arguments or forward a publishing user's credentials to the destination.
 The namespace separates request identities, not entity histories or access
 control. When sharing a destination across tenants, choose appropriately scoped

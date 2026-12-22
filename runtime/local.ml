@@ -93,9 +93,17 @@ let run argv =
   | Limits.Invalid_json ->
       prerr_endline "uf: malformed JSON";
       exit 1
-  | Remote.Rpc code ->
-      Printf.eprintf "uf: request rejected (%d)\n" code;
-      exit 1
+  | Remote.Rpc code -> (
+      match Remote.unreachable_url () with
+      | Some base ->
+          Printf.eprintf
+            "uf: request rejected (%d): cannot reach PostgREST at %s. Start the database services \
+             with `docker compose up -d --wait` (or check `uf doctor --postgrest %s`).\n"
+            code base base;
+          exit 1
+      | None ->
+          Printf.eprintf "uf: request rejected (%d)\n" code;
+          exit 1)
   | _ ->
       prerr_endline "uf: execution failed";
       exit 1

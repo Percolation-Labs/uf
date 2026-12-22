@@ -15,3 +15,10 @@ let%universal flaky : signal -> (signal,string) result = fun q ->
 [@@description "One transient failure"] [@@exposure Internal] [@@retry 1] [@@idempotent]
 let%workflow retrying : signal -> signal Workflow.t = fun q -> flaky q
 [@@description "Retry a child"]
+type sink_item = { item_id : string } [@@topic "sink.items"] [@@version 1]
+let%universal sink_store : sink_item -> (sink_item, string) result Lwt.t =
+ fun item ->
+  Lwt.map (Result.map (fun () -> item))
+    (Recollect.record sink_item_topic ~key:(fun x -> x.item_id) ~valid_from:(fun _ -> 100L) item)
+[@@description "Record sink item in Recollect"] [@@execution Durable] [@@idempotent]
+[@@exposure Internal] [@@subscribe sink_item_topic] [@@subscription "sink.items.store"]

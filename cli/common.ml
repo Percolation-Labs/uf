@@ -47,7 +47,13 @@ let rec waitpid flags pid =
   try Unix.waitpid flags pid with Unix.Unix_error (Unix.EINTR, _, _) -> waitpid flags pid
 
 let wait pid = match snd (waitpid [] pid) with Unix.WEXITED n -> n | _ -> 1
-let run args = if wait (spawn args) <> 0 then fail "%s failed" (List.hd args)
+let run ?label args =
+  let status = wait (spawn args) in
+  if status <> 0 then
+    match (args, label, status) with
+    | "opam" :: "exec" :: "--" :: _, Some name, 1 -> fail "%s failed" name
+    | _, Some name, _ when List.hd args <> "opam" -> fail "%s failed" name
+    | _ -> fail "%s failed" (List.hd args)
 
 let stop pid =
   if fst (waitpid [ Unix.WNOHANG ] pid) = 0 then (

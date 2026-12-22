@@ -35,11 +35,11 @@ export UF_TOKEN="$(uf token sam)"
 uf run quote --units 3 --price 4
 uf run installments --units 3 --price 4
 uf check
-uf serve --port 8788
+uf serve --port 8789
 ```
 
 Expect `{"amount":12}` followed by three installment records. In another terminal in `platform`, run `uf token sam`
-and paste the token into the [playground](http://127.0.0.1:8788/docs).
+and paste the token into the [playground](http://127.0.0.1:8789/docs).
 The [offline reference](../examples/platform/reference.html) and
 [OpenAPI document](../examples/platform/openapi.json) show the same operations.
 
@@ -82,7 +82,7 @@ submit locally and retry over HTTP. Both responses contain the same run ID.
 export UF_TOKEN="$(uf token sam)"
 order='{"units":3,"price":4}'
 uf run estimate --units 3 --price 4 --key order-17
-curl -s http://127.0.0.1:8788/estimate \
+curl -s http://127.0.0.1:8789/estimate \
   -H "Authorization: Bearer $UF_TOKEN" -H 'Content-Type: application/json' \
   -H 'Idempotency-Key: order-17' -d "$order"
 uf worker --once
