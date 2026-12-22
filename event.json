@@ -1,1 +1,1 @@
-{"format":0,"event_kind":"card.claimed","operation_id":"5a555d2c2e74a61f2fd10ff61bcdde46","expected_board":"d97abae792ae26f816b23eb270a0fe043933a4c7","observed_at":1797961230,"request":{"args":["claim","uf","cli-diagnostics-polish","gemini"],"attached":[]}}
+{"format":0,"event_kind":"lease.renewed","operation_id":"82b08260a870f256f54f7564b5b9afb4","expected_board":"b34ed68f8b5d908529ec7bfe1b925bfed4a780b7","observed_at":1797961908,"request":{"args":["renew","uf","recollect-docs-and-auth","gemini","63314246c047a590d4aea8b518b1d2a3"],"attached":[]}}
