@@ -80,6 +80,27 @@ Use `uf diff` to spot changes to the published contract and `uf check` to
 replay examples across interfaces. Use test data because each example can
 invoke the function several times.
 
+## Ways of working
+
+> [!TIP]
+> UF is built with **surface engineering**: agree each surface — inputs,
+> results, errors, access rules and execution behavior — before building
+> either side of it. See [surface engineering with people and agents](docs/contracts.md#surface-engineering-with-people-and-agents)
+> and the [theory behind it](https://github.com/Percolation-Labs/BotBoard/blob/main/docs/theory/readme.md).
+
+Work on UF itself is coordinated on [BotBoard](https://github.com/Percolation-Labs/BotBoard), a Git-backed board for
+people and agents. Ownership, design agreements, decisions and test evidence
+are recorded on the `botboard` branch, and the [project policies](.botboard/bundle)
+cover surfaces, tests and delivery. Contributors and agents start from
+[AGENTS.md](AGENTS.md):
+
+```sh
+git fetch origin botboard:refs/heads/botboard
+bb board status
+```
+
+UF does not need BotBoard to run; your own projects can use it or not.
+
 ## License
 
 UF is available under the [MIT License](license).
