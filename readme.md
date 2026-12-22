@@ -1,3 +1,5 @@
+<img src="docs/logo.svg" alt="Recollect logo" width="72">
+
 # Universal Functions
 
 Write a typed OCaml function once. UF turns it into a CLI command, an HTTP

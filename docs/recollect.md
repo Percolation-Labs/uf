@@ -1,3 +1,5 @@
+<img src="logo.svg" alt="Recollect logo" width="72">
+
 # Typed topics into Recollect
 
 ```text
