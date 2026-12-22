@@ -1,4 +1,4 @@
-<img src="logo.svg" alt="Recollect logo" width="72">
+<p align="center"><img src="logo.svg" alt="Recollect logo" width="72"></p>
 
 # Typed topics into Recollect
 
