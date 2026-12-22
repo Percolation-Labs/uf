@@ -1,1 +1,1 @@
-{"format":0,"event_kind":"card.claimed","operation_id":"1f77e1c3fa7b2af059c5ef06ca8c3b2a","expected_board":"e39abb7b51eda58424d847846fa8c7313f56d7b8","observed_at":1797961230,"request":{"args":["claim","uf","serve-port-collision-docs","gemini"],"attached":[]}}
+{"format":0,"event_kind":"card.claimed","operation_id":"3afadee8c30c11791262548b9008cd03","expected_board":"2418df9a3cddd5e98729bd83be65d691fb516528","observed_at":1797961230,"request":{"args":["claim","uf","recollect-traceparent","gemini"],"attached":[]}}
