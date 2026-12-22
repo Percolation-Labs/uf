@@ -126,8 +126,10 @@ shown by help, such as `--field.key` alongside a durable submission's `--key`.
 
 ## Serve the API and connect an MCP client
 
-`uf serve` listens on `127.0.0.1:8787`. Use `uf serve --port 8788` to
-choose another port. The same process serves the playground, REST and MCP.
+`uf serve` listens on `127.0.0.1:8787` (HTTP/MCP) and `127.0.0.1:8788` (gRPC).
+`uf serve --port P` always binds both `P` (HTTP/MCP) and `P+1` (gRPC), so use
+`uf serve --port 8789` (or `--port 8888`) when running a second server alongside
+the default one. The same process serves the playground, REST and MCP.
 Rebuild and restart it when the function declarations change.
 
 | Path | How to use it |
@@ -173,8 +175,8 @@ loopback interface. A cloud-hosted client cannot reach your laptop at this addre
 
 Connect and list tools. For the standalone project, call `split` with
 `{"total":100,"people":3}`. Expect `{"each":33,"remainder":1}` in
-`structuredContent`. With the platform example on port 8788, connect to
-`http://127.0.0.1:8788/mcp` using a token from that project. Sam can call
+`structuredContent`. With the platform example on port 8789, connect to
+`http://127.0.0.1:8789/mcp` using a token from that project. Sam can call
 `quote`, `estimate` and `review`.
 
 Durable MCP tools return a typed `Pending` result with the operation name and

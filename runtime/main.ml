@@ -187,26 +187,64 @@ let serve port consumers =
       Dream.set_header res "Cache-Control" "private, no-store";
       res
   in
+  let port_in_use role occupied =
+    Printf.sprintf
+      "port %d (%s) is already in use; uf serve --port %d binds both %d (HTTP/MCP) and %d (gRPC). \
+       Stop the process using port %d or choose another --port."
+      occupied role port port (port + 1) occupied
+  in
+  let check_port role occupied =
+    let socket = Unix.socket Unix.PF_INET Unix.SOCK_STREAM 0 in
+    Fun.protect
+      ~finally:(fun () -> Unix.close socket)
+      (fun () ->
+        try
+          Unix.setsockopt socket Unix.SO_REUSEADDR true;
+          Unix.bind socket (Unix.ADDR_INET (Unix.inet_addr_loopback, occupied))
+        with Unix.Unix_error (Unix.EADDRINUSE, _, _) -> failwith (port_in_use role occupied))
+  in
+  check_port "HTTP/MCP" port;
+  check_port "gRPC" (port + 1);
   let run stopped =
-    let web =
-      Dream.serve ~stop:stopped ~interface:"127.0.0.1" ~port
-      @@ Dream.router
-           [
-             Dream.get "/docs" (fun _ -> Dream.html Page.html);
-             Dream.get "/openapi.json" secure;
-             Dream.get "/runs/:id" secure;
-             Dream.get "/:name" secure;
-             Dream.post "/:name" secure;
-           ]
+    let abort, wake_abort = Lwt.wait () in
+    let stop_all = Lwt.pick [ Lwt.protected stopped; Lwt.protected abort ] in
+    let fail_early exn =
+      if Lwt.is_sleeping abort then Lwt.wakeup_later wake_abort ();
+      Lwt.fail exn
     in
-    let workers = Jobs.consumers ~size:consumers ~stopped in
+    let web =
+      Lwt.catch
+        (fun () ->
+          Dream.serve ~stop:stop_all ~interface:"127.0.0.1" ~port
+          @@ Dream.router
+               [
+                 Dream.get "/docs" (fun _ -> Dream.html Page.html);
+                 Dream.get "/openapi.json" secure;
+                 Dream.get "/runs/:id" secure;
+                 Dream.get "/:name" secure;
+                 Dream.post "/:name" secure;
+               ])
+        (function
+          | Unix.Unix_error (Unix.EADDRINUSE, _, _) ->
+              fail_early (Failure (port_in_use "HTTP/MCP" port))
+          | exn -> fail_early exn)
+    in
+    let grpc =
+      Lwt.catch
+        (fun () -> Grpc_server.serve (port + 1))
+        (function
+          | Unix.Unix_error (Unix.EADDRINUSE, _, _) ->
+              fail_early (Failure (port_in_use "gRPC" (port + 1)))
+          | exn -> fail_early exn)
+    in
+    let workers = Jobs.consumers ~size:consumers ~stopped:stop_all in
     let drain =
       let* () = stopped in
       Lwt.pick [ Lwt.protected workers; Lwt_unix.sleep 35. ]
     in
     Lwt.pick
       [
-        (let* () = Lwt.join [ web; Grpc_server.serve (port + 1); workers ] in
+        (let* () = Lwt.join [ web; grpc; workers ] in
          Lwt.return_unit);
         drain;
       ]

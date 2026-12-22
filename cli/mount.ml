@@ -9,7 +9,22 @@ let schema ~offline ~update config base mounts =
   else (
     if not offline then (
       let token = if has "auth" config then Config.bearer () else Config.token "sam" "" in
-      let paths = request token (base ^ "/") |> Json.from_string |> member "paths" in
+      let schema_raw =
+        try request token (base ^ "/")
+        with
+        | Unix.Unix_error _ | Lwt_unix.Timeout | Cohttp_lwt.Connection.Retry | End_of_file ->
+            fail
+              "cannot reach PostgREST at %s. Start the database services with `docker compose up \
+               -d --wait` (or check `uf doctor --postgrest %s`)."
+              base base
+        | Failure msg
+          when matches "Expected HTTP 200, got 50[234]" msg ->
+            fail
+              "%s: cannot reach PostgREST at %s. Start the database services with `docker compose \
+               up -d --wait` (or check `uf doctor --postgrest %s`)."
+              msg base base
+      in
+      let paths = schema_raw |> Json.from_string |> member "paths" in
       let select (n, _) =
         let desc = member ("/rpc/" ^ ident n) paths |> member "post" in
         if desc = `Null then fail "Missing RPC %s" n;

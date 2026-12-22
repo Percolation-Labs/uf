@@ -35,11 +35,12 @@ let expect_worker state =
 
 let count base = get base "/health" |> result |> fun j -> field j "record_count" |> to_int
 
-let forward base req raw mode requests =
+let forward base req raw mode requests traceparents =
   assert (Cohttp.Request.meth req = `POST);
   assert (Uri.path (Cohttp.Request.uri req) = "/v1/append");
   assert (
     Cohttp.Header.get (Cohttp.Request.headers req) "authorization" = Some "Bearer sink-only-token");
+  traceparents := Cohttp.Header.get (Cohttp.Request.headers req) "traceparent" :: !traceparents;
   let body = json raw in
   requests := body :: !requests;
   let body =
@@ -117,11 +118,12 @@ let conflict_and_outage base mode =
   retry ();
   ignore (expect_worker "succeeded")
 
-let delivery_cases base mode requests =
+let delivery_cases base mode requests traceparents =
   lost_response base mode requests;
   conflict_and_outage base mode;
   recovery_case base mode Malformed "malformed" 4;
   recovery_case base mode Wrong_id "wrong-id" 5;
+  assert (List.for_all Option.is_none !traceparents);
   let before = List.length !requests in
   ignore (local ~body:(reading "direct") "remember" [ "--key"; "direct" ]);
   ignore (expect_worker "rejected");
@@ -137,7 +139,23 @@ let delivery_cases base mode requests =
   ignore (sql ("update uf.runs set due=now() where id=" ^ q id));
   ignore (expect_worker "succeeded");
   assert (count base = 6);
-  assert (sql ("select attempts from uf.runs where id=" ^ q id) = "2")
+  assert (sql ("select attempts from uf.runs where id=" ^ q id) = "2");
+  with_server (fun server_base _ _ ->
+      let trace = "abcdef0123456789abcdef0123456789" and parent = "0123456789abcdef" in
+      let headers =
+        ("traceparent", "00-" ^ trace ^ "-" ^ parent ^ "-01")
+        :: ("Idempotency-Key", "traced") :: bearer ()
+      in
+      assert (code (http ~headers ~body:(reading "traced") (server_base ^ "/publish_reading")) = 200);
+      ignore (expect_worker "succeeded");
+      assert (count base = 7);
+      match List.hd !traceparents with
+      | Some tp ->
+          assert (String.length tp = 55);
+          assert (String.starts_with ~prefix:("00-" ^ trace ^ "-") tp);
+          assert (String.ends_with ~suffix:"-01" tp);
+          assert (tp <> "00-" ^ trace ^ "-" ^ parent ^ "-01")
+      | None -> failwith "expected traceparent header on /v1/append")
 
 let with_destination f =
   let executable = Option.value (Sys.getenv_opt "UF_RECOLLECT_BIN") ~default:"recollectd" in
@@ -181,11 +199,11 @@ let main () =
           grant "remember" "memory:write";
           ignore (cli [ "subscriptions"; "activate"; "--subject"; "consumer" ]);
           with_destination (fun base ->
-              let mode = ref Pass and requests = ref [] in
+              let mode = ref Pass and requests = ref [] and traceparents = ref [] in
               mock
-                (fun req raw -> forward base req raw !mode requests)
+                (fun req raw -> forward base req raw !mode requests traceparents)
                 (fun proxy ->
                   env "UF_RECOLLECT_URL" proxy;
                   env "UF_RECOLLECT_NAMESPACE" "acceptance-sink";
                   env "UF_RECOLLECT_TOKEN" "sink-only-token";
-                  delivery_cases base mode requests))))
+                  delivery_cases base mode requests traceparents))))

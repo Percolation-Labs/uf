@@ -2,7 +2,11 @@ open Lwt.Syntax
 
 exception Rpc of int
 
+let unreachable = ref None
+let unreachable_url () = !unreachable
+
 let call base token name args =
+  unreachable := None;
   let headers =
     Cohttp.Header.of_list
       [ ("Authorization", "Bearer " ^ token); ("Content-Type", "application/json") ]
@@ -17,14 +21,22 @@ let call base token name args =
         match Cohttp.Response.status r |> Cohttp.Code.code_of_status with
         | 200 -> Yojson.Safe.from_string raw
         | (400 | 401 | 403 | 404 | 409 | 422) as status -> raise (Rpc status)
-        | 503 -> raise (Rpc 503)
+        | 503 ->
+            unreachable := Some base;
+            raise (Rpc 503)
+        | status when status >= 500 ->
+            unreachable := Some base;
+            raise (Rpc 502)
         | _ -> raise (Rpc 502))
   in
   Lwt.catch send (function
-    | Lwt_unix.Timeout -> Lwt.fail (Rpc 504)
-    | Cohttp_lwt.Connection.Retry | Failure _ | Unix.Unix_error _ | End_of_file | Sys_error _
-    | Yojson.Json_error _ | Limits.Oversize ->
+    | Lwt_unix.Timeout ->
+        unreachable := Some base;
+        Lwt.fail (Rpc 504)
+    | Cohttp_lwt.Connection.Retry | Failure _ | Unix.Unix_error _ | End_of_file | Sys_error _ ->
+        unreachable := Some base;
         Lwt.fail (Rpc 502)
+    | Yojson.Json_error _ | Limits.Oversize -> Lwt.fail (Rpc 502)
     | exn -> Lwt.fail exn)
 
 let service base name fields =

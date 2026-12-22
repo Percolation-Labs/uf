@@ -51,7 +51,11 @@ let settings () =
         Ok [ ("Authorization", "Bearer " ^ value) ]
     | Some _ -> invalid "UF_RECOLLECT_TOKEN is invalid"
   in
-  Ok (uri, namespace, Cohttp.Header.of_list (("Content-Type", "application/json") :: auth))
+  let trace =
+    match Trace.propagation () with None -> [] | Some value -> [ ("traceparent", value) ]
+  in
+  Ok
+    (uri, namespace, Cohttp.Header.of_list (("Content-Type", "application/json") :: (auth @ trace)))
 
 let delivery topic =
   match Topic_delivery.current () with

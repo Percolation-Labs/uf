@@ -162,7 +162,64 @@ let diagnostics () =
         (Sys.readdir ".");
       assert ((Unix.stat ".").Unix.st_perm = 0o700);
       ignore (cli [ "key" ]);
-      assert ((Unix.stat ".env").Unix.st_perm = 0o600))
+      assert ((Unix.stat ".env").Unix.st_perm = 0o600);
+      let unused = port () in
+      let postgrest_url = url unused in
+      edit "uf.json" "http://127.0.0.1:3392" postgrest_url;
+      build ();
+      login ();
+      let unreachable = cli ~deny:true [ "run"; "quote"; "--units"; "3"; "--price"; "4" ] in
+      has unreachable postgrest_url;
+      has unreachable "docker compose up -d --wait";
+      let valid_to_snippet =
+        read (root ^ "/examples/recollect/functions.ml") |> fun s ->
+        replace s "valid_from_ms : int }" "valid_from_ms : int; end_ms : int }" |> fun s ->
+        replace s "~valid_from:(fun reading -> Int64.of_int reading.valid_from_ms)"
+          "~valid_from:(fun reading -> Int64.of_int reading.valid_from_ms)\n\
+          \       ~valid_to:(fun reading -> Some (Int64.of_int reading.end_ms))"
+      in
+      write "functions.ml" valid_to_snippet;
+      build ());
+  with_project "" (fun () ->
+      let original = read "functions.ml" in
+      build ();
+      let check_collision ~occupy ~serve_port ~role =
+        let sock = Unix.socket Unix.PF_INET Unix.SOCK_STREAM 0 in
+        Fun.protect
+          ~finally:(fun () -> Unix.close sock)
+          (fun () ->
+            Unix.setsockopt sock Unix.SO_REUSEADDR true;
+            Unix.bind sock (Unix.ADDR_INET (Unix.inet_addr_loopback, occupy));
+            Unix.listen sock 1;
+            let err = cli ~deny:true [ "serve"; "--port"; string_of_int serve_port ] in
+            has err (Printf.sprintf "port %d (%s) is already in use" occupy role);
+            has err (string_of_int serve_port);
+            has err (string_of_int (serve_port + 1));
+            assert ((not (contains err "Fatal error")) && not (contains err "Unix_error")))
+      in
+      let p = port () in
+      check_collision ~occupy:p ~serve_port:p ~role:"HTTP/MCP";
+      let p2 = port () in
+      check_collision ~occupy:(p2 + 1) ~serve_port:p2 ~role:"gRPC";
+      write "functions.ml" (original ^ "\nlet broken : int = \"not_an_int\"\n");
+      let compile_err = cli ~deny:true [ "build" ] in
+      has compile_err "uf: build failed";
+      assert (not (contains compile_err "opam failed"));
+      write "functions.ml" original;
+      let saved_switch = Option.value (Sys.getenv_opt "OPAMSWITCH") ~default:"" in
+      Fun.protect
+        ~finally:(fun () -> env "OPAMSWITCH" saved_switch)
+        (fun () ->
+          env "OPAMSWITCH" "uf-missing-switch-for-test";
+          has (cli ~deny:true [ "build" ]) "uf: opam failed"));
+  with_project "bank" (fun () ->
+      let unused = port () in
+      let postgrest_url = url unused in
+      edit "uf.json" "http://127.0.0.1:3391" postgrest_url;
+      ignore (cli [ "key" ]);
+      let err = cli ~deny:true [ "build" ] in
+      has err postgrest_url;
+      has err "docker compose up -d --wait")
 
 let main () =
   smoke ();

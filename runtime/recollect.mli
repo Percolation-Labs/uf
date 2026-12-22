@@ -17,8 +17,8 @@ val record :
     Delivery-time configuration: UF_RECOLLECT_URL is an absolute HTTP(S) base URL;
     UF_RECOLLECT_NAMESPACE is a stable nonempty deployment/sink namespace; UF_RECOLLECT_TOKEN
     optionally supplies a bearer token. These values remain server-side. Requests go to the base
-    URL's /v1/append path. URL credentials, query strings and fragments are refused. No redirects
-    are followed.
+    URL's /v1/append path and include the active W3C [traceparent] header when tracing is active.
+    URL credentials, query strings and fragments are refused. No redirects are followed.
 
     Each record declares its schema identity as [uf.topic:NAME@VERSION] from the delivery's topic
     descriptor and its author as the namespace and subscription, encoded without ambiguity. No read

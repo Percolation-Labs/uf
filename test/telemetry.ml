@@ -166,6 +166,47 @@ let main () =
               let serial = text (`List !spans) in
               List.iter
                 (fun secret -> assert (not (contains serial secret)))
-                [ "private-failure"; "918273"; "eyJ"; "amounts" ]);
+                [ "private-failure"; "918273"; "eyJ"; "amounts" ];
+              let sink_tp = Stdlib.ref None in
+              let sink_keys = [ "UF_RECOLLECT_URL"; "UF_RECOLLECT_NAMESPACE" ] in
+              let saved_sink =
+                List.map (fun k -> (k, Option.value (Sys.getenv_opt k) ~default:"")) sink_keys
+              in
+              Fun.protect
+                ~finally:(fun () -> List.iter (fun (k, v) -> env k v) saved_sink)
+                (fun () ->
+                  mock
+                    (fun req raw ->
+                      assert (Uri.path (Cohttp.Request.uri req) = "/v1/append");
+                      sink_tp := Cohttp.Header.get (Cohttp.Request.headers req) "traceparent";
+                      let req_id = string (json raw) "request_id" in
+                      reply
+                        (`Assoc
+                           [
+                             ("outcome", `String "committed");
+                             ("request_id", `String req_id);
+                             ("lineage", `String "lin-1");
+                             ("stream", `String "default");
+                             ("epoch", `Int 1);
+                             ("lsn", `Int 1);
+                             ("rev", `Int 1);
+                             ("commit_ts_ms", `Int 1000);
+                             ("deduplicated", `Bool false);
+                           ]))
+                    (fun sink_url ->
+                      env "UF_RECOLLECT_URL" sink_url;
+                      env "UF_RECOLLECT_NAMESPACE" "telemetry-sink";
+                      assert (
+                        code
+                          (http
+                             ~headers:(("Idempotency-Key", "sink-trace") :: headers)
+                             ~body:(json {|{"item_id":"item-1"}|})
+                             (base ^ "/publish_sink_item"))
+                        = 200);
+                      assert (string (work ()) "state" = "succeeded");
+                      let exec_span =
+                        List.find (fun s -> string s "name" = "uf.sink_store execute") !spans
+                      in
+                      assert (!sink_tp = Some ("00-" ^ trace ^ "-" ^ string exec_span "spanId" ^ "-01")))));
           env "OTEL_EXPORTER_OTLP_ENDPOINT" "http://127.0.0.1:1";
           eq (local ~body:(json {|{"value":5}|}) "echo" []) (json {|{"value":5}|})))

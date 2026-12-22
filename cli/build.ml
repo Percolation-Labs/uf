@@ -64,7 +64,9 @@ let build offline =
   ignore (Config.identity config);
   let mounted = Mount.generate ~offline ~update:false config in
   let docs, samples = prepare config mounted in
-  let compile () = run [ "opam"; "exec"; "--"; "dune"; "build"; "--root"; app; "main.exe" ] in
+  let compile () =
+    run ~label:"build" [ "opam"; "exec"; "--"; "dune"; "build"; "--root"; app; "main.exe" ]
+  in
   compile ();
   let binary = app / "_build/default/main.exe" in
   let catalog, api, tools, policies =
@@ -83,7 +85,7 @@ let build offline =
   write ".uf/uf.proto" grpc_proto;
   write (app / "uf.proto") grpc_proto;
   write (app / "grpc_generated.ml") (Grpc.generate_dispatch entries);
-  run
+  run ~label:"protoc"
     [
       "opam";
       "exec";
