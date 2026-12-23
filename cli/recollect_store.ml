@@ -12,7 +12,7 @@ let local_stream = "uf.local"
 let recollect_version () =
   match Sys.getenv_opt "UF_RECOLLECT_VERSION" with
   | Some v when String.trim v <> "" -> String.trim v
-  | _ -> "0.1.0"
+  | _ -> "0.3.0"
 
 let cache_root () =
   match Sys.getenv_opt "XDG_CACHE_HOME" with
