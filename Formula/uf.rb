@@ -2,7 +2,7 @@ class Uf < Formula
   desc "Build typed OCaml functions into CLI, HTTP, MCP and gRPC interfaces"
   homepage "https://github.com/Percolation-Labs/uf"
   url "https://github.com/Percolation-Labs/uf.git",
-      revision: "9e71cbc727dcdc019d9ddf6b61d110340de33675"
+      revision: "a6261caaa49bfeb54beb968dae798de3b6b32a32"
   version "0.6.0"
   license "MIT"
 
