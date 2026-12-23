@@ -22,6 +22,7 @@ let commands =
     "dev";
     "serve";
     "exec";
+    "recollect";
     "token";
   ]
 
@@ -54,12 +55,13 @@ let usage cmd =
     | "subscriptions" -> "[activate --subject ID | retire NAME]"
     | "retry" | "skip" -> "RUN_ID"
     | "preview" -> "PIPELINE [--input JSON] (or JSON on stdin; local, no persistence)"
-    | "init" -> "[--bank | --platform | --events | --pipelines | --workflows | --orders | --conversations | --ontology] DIRECTORY"
+    | "init" -> "[--bank | --platform | --events | --pipelines | --workflows | --orders | --conversations] DIRECTORY"
     | "build" -> "[--offline]"
     | "doctor" -> "[--port PORT] [--postgrest URL]"
     | "bundle" -> "--node FILE NAME"
     | "serve" -> "[--port PORT] [--consumers 0..32] [--queue NAME]"
     | "exec" -> "[--serve] [--port PORT] -- COMMAND [ARGS...]"
+    | "recollect" -> "apply <FILE | -> | graph TYPE KEY [--direction out|in|both] [--depth N] [--valid-at MS] [--known-at LSN]"
     | "dev" -> "[--port PORT]"
     | "token" -> "[SUBJECT] [--scopes SCOPES]"
     | "worker" | "observe" -> "[--once] [--queue NAME]"

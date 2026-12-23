@@ -197,6 +197,20 @@ let main = function
   | [ "run"; ("--help" | "-h") ] -> listing true
   | "run" :: name :: args -> invoke name args
   | "exec" :: args -> exec args
+  | "recollect" :: "apply" :: [ path ] -> Recollect_store.apply_json path
+  | "recollect" :: "graph" :: args ->
+      let flags, pos = simple [ "--direction"; "--depth"; "--valid-at"; "--known-at" ] args in
+      let entity_type, key =
+        match pos with
+        | [ t; k ] -> (t, k)
+        | _ -> failwith "Usage: uf recollect graph TYPE KEY [--direction out|in|both] [--depth N] [--valid-at MS] [--known-at LSN]"
+      in
+      let direction = Option.value (List.assoc_opt "--direction" flags) ~default:"out" in
+      Recollect_store.graph ~entity_type ~key ~direction
+        ?depth:(List.assoc_opt "--depth" flags)
+        ?valid_at:(List.assoc_opt "--valid-at" flags)
+        ?known_at:(List.assoc_opt "--known-at" flags) ()
+  | "recollect" :: _ -> usage "recollect"; exit 2
   | [ "setup" ] -> Recollect_store.download_binary ()
   | cmd :: args when List.mem cmd commands && help args -> usage cmd
   | "preview" :: args ->

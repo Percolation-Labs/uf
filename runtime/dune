@@ -14,7 +14,6 @@
   cohttp-lwt
   cohttp-lwt-unix
   uri
-  digestif
   jose
   ptime
   ptime.clock.os

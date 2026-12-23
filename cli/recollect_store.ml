@@ -358,3 +358,79 @@ let prepare ?(inherit_fd = false) () =
 let with_recollect f =
   let changes, cleanup = prepare ~inherit_fd:false () in
   Fun.protect ~finally:cleanup (fun () -> f ~changes)
+
+let resolve_conn changes =
+  let find k =
+    match List.assoc_opt k changes with
+    | Some (Some v) when String.trim v <> "" -> Some (String.trim v)
+    | _ -> (
+        match Sys.getenv_opt k with
+        | Some v when String.trim v <> "" -> Some (String.trim v)
+        | _ -> None)
+  in
+  let url =
+    match find "UF_RECOLLECT_URL" with
+    | Some u -> u
+    | None -> failwith "Recollect is not configured in uf.json and UF_RECOLLECT_URL is unset"
+  in
+  let base =
+    let rec trim n = if n > 0 && url.[n - 1] = '/' then trim (n - 1) else String.sub url 0 n in
+    trim (String.length url)
+  in
+  (base, find "UF_RECOLLECT_TOKEN")
+
+let http_call ~meth ~url ?body token =
+  let open Lwt.Syntax in
+  let headers =
+    Cohttp.Header.of_list
+      ((match token with Some t -> [ ("Authorization", "Bearer " ^ t) ] | None -> [])
+      @ match body with Some _ -> [ ("Content-Type", "application/json") ] | None -> [])
+  in
+  let uri = Uri.of_string url in
+  Lwt_main.run
+    (Lwt_unix.with_timeout 15. (fun () ->
+         let* res, resp_body =
+           match (meth, body) with
+           | `POST, Some raw ->
+               Cohttp_lwt_unix.Client.post ~headers ~body:(Cohttp_lwt.Body.of_string raw) uri
+           | _ -> Cohttp_lwt_unix.Client.get ~headers uri
+         in
+         let+ raw = Cohttp_lwt.Body.to_string resp_body in
+         (Cohttp.Code.code_of_status (Cohttp.Response.status res), raw)))
+
+let apply_json source =
+  let raw =
+    if source = "-" then In_channel.input_all In_channel.stdin else read source
+  in
+  let doc = Json.from_string raw in
+  let path, payload =
+    match doc with
+    | `List _ -> ("/v1/append-batch", `Assoc [ ("atomic", `Bool true); ("events", doc) ])
+    | `Assoc fields when List.mem_assoc "events" fields -> ("/v1/append-batch", doc)
+    | `Assoc _ -> ("/v1/append", doc)
+    | _ -> failwith "Expected a JSON event object, event array, or {\"events\": [...]}"
+  in
+  with_recollect (fun ~changes ->
+      let base, token = resolve_conn changes in
+      let code, resp = http_call ~meth:`POST ~url:(base ^ path) ~body:(Json.to_string payload) token in
+      if code >= 200 && code < 300 then print_endline resp
+      else fail "recollect %s failed (HTTP %d): %s" path code resp)
+
+let graph ~entity_type ~key ~direction ?depth ?valid_at ?known_at () =
+  with_recollect (fun ~changes ->
+      let base, token = resolve_conn changes in
+      let query =
+        [
+          ("type", entity_type);
+          ("key", key);
+          ("direction", direction);
+          ("include_payload", "true");
+        ]
+        @ (match depth with Some d -> [ ("depth", d) ] | None -> [])
+        @ (match valid_at with Some v -> [ ("valid_at", v) ] | None -> [])
+        @ match known_at with Some k -> [ ("known_at", k) ] | None -> []
+      in
+      let uri = Uri.add_query_params' (Uri.of_string (base ^ "/v1/graph")) query in
+      let code, resp = http_call ~meth:`GET ~url:(Uri.to_string uri) token in
+      if code = 200 then print_endline resp
+      else fail "recollect /v1/graph failed (HTTP %d): %s" code resp)
