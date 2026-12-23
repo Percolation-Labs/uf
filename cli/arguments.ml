@@ -21,6 +21,7 @@ let commands =
     "diff";
     "dev";
     "serve";
+    "exec";
     "token";
   ]
 
@@ -53,11 +54,12 @@ let usage cmd =
     | "subscriptions" -> "[activate --subject ID | retire NAME]"
     | "retry" | "skip" -> "RUN_ID"
     | "preview" -> "PIPELINE [--input JSON] (or JSON on stdin; local, no persistence)"
-    | "init" -> "[--bank | --platform | --events | --pipelines | --workflows | --orders] DIRECTORY"
+    | "init" -> "[--bank | --platform | --events | --pipelines | --workflows | --orders | --conversations] DIRECTORY"
     | "build" -> "[--offline]"
     | "doctor" -> "[--port PORT] [--postgrest URL]"
     | "bundle" -> "--node FILE NAME"
     | "serve" -> "[--port PORT] [--consumers 0..32] [--queue NAME]"
+    | "exec" -> "[--serve] [--port PORT] -- COMMAND [ARGS...]"
     | "dev" -> "[--port PORT]"
     | "token" -> "[SUBJECT] [--scopes SCOPES]"
     | "worker" | "observe" -> "[--once] [--queue NAME]"

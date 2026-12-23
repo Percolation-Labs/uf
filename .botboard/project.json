@@ -42,6 +42,8 @@
       "docs/contracts.md",
       "docs/events.md",
       "docs/execution.md",
+      "docs/logo-tile.svg",
+      "docs/logo.svg",
       "docs/postgrest.md",
       "docs/queues.md",
       "docs/quickstart.md",
@@ -178,6 +180,7 @@
       "test/wire.ml",
       "test/workflows.ml",
       "uf",
+      "cli/recollect_store.ml",
       "runtime/topic_delivery.ml",
       "runtime/topic_delivery.mli",
       "runtime/recollect.ml",
@@ -185,7 +188,10 @@
       "docs/recollect.md",
       "examples/recollect/functions.ml",
       "examples/recollect/grants.sql",
-      "test/recollect.ml"
+      "examples/conversations/functions.ml",
+      "examples/conversations/uf.json",
+      "test/recollect.ml",
+      "test/recollect_local.ml"
     ]
   },
   "finish_policy": "verified",

@@ -30,14 +30,76 @@ let anonymous_discovery config =
       List.sort_uniq compare protocols
   | _ -> failwith "anonymous_discovery expects an array of protocol names"
 
+type recollect_config =
+  | Local of { namespace : string }
+  | Remote of { url : string; namespace : string }
+
+let nonempty_text s =
+  String.trim s <> "" && not (String.exists (fun c -> Char.code c < 32 || Char.code c = 127) s)
+
+let is_loopback_host = function
+  | Some ("127.0.0.1" | "localhost" | "::1") -> true
+  | _ -> false
+
+let valid_recollect_url url =
+  let uri = Uri.of_string url in
+  let scheme = Uri.scheme uri and host = Uri.host uri in
+  nonempty_text url
+  && Option.fold ~none:false ~some:nonempty_text host
+  && Uri.userinfo uri = None
+  && Uri.query uri = []
+  && Uri.fragment uri = None
+  && (not (String.exists (function '?' | '#' | '\\' -> true | _ -> false) url))
+  && Option.fold ~none:true ~some:(fun p -> p >= 1 && p <= 65535) (Uri.port uri)
+  && (scheme = Some "https" || (scheme = Some "http" && is_loopback_host host))
+
+let recollect config =
+  let validate keys obj =
+    List.iter
+      (fun k -> if not (List.mem k keys) then fail "Unknown recollect setting %s" k)
+      (names obj)
+  in
+  match member "recollect" config with
+  | `Null -> None
+  | `String "local" -> Some (Local { namespace = "local" })
+  | `String s -> fail "Invalid recollect setting %S (expected \"local\" or object)" s
+  | `Assoc fields as obj ->
+      if List.mem_assoc "token" fields then
+        failwith
+          "Do not store recollect tokens in uf.json; set UF_RECOLLECT_TOKEN in the environment";
+      if has "mode" obj && lookup "mode" obj = "local" then (
+        validate [ "mode"; "namespace" ] obj;
+        let namespace = if has "namespace" obj then lookup "namespace" obj else "local" in
+        if not (nonempty_text namespace) then
+          failwith "recollect namespace must be nonempty text";
+        Some (Local { namespace }))
+      else if has "url" obj then (
+        if has "mode" obj && lookup "mode" obj <> "remote" then
+          failwith "recollect mode must be \"local\" or \"remote\"";
+        validate [ "url"; "namespace"; "mode" ] obj;
+        let url = lookup "url" obj in
+        if not (valid_recollect_url url) then
+          failwith
+            "recollect url must be an HTTPS or loopback HTTP URL without credentials, query or \
+             fragment";
+        if not (has "namespace" obj) then
+          failwith "recollect requires a nonempty namespace";
+        let namespace = lookup "namespace" obj in
+        if not (nonempty_text namespace) then
+          failwith "recollect namespace must be nonempty text";
+        Some (Remote { url; namespace }))
+      else failwith "recollect expects \"local\", {\"mode\":\"local\",...}, or {\"url\":...,\"namespace\":...}"
+  | _ -> failwith "recollect expects \"local\" or an object"
+
 let identity config =
   let validate keys obj =
     List.iter
       (fun k -> if not (List.mem k keys) then fail "Unknown uf.json setting %s" k)
       (names obj)
   in
-  validate [ "auth"; "postgrest"; "durable"; "mount"; "anonymous_discovery" ] config;
+  validate [ "auth"; "postgrest"; "durable"; "mount"; "anonymous_discovery"; "recollect" ] config;
   ignore (anonymous_discovery config);
+  ignore (recollect config);
   if not (has "auth" config) then "None"
   else
     let auth = member "auth" config in
@@ -78,6 +140,26 @@ let token subject scopes =
   match Jose.Jwt.sign ~header ~payload jwk with
   | Ok jwt -> Jose.Jwt.to_string jwt
   | Error _ -> failwith "Cannot issue token"
+
+let recollect_token subject =
+  let jwk = Jose.Jwk.make_oct (key ()) in
+  let header = { (Jose.Header.make_header ~typ:"JWT" jwk) with kid = None } in
+  let now = int_of_float (Unix.time ()) in
+  let payload =
+    `Assoc
+      [
+        ("iss", `String "uf-local");
+        ("aud", `String "recollect");
+        ("sub", `String subject);
+        ("scope", `String "recollect:read recollect:write ufs:read ufs:write");
+        ("iat", `Int now);
+        ("nbf", `Int now);
+        ("exp", `Int (now + 3600));
+      ]
+  in
+  match Jose.Jwt.sign ~header ~payload jwk with
+  | Ok jwt -> Jose.Jwt.to_string jwt
+  | Error _ -> failwith "Cannot issue recollect token"
 
 let bearer () =
   match Sys.getenv_opt "UF_TOKEN" with

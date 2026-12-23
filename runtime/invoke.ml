@@ -18,58 +18,62 @@ let rec write emit items =
       write emit rest
 
 let call actor entries name args key at =
-  let t = try Registry.find entries name with Not_found -> raise (Remote.Rpc 403) in
-  let context = t.policy.context in
-  Budget.run ~stream:(Option.is_some t.stream) context args (fun () ->
-      let+ result =
-        Trace.span
-          ~attributes:
-            [
-              ("uf.operation", name);
-              ("uf.build", Page.build);
-              ("uf.queue", Policy.queue_name t.policy.context);
-            ]
-          ~kind:(if t.topic <> None || Policy.deferred t.policy then 4 else 1)
-          (name
-          ^
-          if t.topic <> None then " publish" else if Policy.deferred t.policy then " submit" else ""
-          )
-          (Policy.mode t.policy) Result.is_ok
-          (fun () ->
-            if Result.is_error (Mcp_kit.Schema.validate_input t.input args) then
-              Lwt.return (Error (Domain.Invalid "Invalid arguments"))
-            else if t.topic <> None then (
-              if at <> None then raise (Remote.Rpc 422);
-              let+ receipt = Jobs.publish actor t args key in
-              Ok (Value receipt))
-            else if Policy.deferred t.policy then
-              let+ receipt = Jobs.submit actor t args key at in
-              Ok (Pending receipt)
-            else
-              match t.stream with
-              | None ->
-                  let+ result = invoke t args in
-                  Result.map (fun j -> Value j) result
-              | Some stream ->
-                  let check item =
-                    if Result.is_error (Mcp_kit.Schema.validate t.output item) then
-                      raise (Remote.Rpc 502)
-                    else item
-                  in
-                  let+ result = stream args in
-                  Result.map
-                    (fun items ->
-                      Items
-                        (fun emit ->
-                          Budget.timed context (fun () -> write emit (Seq.map check items))))
-                    result)
-      in
-      (* Transfer the lease only after all asynchronous setup, including tracing. *)
-      Result.map
-        (function
-          | Items send -> Items (Limits.retain send)
-          | (Value _ | Pending _ | Rejected _ | Failed _) as response -> response)
-        result)
+  Auth.with_actor actor (fun () ->
+      let t = try Registry.find entries name with Not_found -> raise (Remote.Rpc 403) in
+      let context = t.policy.context in
+      Budget.run ~stream:(Option.is_some t.stream) context args (fun () ->
+          let+ result =
+            Trace.span
+              ~attributes:
+                [
+                  ("uf.operation", name);
+                  ("uf.build", Page.build);
+                  ("uf.queue", Policy.queue_name t.policy.context);
+                ]
+              ~kind:(if t.topic <> None || Policy.deferred t.policy then 4 else 1)
+              (name
+              ^
+              if t.topic <> None then " publish"
+              else if Policy.deferred t.policy then " submit"
+              else "")
+              (Policy.mode t.policy) Result.is_ok
+              (fun () ->
+                if Result.is_error (Mcp_kit.Schema.validate_input t.input args) then
+                  Lwt.return (Error (Domain.Invalid "Invalid arguments"))
+                else if t.topic <> None then (
+                  if at <> None then raise (Remote.Rpc 422);
+                  let+ receipt = Jobs.publish actor t args key in
+                  Ok (Value receipt))
+                else if Policy.deferred t.policy then
+                  let+ receipt = Jobs.submit actor t args key at in
+                  Ok (Pending receipt)
+                else
+                  match t.stream with
+                  | None ->
+                      let+ result = invoke t args in
+                      Result.map (fun j -> Value j) result
+                  | Some stream ->
+                      let check item =
+                        if Result.is_error (Mcp_kit.Schema.validate t.output item) then
+                          raise (Remote.Rpc 502)
+                        else item
+                      in
+                      let+ result = stream args in
+                      Result.map
+                        (fun items ->
+                          Items
+                            (fun emit ->
+                              Auth.with_actor actor (fun () ->
+                                  Budget.timed context (fun () ->
+                                      write emit (Seq.map check items)))))
+                        result)
+          in
+          (* Transfer the lease only after all asynchronous setup, including tracing. *)
+          Result.map
+            (function
+              | Items send -> Items (Limits.retain send)
+              | (Value _ | Pending _ | Rejected _ | Failed _) as response -> response)
+            result))
 
 let resume actor entries name id =
   let open Lwt.Syntax in

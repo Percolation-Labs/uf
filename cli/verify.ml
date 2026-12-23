@@ -8,7 +8,7 @@ let parse stream raw =
       |> List.map (fun s -> Json.from_string s))
   else Json.from_string raw
 
-let controls entry case =
+let controls ~recollect_changes entry case =
   let mode = lookup "execution" entry in
   let key = if Client.deferred entry then Some (lookup "key" case) else None in
   let at =
@@ -23,7 +23,7 @@ let controls entry case =
         Option.map (fun _ -> ("run_at", member "at" case)) at;
       ]
   in
-  (env ([ ("UF_KEY", key); ("UF_AT", at) ] @ Config.credentials ()), headers, extra)
+  (env ([ ("UF_KEY", key); ("UF_AT", at) ] @ recollect_changes @ Config.credentials ()), headers, extra)
 
 let tool base token name arguments rejected =
   let params = `Assoc [ ("name", `String name); ("arguments", `Assoc arguments) ] in
@@ -40,13 +40,13 @@ let tool base token name arguments rejected =
   if member "isError" result = `Bool true <> rejected then failwith "unexpected MCP error state";
   member "structuredContent" result
 
-let check base token entry case =
+let check ~recollect_changes base token entry case =
   let name = lookup "name" entry and args = member "input" case and rejected = has "error" case in
   let mcp = member "mcp" entry = `Bool true and deferred = Client.deferred entry in
   if rejected && (member "errors" entry = `List [] || has "expected" case) then
     failwith "Expected a single declared business error";
   if deferred && has "expected" case then failwith "Deferred checks compare run IDs only";
-  let env, headers, extra = controls entry case in
+  let env, headers, extra = controls ~recollect_changes entry case in
   let local =
     with_input (Json.to_string args) (fun input ->
         capture ~input ~env ~error:rejected [ server; "call"; name ])
@@ -154,39 +154,42 @@ let port () =
   choose 100
 
 let run () =
-  let token = Config.bearer () and p = port () in
-  let base = "http://127.0.0.1:" ^ p and catalog = entries () in
-  let cases = json "checks.json" |> to_list in
-  if cases = [] then failwith "empty checks.json";
-  let checked = Hashtbl.create 16 in
-  let null = Unix.openfile "/dev/null" [ Unix.O_WRONLY ] 0 in
-  let pid = spawn ~env:(env (Config.credentials ())) ~out:null [ server; "serve"; p ] in
-  Unix.close null;
-  Fun.protect
-    ~finally:(fun () -> try stop pid with Unix.Unix_error (Unix.ECHILD, _, _) -> ())
-    (fun () ->
-      let rec ready n =
-        if n = 0 then failwith "test server readiness timed out";
-        (match waitpid [ Unix.WNOHANG ] pid with
-        | 0, _ -> ()
-        | _, Unix.WEXITED code -> fail "test server exited with status %d" code
-        | _ -> failwith "test server terminated before becoming ready");
-        try ignore (request "" (base ^ "/docs"))
-        with _ ->
-          Unix.sleepf 0.03;
-          ready (n - 1)
+  Recollect_store.with_recollect (fun ~changes:recollect_changes ->
+      let token = Config.bearer () and p = port () in
+      let base = "http://127.0.0.1:" ^ p and catalog = entries () in
+      let cases = json "checks.json" |> to_list in
+      if cases = [] then failwith "empty checks.json";
+      let checked = Hashtbl.create 16 in
+      let null = Unix.openfile "/dev/null" [ Unix.O_WRONLY ] 0 in
+      let pid =
+        spawn ~env:(env (recollect_changes @ Config.credentials ())) ~out:null [ server; "serve"; p ]
       in
-      ready 100;
-      List.iteri
-        (fun i case ->
-          let name = lookup "operation" case in
-          try
-            let entry = List.find (fun e -> lookup "name" e = name) catalog in
-            check base token entry case;
-            if not (Hashtbl.mem checked name) then (
-              missing base token entry case;
-              Hashtbl.add checked name ())
-          with
-          | Failure msg -> fail "check: case %d: %s" (i + 1) msg
-          | Not_found -> fail "Unknown operation %s" name)
-        cases)
+      Unix.close null;
+      Fun.protect
+        ~finally:(fun () -> try stop pid with Unix.Unix_error (Unix.ECHILD, _, _) -> ())
+        (fun () ->
+          let rec ready n =
+            if n = 0 then failwith "test server readiness timed out";
+            (match waitpid [ Unix.WNOHANG ] pid with
+            | 0, _ -> ()
+            | _, Unix.WEXITED code -> fail "test server exited with status %d" code
+            | _ -> failwith "test server terminated before becoming ready");
+            try ignore (request "" (base ^ "/docs"))
+            with _ ->
+              Unix.sleepf 0.03;
+              ready (n - 1)
+          in
+          ready 100;
+          List.iteri
+            (fun i case ->
+              let name = lookup "operation" case in
+              try
+                let entry = List.find (fun e -> lookup "name" e = name) catalog in
+                check ~recollect_changes base token entry case;
+                if not (Hashtbl.mem checked name) then (
+                  missing base token entry case;
+                  Hashtbl.add checked name ())
+              with
+              | Failure msg -> fail "check: case %d: %s" (i + 1) msg
+              | Not_found -> fail "Unknown operation %s" name)
+            cases))

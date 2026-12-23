@@ -3,6 +3,11 @@ open Yojson.Safe.Util
 
 type actor = { subject : string; scopes : string list; expires : int }
 
+let context : actor Lwt.key = Lwt.new_key ()
+let current () = Lwt.get context
+let subject () = Option.map (fun a -> a.subject) (current ())
+let with_actor actor work = Lwt.with_value context (Some actor) work
+
 let claims ~issuer ~audience ~scope_claim now payload =
   let field k = member k payload |> to_string in
   let subject = field "sub" and expires = member "exp" payload |> to_int in

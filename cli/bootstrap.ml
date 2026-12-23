@@ -29,6 +29,7 @@ let init kind dest =
     match kind with
     | "" -> []
     | "orders" -> [ "requests.json"; "checks.json" ]
+    | "conversations" -> [ "uf.json" ]
     | "bank" -> [ "uf.json"; "compose.yaml"; "init.sql"; "uf.lock"; "requests.json" ]
     | "workflows" ->
         [ "uf.json"; "compose.yaml"; "init.sql"; "platform.sql"; "topics.sql"; "checks.json"; "requests.json" ]
@@ -66,7 +67,7 @@ let init kind dest =
   let previous = if Sys.file_exists ignore_path then
       In_channel.with_open_bin ignore_path In_channel.input_all else "" in
   let lines = String.split_on_char '\n' previous in
-  let missing = List.filter (fun line -> not (List.mem line lines)) [".uf/"; ".env"] in
+  let missing = List.filter (fun line -> not (List.mem line lines)) [".uf/"; ".ufs/"; ".env"] in
   if missing <> [] then
     Out_channel.with_open_bin ignore_path (fun out ->
       output_string out previous;
@@ -193,7 +194,7 @@ let () =
         init (String.sub flag 2 (String.length flag - 2)) dest
     | [ "setup" ] ->
         opam [ "install"; "--deps-only"; root / "runtime" / "uf.opam" ];
-        ignore (driver true)
+        Unix.execv (driver true) (Array.of_list [ self; "setup" ])
     | [ "run"; "--help" ] when not (Sys.file_exists ".uf/functions.json") ->
         print_endline "usage: uf run FUNCTION [flags]\nRun uf build to generate function commands."
     | args -> Unix.execv (driver false) (Array.of_list (self :: args))

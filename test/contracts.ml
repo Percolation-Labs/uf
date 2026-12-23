@@ -142,7 +142,7 @@ let diagnostics () =
       write "existing/.gitignore" "keep-me";
       write "existing/board" "existing project";
       ignore (cli [ "init"; "existing" ]);
-      assert (read "existing/.gitignore" = "keep-me\n.uf/\n.env\n");
+      assert (read "existing/.gitignore" = "keep-me\n.uf/\n.ufs/\n.env\n");
       assert (read "existing/board" = "existing project");
       let source = read "existing/functions.ml" in
       has (cli ~deny:true [ "init"; "existing" ]) "Refusing to overwrite";

@@ -22,6 +22,9 @@ let () =
   | [ _; "recollect" ] ->
       Recollect.main ();
       print_endline "PASS recollect"
+  | [ _; "recollect_local" ] ->
+      Recollect_local.main ();
+      print_endline "PASS recollect_local"
   | [ _; "policies" ] ->
       Policies.main ();
       print_endline "PASS policies"

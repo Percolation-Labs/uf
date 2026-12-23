@@ -205,6 +205,36 @@ let serve port consumers =
   in
   check_port "HTTP/MCP" port;
   check_port "gRPC" (port + 1);
+  let endpoint_path = ".uf/endpoint.json" in
+  let my_pid = Unix.getpid () in
+  let write_endpoint () =
+    if Sys.file_exists ".uf" && Sys.is_directory ".uf" then (
+      let payload =
+        Yojson.Safe.to_string
+          (`Assoc
+             [
+               ("url", `String ("http://127.0.0.1:" ^ string_of_int port));
+               ("port", `Int port);
+               ("pid", `Int my_pid);
+             ])
+        ^ "\n"
+      in
+      let tmp = Printf.sprintf ".uf/endpoint.json.%d.tmp" my_pid in
+      Out_channel.with_open_bin tmp (fun oc -> output_string oc payload);
+      Sys.rename tmp endpoint_path)
+  in
+  let remove_endpoint () =
+    try
+      if Sys.file_exists endpoint_path then (
+        let belongs =
+          try
+            let doc = Yojson.Safe.from_file endpoint_path in
+            member "pid" doc = `Int my_pid
+          with _ -> true
+        in
+        if belongs then Unix.unlink endpoint_path)
+    with Sys_error _ | Unix.Unix_error _ -> ()
+  in
   let run stopped =
     let abort, wake_abort = Lwt.wait () in
     let stop_all = Lwt.pick [ Lwt.protected stopped; Lwt.protected abort ] in
@@ -249,7 +279,9 @@ let serve port consumers =
         drain;
       ]
   in
-  Lwt_main.run (Lwt.finalize (fun () -> Poll.with_stop run) Trace.flush)
+  write_endpoint ();
+  Fun.protect ~finally:remove_endpoint (fun () ->
+      Lwt_main.run (Lwt.finalize (fun () -> Poll.with_stop run) Trace.flush))
 
 let () =
   try

@@ -35,3 +35,65 @@ val record :
     permanent HTTP failures return Error. Responses and requests are bounded by the shared Limits
     budgets and network delivery has a five-second deadline. Error messages never include tokens,
     endpoint credentials or remote response bodies. *)
+
+(** Typed append-only log backed by Recollect (local .ufs/ or remote). Works directly in ordinary
+    UF functions with zero PostgreSQL or Topic_delivery required. *)
+module Log : sig
+  type 'a t
+
+  type receipt = {
+    lineage : string;
+    stream : string;
+    epoch : int64;
+    lsn : int64;
+    rev : int64;
+    commit_ts_ms : int64;
+    deduplicated : bool;
+  }
+
+  type 'a entry = {
+    key : string;
+    position : int;
+    rev : int64;
+    lsn : int64;
+    commit_ts_ms : int64;
+    valid_from_ms : int64;
+    valid_to_ms : int64 option;
+    author : string;
+    value : 'a;
+  }
+
+  type ref_edge = {
+    edge_kind : string;
+    target_type : string;
+    target_key : string;
+    target_rev : int64 option;
+  }
+
+  type error = Conflict of string | Failed of string
+
+  val define :
+    name:string ->
+    version:int ->
+    encode:('a -> Yojson.Safe.t) ->
+    decode:(Yojson.Safe.t -> ('a, string) result) ->
+    unit ->
+    'a t
+
+  val append :
+    ?request_id:string ->
+    ?expected_rev:int64 ->
+    ?expected_lsn:int64 ->
+    ?valid_from_ms:int64 ->
+    ?valid_to_ms:int64 ->
+    ?refs:ref_edge list ->
+    'a t ->
+    key:string ->
+    'a ->
+    (receipt, error) result Lwt.t
+
+  val latest : 'a t -> key:string -> ('a entry option, string) result Lwt.t
+  val after : 'a t -> key:string -> position:int -> limit:int -> ('a entry list, string) result Lwt.t
+  val before : 'a t -> key:string -> position:int -> limit:int -> ('a entry list, string) result Lwt.t
+  val keys : ?prefix:string -> ?limit:int -> 'a t -> (string list, string) result Lwt.t
+end
