@@ -76,6 +76,7 @@ let describe c =
        @ match c.queue with None -> [] | Some name -> [ ("queue", `String name) ]))
 
 type execution = Immediate | Stream | Durable | Scheduled | Workflow
+type webhook = { header : string; secret_env : string }
 
 type t = {
   context : context;
@@ -86,6 +87,7 @@ type t = {
   steps : string list;
   agent : bool;
   idempotent : bool;
+  webhook : webhook option;
 }
 
 let default =
@@ -98,6 +100,7 @@ let default =
     steps = [];
     agent = false;
     idempotent = false;
+    webhook = None;
   }
 
 let apply context (exposure : exposure option) p =
@@ -150,4 +153,10 @@ let validate ?(subscription = false) p =
     (deferred p
     || ((not p.approval) && (p.exposure = Internal || (p.retries = 0 && not p.idempotent))))
     "Approval requires deferred execution. Retries require deferred execution or internal steps.";
-  require (p.retries = 0 || p.idempotent) "Retries require an explicit idempotent handler"
+  require (p.retries = 0 || p.idempotent) "Retries require an explicit idempotent handler";
+  match p.webhook with
+  | None -> ()
+  | Some w ->
+      require (allows Http p) "Webhooks require HTTP exposure";
+      require (String.trim w.header <> "" && String.trim w.secret_env <> "")
+        "Webhook requires nonempty header and secret_env"

@@ -28,6 +28,9 @@ let () =
   | [ _; "recollect_graph" ] ->
       Recollect_graph.main ();
       print_endline "PASS recollect_graph"
+  | [ _; "webhooks" ] ->
+      Webhooks.main ();
+      print_endline "PASS webhooks"
   | [ _; "policies" ] ->
       Policies.main ();
       print_endline "PASS policies"

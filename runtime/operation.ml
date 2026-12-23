@@ -165,6 +165,13 @@ let describe t =
     @ (match t.pipeline with
       | None -> []
       | Some steps -> [ ("pipeline", `List (List.map (fun s -> `String s) steps)) ])
+    @ (match t.policy.webhook with
+      | None -> []
+      | Some w ->
+          [
+            ( "webhook",
+              `Assoc [ ("header", `String w.header); ("secret_env", `String w.secret_env) ] );
+          ])
     @ metadata "" t
     @ [
         ("name", `String t.name);

@@ -51,6 +51,39 @@ let policy ~loc inherited attrs =
       [%expr Policy.combine [%e context] (Policy.queue [%e literal ~loc "queue" attrs])]
     else context
   in
+  let webhook =
+    match List.filter (fun a -> a.attr_name.txt = "webhook") attrs with
+    | [] -> [%expr None]
+    | [
+        {
+          attr_payload =
+            PStr
+              [
+                {
+                  pstr_desc =
+                    Pstr_eval
+                      ( {
+                          pexp_desc =
+                            Pexp_tuple
+                              [
+                                { pexp_desc = Pexp_constant (Pconst_string (h, _, _)); _ };
+                                { pexp_desc = Pexp_constant (Pconst_string (env, _, _)); _ };
+                              ];
+                          _;
+                        },
+                        _ );
+                  _;
+                };
+              ];
+          _;
+        };
+      ]
+      when String.trim h <> "" && String.trim env <> "" ->
+        [%expr Some Policy.{ header = [%e estring ~loc h]; secret_env = [%e estring ~loc env] }]
+    | _ ->
+        Location.raise_errorf ~loc
+          "Expected [@@@@webhook (\"X-Webhook-Signature\", \"WEBHOOK_SECRET\")]"
+  in
   let execution = get "execution" [%expr Immediate] in
   let stream = match execution with [%expr Stream] -> true | _ -> false in
   ( stream,
@@ -67,6 +100,7 @@ let policy ~loc inherited attrs =
             idempotent = [%e get "idempotent" [%expr false]];
             agent = [%e get "agent" [%expr false]];
             approval = [%e get "approval" [%expr false]];
+            webhook = [%e webhook];
           }] )
 
 let declaration group inherited known graph b =
@@ -175,6 +209,7 @@ let declaration group inherited known graph b =
                   "retry";
                   "approval";
                   "agent";
+                  "webhook";
                 ]
             then false
             else if String.starts_with ~prefix:"ocaml." a.attr_name.txt then true

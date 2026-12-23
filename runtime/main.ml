@@ -177,23 +177,133 @@ let failure = function
   | Lwt_unix.Timeout -> error 503 "Request deadline exceeded"
   | _ -> error 500 "Execution failed"
 
+let constant_time_equal a b =
+  let la = String.length a and lb = String.length b in
+  if la <> lb then false
+  else
+    let diff = ref 0 in
+    for i = 0 to la - 1 do
+      diff := !diff lor (Char.code a.[i] lxor Char.code b.[i])
+    done;
+    !diff = 0
+
+let verify_hmac ~secret ~raw ~provided =
+  let expected = Digestif.SHA256.(hmac_string ~key:secret raw |> to_hex) in
+  let clean = String.trim provided |> String.lowercase_ascii in
+  let candidate =
+    if String.starts_with ~prefix:"sha256=" clean then
+      String.sub clean 7 (String.length clean - 7)
+    else clean
+  in
+  constant_time_equal expected candidate
+
+let webhook_idempotency req =
+  match header req "Idempotency-Key" with
+  | Some _ as k -> k
+  | None -> (
+      match header req "X-Webhook-Id" with
+      | Some _ as k -> k
+      | None -> header req "X-GitHub-Delivery")
+
+let try_webhook req =
+  let some_err code msg = Lwt.map Option.some (error code msg) in
+  if Dream.method_ req <> `POST then Lwt.return_none
+  else
+    let name = Dream.param req "name" in
+    let entries = Registry.for_protocol Http (Registry.all "") in
+    match List.find_opt (fun t -> t.Operation.name = name) entries with
+    | Some ({ Operation.policy = { webhook = Some w; _ }; _ } as t) -> (
+        match Sys.getenv_opt w.secret_env with
+        | None -> some_err 503 "Webhook secret not configured"
+        | Some s when String.trim s = "" -> some_err 503 "Webhook secret not configured"
+        | Some secret -> (
+            let* raw = Limits.request req in
+            match header req w.header with
+            | Some sig_hdr when verify_hmac ~secret ~raw ~provided:sig_hdr -> (
+                match Limits.parse raw with
+                | `Assoc _ as args ->
+                    let actor : Auth.actor =
+                      {
+                        subject = "webhook:" ^ t.Operation.name;
+                        scopes = t.Operation.scopes;
+                        expires = int_of_float (Unix.time ()) + 60;
+                      }
+                    in
+                    let* result =
+                      Invoke.call actor [ t ] t.Operation.name args (webhook_idempotency req)
+                        (header req "X-UF-Run-At")
+                    in
+                    let+ res =
+                      match result with
+                      | Error message -> json 422 (Domain.body message)
+                      | Ok (Invoke.Value body) -> json 200 body
+                      | Ok (Invoke.Pending receipt) ->
+                          let id = member "run_id" receipt |> to_string in
+                          let+ r = Dream.empty `Accepted in
+                          Dream.set_header r "Location"
+                            ("/" ^ t.Operation.name ^ "?run_id=" ^ Uri.pct_encode id);
+                          Dream.set_header r "Retry-After" "1";
+                          r
+                      | Ok (Invoke.Rejected (Some body)) -> json 422 body
+                      | Ok (Invoke.Rejected None) ->
+                          error ~kind:"approval_declined" 409 "Approval rejected"
+                      | Ok (Invoke.Failed message) -> error ~kind:"run_failed" 503 message
+                      | Ok (Invoke.Items _) -> error 500 "Invalid webhook stream"
+                    in
+                    Some res
+                | _ -> some_err 422 "Expected an object")
+            | _ -> some_err 401 "Invalid webhook signature"))
+    | _ -> Lwt.return_none
+
+let bind_host () =
+  match Sys.getenv_opt "UF_HOST" with
+  | Some h when String.trim h <> "" -> String.trim h
+  | _ -> "127.0.0.1"
+
+let cors_origins port =
+  let base =
+    [ "http://127.0.0.1:" ^ string_of_int port; "http://localhost:" ^ string_of_int port ]
+  in
+  let extra =
+    match Sys.getenv_opt "UF_CORS_ORIGINS" with
+    | None -> []
+    | Some s ->
+        String.split_on_char ',' s |> List.map String.trim |> List.filter (( <> ) "")
+  in
+  base @ extra
+
 let serve port consumers =
   ignore (Jobs.queue ());
   if consumers < 0 || consumers > 32 then invalid_arg "Consumer count must be 0..32";
   if consumers > 0 && not Page.durable then invalid_arg "Consumers require durable storage";
   Limits.start_workers ();
+  let host = bind_host () in
+  let allowed = cors_origins port in
   let handler req =
     match Dream.headers req "Authorization" with
     | [ s ] when String.starts_with ~prefix:"Bearer " s -> (
         let token = String.sub s 7 (String.length s - 7) in
         let* actor = Auth.verify token in
         match actor with Some scopes -> dispatch token scopes req | _ -> error 401 "Unauthorized")
-    | [] -> discover req
+    | [] -> (
+        let* hooked = try_webhook req in
+        match hooked with Some res -> Lwt.return res | None -> discover req)
     | _ -> error 401 "Unauthorized"
   in
   let secure req =
-    let origin = "http://127.0.0.1:" ^ string_of_int port in
-    if List.exists (( <> ) origin) (Dream.headers req "Origin") then error 403 "Invalid origin"
+    let origins = Dream.headers req "Origin" in
+    if List.exists (fun o -> not (List.mem o allowed)) origins then error 403 "Invalid origin"
+    else if Dream.method_ req = `OPTIONS then (
+      let+ res = Dream.empty `No_Content in
+      (match origins with
+      | [ o ] ->
+          Dream.set_header res "Access-Control-Allow-Origin" o;
+          Dream.set_header res "Vary" "Origin"
+      | _ -> ());
+      Dream.set_header res "Access-Control-Allow-Methods" "GET, POST, OPTIONS";
+      Dream.set_header res "Access-Control-Allow-Headers"
+        "Authorization, Content-Type, Accept, Idempotency-Key, X-UF-Run-At, traceparent";
+      res)
     else
       let+ res =
         Lwt.catch
@@ -203,6 +313,11 @@ let serve port consumers =
                     Trace.with_parent (Dream.header req "traceparent") (fun () -> handler req))))
           failure
       in
+      (match origins with
+      | [ o ] ->
+          Dream.set_header res "Access-Control-Allow-Origin" o;
+          Dream.set_header res "Vary" "Origin"
+      | _ -> ());
       Dream.set_header res "Cache-Control" "private, no-store";
       res
   in
@@ -217,9 +332,12 @@ let serve port consumers =
     Fun.protect
       ~finally:(fun () -> Unix.close socket)
       (fun () ->
+        let addr =
+          try Unix.inet_addr_of_string host with Failure _ -> Unix.inet_addr_loopback
+        in
         try
           Unix.setsockopt socket Unix.SO_REUSEADDR true;
-          Unix.bind socket (Unix.ADDR_INET (Unix.inet_addr_loopback, occupied))
+          Unix.bind socket (Unix.ADDR_INET (addr, occupied))
         with Unix.Unix_error (Unix.EADDRINUSE, _, _) -> failwith (port_in_use role occupied))
   in
   check_port "HTTP/MCP" port;
@@ -264,14 +382,18 @@ let serve port consumers =
     let web =
       Lwt.catch
         (fun () ->
-          Dream.serve ~stop:stop_all ~interface:"127.0.0.1" ~port
+          Dream.serve ~stop:stop_all ~interface:host ~port
           @@ Dream.router
                [
+                 Dream.get "/health" (fun _ ->
+                     json 200 (`Assoc [ ("status", `String "ok"); ("build", `String Page.build) ]));
                  Dream.get "/docs" (fun _ -> Dream.html Page.html);
                  Dream.get "/openapi.json" secure;
+                 Dream.options "/openapi.json" secure;
                  Dream.get "/runs/:id" secure;
                  Dream.get "/:name" secure;
                  Dream.post "/:name" secure;
+                 Dream.options "/:name" secure;
                ])
         (function
           | Unix.Unix_error (Unix.EADDRINUSE, _, _) ->
