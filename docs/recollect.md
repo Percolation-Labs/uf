@@ -1,6 +1,85 @@
 <p align="center"><img src="logo.svg" alt="Recollect logo" width="72"></p>
 
-# Typed topics into Recollect
+# Recollect storage and typed topics
+
+UF integrates with [Recollect (`ufs`)](https://github.com/Percolation-Labs/ufs) in two ways:
+
+1. **Direct stateful functions (`Recollect.Log`)** backed by a project-local `.ufs/` daemon or a
+   shared remote Recollect server — no PostgreSQL required.
+2. **Durable topic deliveries (`Recollect.record`)** that forward typed UF topic events into
+   Recollect entity history via the durable worker queue.
+
+## Local stateful apps (zero Postgres)
+
+Scaffold a working stateful project with:
+
+```sh
+uf init --conversations chat
+cd chat
+uf build
+```
+
+Setting `"recollect": "local"` in `uf.json` tells UF to manage a project-local `recollectd`
+instance storing data in `.ufs/data` (git-ignored automatically by `uf init`). You can verify
+binary resolution with `uf doctor` — UF checks `UF_RECOLLECT_BIN`,
+`~/.cache/uf/recollect/<version>/recollectd`, and `PATH` (`brew install percolation-labs/ufs/recollectd`
+or `uf setup`).
+
+To point the same functions at a shared server instead of `.ufs/`, set:
+
+```json
+{
+  "recollect": { "url": "https://recollect.example.com", "namespace": "chat-prod" }
+}
+```
+
+Supply credentials via `UF_RECOLLECT_TOKEN` in the environment (never in `uf.json`).
+
+### Typed logs with `Recollect.Log`
+
+Define typed logs directly in `functions.ml` (see
+[examples/conversations/functions.ml](../examples/conversations/functions.ml) and
+[examples/webhooks/functions.ml](../examples/webhooks/functions.ml)):
+
+```ocaml
+type message_payload = { body : string } [@@deriving yojson]
+
+let message_log =
+  Recollect.Log.define ~name:"messages" ~version:1
+    ~encode:message_payload_to_yojson ~decode:message_payload_of_yojson ()
+```
+
+Handlers can then read and write without Postgres or topic subscriptions:
+
+- `Recollect.Log.append ?request_id ?expected_rev ?expected_lsn ?valid_from_ms ?valid_to_ms ?refs log ~key value` — append with optional optimistic concurrency (`expected_rev:0L` enforces create-once / webhook deduplication) and graph reference edges.
+- `Recollect.Log.pack` + `Recollect.Log.append_batch ~atomic:true items` — commit heterogeneous records atomically across logs.
+- `Recollect.Log.latest`, `after`, `before`, `keys` — read current state, paginated history, and key listings.
+- `Recollect.Log.graph`, `reconstruct`, `replay` — query `/v1/graph`, bitemporal `/v1/reconstruct`, and `/v1/replay`.
+
+### Managed subprocesses (`uf exec`) and CLI inspection (`uf recollect`)
+
+`uf exec` starts or attaches to the project's local `.ufs/` daemon, injects `UF_RECOLLECT_URL`,
+`UF_RECOLLECT_NAMESPACE`, and `UF_RECOLLECT_TOKEN` into the child process, and shuts down cleanly
+when done. Add `--serve` to also start `uf serve` for the duration of the command (injecting
+`UF_URL` and a local `UF_TOKEN`):
+
+```sh
+uf exec --serve -- ./scripts/smoke.sh
+```
+
+Apply JSON events (a single event object, an array, or `{"events": [...]}`) or traverse entity
+graphs directly from the CLI:
+
+```sh
+uf recollect apply events.json
+cat events.json | uf recollect apply -
+uf recollect graph sensor.temp machine-4 --direction both --depth 2
+# optional bitemporal coordinates: --valid-at MS --known-at LSN
+```
+
+---
+
+## Typed topics into Recollect (`Recollect.record`)
 
 ```text
 typed topic → UF durable delivery job → Recollect.record → committed record

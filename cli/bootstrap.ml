@@ -7,7 +7,7 @@ let root =
   if Filename.basename self = "uf" then Filename.dirname self
   else Filename.dirname (Filename.dirname self)
 
-let version = "0.5.0"
+let version = "0.6.0"
 
 (* Identify the launcher and installed source payload, not the caller's project. *)
 let build_id () =
@@ -30,6 +30,7 @@ let init kind dest =
     | "" -> []
     | "orders" -> [ "requests.json"; "checks.json" ]
     | "conversations" -> [ "uf.json" ]
+    | "webhooks" -> [ "uf.json"; "readme.md" ]
     | "bank" -> [ "uf.json"; "compose.yaml"; "init.sql"; "uf.lock"; "requests.json" ]
     | "workflows" ->
         [ "uf.json"; "compose.yaml"; "init.sql"; "platform.sql"; "topics.sql"; "checks.json"; "requests.json" ]
@@ -160,6 +161,72 @@ let doctor args =
       ["ocamlc"; "-version"] in
   if compiler <> shell_compiler then
     print_endline "NOTE shell and managed OCaml differ; UF builds through opam exec.";
+  let recollect_ver =
+    match Sys.getenv_opt "UF_RECOLLECT_VERSION" with
+    | Some v when String.trim v <> "" -> String.trim v
+    | _ -> "0.1.0"
+  in
+  let cache =
+    match Sys.getenv_opt "XDG_CACHE_HOME" with
+    | Some path when not (Filename.is_relative path) -> path
+    | _ -> Sys.getenv "HOME" / ".cache"
+  in
+  let is_exec path =
+    try
+      let st = Unix.stat path in
+      st.Unix.st_kind = Unix.S_REG && st.Unix.st_perm land 0o111 <> 0
+    with Unix.Unix_error _ -> false
+  in
+  let find_on_path name =
+    match Sys.getenv_opt "PATH" with
+    | None -> None
+    | Some path ->
+        String.split_on_char ':' path
+        |> List.find_map (fun dir ->
+            let candidate = (if dir = "" then "." else dir) / name in
+            if is_exec candidate then Some candidate else None)
+  in
+  let recollect_bin =
+    match Sys.getenv_opt "UF_RECOLLECT_BIN" with
+    | Some bin when String.trim bin <> "" ->
+        let bin = String.trim bin in
+        if is_exec bin then Some bin else None
+    | _ ->
+        let cached = cache / "uf" / "recollect" / recollect_ver / "recollectd" in
+        if is_exec cached then Some cached else find_on_path "recollectd"
+  in
+  let contains_sub s sub =
+    let sl = String.length s and subl = String.length sub in
+    let rec loop i =
+      if i + subl > sl then false
+      else if String.sub s i subl = sub then true
+      else loop (i + 1)
+    in
+    subl = 0 || loop 0
+  in
+  let needs_local_recollect () =
+    if not (Sys.file_exists "uf.json") then false
+    else
+      try
+        let raw = In_channel.with_open_bin "uf.json" In_channel.input_all in
+        let compact =
+          String.to_seq raw
+          |> Seq.filter (function ' ' | '\t' | '\n' | '\r' -> false | _ -> true)
+          |> String.of_seq
+        in
+        contains_sub compact "\"recollect\":\"local\""
+        || (contains_sub compact "\"recollect\":{" && contains_sub compact "\"mode\":\"local\"")
+      with Sys_error _ -> false
+  in
+  (match recollect_bin with
+  | Some path -> Printf.printf "[ok] recollectd: %s\n%!" path
+  | None ->
+      let required = needs_local_recollect () in
+      if required then failed := true;
+      Printf.printf
+        "%s recollectd: not found; run uf setup, set UF_RECOLLECT_BIN, or brew install \
+         percolation-labs/ufs/recollectd\n%!"
+        (if required then "[fail]" else "[warn]"));
   List.iter (fun port ->
       let socket = Unix.socket Unix.PF_INET Unix.SOCK_STREAM 0 in
       Fun.protect ~finally:(fun () -> Unix.close socket) (fun () ->

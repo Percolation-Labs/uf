@@ -55,7 +55,7 @@ let usage cmd =
     | "subscriptions" -> "[activate --subject ID | retire NAME]"
     | "retry" | "skip" -> "RUN_ID"
     | "preview" -> "PIPELINE [--input JSON] (or JSON on stdin; local, no persistence)"
-    | "init" -> "[--bank | --platform | --events | --pipelines | --workflows | --orders | --conversations] DIRECTORY"
+    | "init" -> "[--bank | --platform | --events | --pipelines | --workflows | --orders | --conversations | --webhooks] DIRECTORY"
     | "build" -> "[--offline]"
     | "doctor" -> "[--port PORT] [--postgrest URL]"
     | "bundle" -> "--node FILE NAME"

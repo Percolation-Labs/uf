@@ -69,33 +69,78 @@ let sha256_file path =
       in
       loop Hash.empty)
 
+let default_release_url () =
+  try
+    let os =
+      match String.trim (capture [ "uname"; "-s" ]) with
+      | "Darwin" -> Some "darwin"
+      | "Linux" -> Some "linux"
+      | _ -> None
+    and arch =
+      match String.trim (capture [ "uname"; "-m" ]) with
+      | "arm64" | "aarch64" -> Some "arm64"
+      | "x86_64" | "amd64" -> Some "x86_64"
+      | _ -> None
+    in
+    match (os, arch) with
+    | Some os, Some arch ->
+        Some
+          (Printf.sprintf
+             "https://github.com/Percolation-Labs/ufs/releases/download/v%s/recollectd-%s-%s.tar.gz"
+             (recollect_version ()) os arch)
+    | _ -> None
+  with _ -> None
+
 let download_binary () =
   match resolve_binary () with
   | Some _ -> ()
   | None -> (
-      match Sys.getenv_opt "UF_RECOLLECT_RELEASE_URL" with
-      | Some url when String.trim url <> "" ->
+      let explicit, url_opt =
+        match Sys.getenv_opt "UF_RECOLLECT_RELEASE_URL" with
+        | Some url when String.trim url <> "" -> (true, Some (String.trim url))
+        | _ -> (false, default_release_url ())
+      in
+      let note () =
+        prerr_endline
+          "uf: note: recollectd not downloaded (set UF_RECOLLECT_BIN, install \
+           percolation-labs/ufs/recollectd, or build Percolation-Labs/ufs)"
+      in
+      match url_opt with
+      | None -> note ()
+      | Some url ->
           let target = cached_binary_path () in
-          let dir = Filename.dirname target in
-          mkdir_p dir;
+          mkdir_p (Filename.dirname target);
           let tmp = Printf.sprintf "%s.%d.tmp" target (Unix.getpid ()) in
-          Fun.protect
-            ~finally:(fun () ->
-              if Sys.file_exists tmp then try Unix.unlink tmp with Unix.Unix_error _ -> ())
-            (fun () ->
-              run ~label:"curl" [ "curl"; "-fsSL"; "-o"; tmp; "--"; String.trim url ];
-              (match Sys.getenv_opt "UF_RECOLLECT_SHA256" with
-              | Some expected when String.trim expected <> "" ->
-                  let actual = sha256_file tmp in
-                  if String.lowercase_ascii actual <> String.lowercase_ascii (String.trim expected)
-                  then fail "recollectd SHA-256 mismatch (expected %s, got %s)" expected actual
-              | _ -> ());
-              Unix.chmod tmp 0o700;
-              Sys.rename tmp target)
-      | _ ->
-          prerr_endline
-            "uf: note: recollectd not found (install recollectd on PATH, set UF_RECOLLECT_BIN, or \
-             set UF_RECOLLECT_RELEASE_URL for local Recollect)")
+          let fetch () =
+            Fun.protect
+              ~finally:(fun () ->
+                if Sys.file_exists tmp then try Unix.unlink tmp with Unix.Unix_error _ -> ())
+              (fun () ->
+                let flags = if explicit then "-fsSL" else "-fsL" in
+                run ~label:"curl" [ "curl"; flags; "--connect-timeout"; "5"; "-o"; tmp; "--"; url ];
+                (match Sys.getenv_opt "UF_RECOLLECT_SHA256" with
+                | Some expected when String.trim expected <> "" ->
+                    let actual = sha256_file tmp in
+                    if String.lowercase_ascii actual <> String.lowercase_ascii (String.trim expected)
+                    then fail "recollectd SHA-256 mismatch (expected %s, got %s)" expected actual
+                | _ -> ());
+                if String.ends_with ~suffix:".tar.gz" url || String.ends_with ~suffix:".tgz" url then (
+                  let extract = tmp ^ ".d" in
+                  mkdir_p extract;
+                  Fun.protect
+                    ~finally:(fun () -> ignore (wait (spawn [ "rm"; "-rf"; extract ])))
+                    (fun () ->
+                      run ~label:"tar" [ "tar"; "-xzf"; tmp; "-C"; extract ];
+                      let extracted = extract / "recollectd" in
+                      if not (Sys.file_exists extracted) then
+                        fail "recollectd binary not found in archive";
+                      Unix.chmod extracted 0o700;
+                      Sys.rename extracted target))
+                else (
+                  Unix.chmod tmp 0o700;
+                  Sys.rename tmp target))
+          in
+          if explicit then fetch () else try fetch () with _ -> note ())
 
 let ensure_ufs_layout () =
   mkdir_p ufs_dir;

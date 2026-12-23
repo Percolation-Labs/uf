@@ -69,6 +69,28 @@ token in the extension settings. It discovers tools from the running server.
 Try [one call followed by durable work](docs/quickstart.md) to see a job survive
 a stopped worker and resume through the same operation.
 
+## Stateful apps, streams, webhooks and ops (zero Postgres)
+
+- **Local state with Recollect**: start a stateful project with `uf init --conversations chat`.
+  Setting `"recollect": "local"` in `uf.json` auto-starts a project-local `recollectd` under
+  `.ufs/` for typed append-only state via `Recollect.Log` (`append`, `append_batch`, `latest`,
+  `after`/`before`, `keys`, `graph`). Run scripts or child tools with managed endpoints via
+  `uf exec [--serve] -- COMMAND`, and inspect or seed state directly with `uf recollect apply`
+  and `uf recollect graph`. See [Recollect storage and typed topics](docs/recollect.md).
+- **Native SSE streaming**: mark a function `[@@execution Stream]` and return an `'a Lwt_stream.t`
+  (or stream emitter). HTTP callers get NDJSON by default, or standard Server-Sent Events
+  (`Content-Type: text/event-stream`, `data: ...\n\n`) when sending `Accept: text/event-stream`.
+- **Inbound & outbound HMAC webhooks**: scaffold both sides with `uf init --webhooks hooks`.
+  Annotate an inbound handler with `[@@webhook ("X-Hub-Signature-256", "WEBHOOK_SECRET")]` to
+  verify constant-time HMAC-SHA256 over the raw request body without a Bearer token, synthesize a
+  scoped actor, and deduplicate retries via `Recollect.Log.append ~expected_rev:0L`. See
+  [the webhooks example](examples/webhooks/readme.md).
+- **Production ops & external libraries**: every server exposes an unauthenticated `GET /health`
+  probe (`{"status":"ok","build":"..."}`). Bind beyond loopback with `UF_HOST` (default
+  `127.0.0.1`), allow browser origins via comma-separated `UF_CORS_ORIGINS`, and list external
+  OCaml/Dune libraries (such as `ufd`) in `"libraries": [...]` inside `uf.json` to wrap them
+  directly from `functions.ml`.
+
 ## Work from a shared contract
 
 Agree on inputs, results, errors and access rules before building the client
@@ -113,7 +135,7 @@ UF is available under the [MIT License](license).
 - [Share grants and resource limits or connect an OIDC issuer](docs/access.md)
 - [Run background jobs and recover workflows](docs/execution.md)
 - [Submit to topics and run a server consumer pool](docs/events.md)
-- [Retain typed topic deliveries in Recollect](docs/recollect.md)
+- [Use local Recollect logs, graphs and typed topic deliveries](docs/recollect.md)
 - [Expose PostgreSQL functions through PostgREST](docs/postgrest.md)
 
 See the [design notes](design.md) and [runtime guidance](runtime/best-practices.md)
