@@ -72,6 +72,9 @@ module Log : sig
 
   type error = Conflict of string | Failed of string
 
+  type item
+  (** An existential write item for heterogeneous atomic multi-record batches. *)
+
   val define :
     name:string ->
     version:int ->
@@ -79,6 +82,18 @@ module Log : sig
     decode:(Yojson.Safe.t -> ('a, string) result) ->
     unit ->
     'a t
+
+  val pack :
+    ?request_id:string ->
+    ?expected_rev:int64 ->
+    ?expected_lsn:int64 ->
+    ?valid_from_ms:int64 ->
+    ?valid_to_ms:int64 ->
+    ?refs:ref_edge list ->
+    'a t ->
+    key:string ->
+    'a ->
+    item
 
   val append :
     ?request_id:string ->
@@ -92,8 +107,45 @@ module Log : sig
     'a ->
     (receipt, error) result Lwt.t
 
+  val append_batch :
+    ?atomic:bool ->
+    item list ->
+    (Yojson.Safe.t, error) result Lwt.t
+  (** Commit multiple records in one request. With [~atomic:true] (default), all
+      [expected_rev] / [expected_lsn] checks succeed together or 0 records commit
+      and [Error (Conflict _)] is returned. *)
+
   val latest : 'a t -> key:string -> ('a entry option, string) result Lwt.t
   val after : 'a t -> key:string -> position:int -> limit:int -> ('a entry list, string) result Lwt.t
   val before : 'a t -> key:string -> position:int -> limit:int -> ('a entry list, string) result Lwt.t
   val keys : ?prefix:string -> ?limit:int -> 'a t -> (string list, string) result Lwt.t
+
+  val graph :
+    ?direction:string ->
+    ?depth:int ->
+    ?known_at:int64 ->
+    ?valid_at:int64 ->
+    ?edge_kinds:string list ->
+    ?include_payload:bool ->
+    entity_type:string ->
+    key:string ->
+    unit ->
+    (Yojson.Safe.t, string) result Lwt.t
+  (** Traverse UFS [/v1/graph] (direction ["out"], ["in"], or ["both"]) with
+      bitemporal coordinates and native [ref_observations] drift diagnostics. *)
+
+  val reconstruct :
+    ?known_at:int64 ->
+    ?valid_at:int64 ->
+    ?policy:string ->
+    unit ->
+    (Yojson.Safe.t, string) result Lwt.t
+  (** Query a bitemporal snapshot from UFS [/v1/reconstruct]. *)
+
+  val replay :
+    ?after_lsn:int64 ->
+    ?limit:int ->
+    unit ->
+    (Yojson.Safe.t, string) result Lwt.t
+  (** Replay committed frames from UFS [/v1/replay]. *)
 end

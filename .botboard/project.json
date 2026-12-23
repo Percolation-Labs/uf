@@ -185,13 +185,18 @@
       "runtime/topic_delivery.mli",
       "runtime/recollect.ml",
       "runtime/recollect.mli",
+      "runtime/ontology.ml",
+      "runtime/ontology.mli",
       "docs/recollect.md",
       "examples/recollect/functions.ml",
       "examples/recollect/grants.sql",
       "examples/conversations/functions.ml",
       "examples/conversations/uf.json",
+      "examples/ontology/functions.ml",
+      "examples/ontology/uf.json",
       "test/recollect.ml",
-      "test/recollect_local.ml"
+      "test/recollect_local.ml",
+      "test/ontology.ml"
     ]
   },
   "finish_policy": "verified",

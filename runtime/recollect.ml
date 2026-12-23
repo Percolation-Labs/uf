@@ -199,6 +199,19 @@ module Log = struct
 
   type error = Conflict of string | Failed of string
 
+  type item = {
+    schema_name : string;
+    schema_version : int;
+    key : string;
+    request_id : string option;
+    expected_rev : int64 option;
+    expected_lsn : int64 option;
+    valid_from_ms : int64 option;
+    valid_to_ms : int64 option;
+    refs : ref_edge list;
+    payload_json : Yojson.Safe.t;
+  }
+
   let fail_err msg = Error (Failed msg)
   let failed_str = function Ok v -> Ok v | Error msg -> Error (Failed msg)
 
@@ -206,6 +219,21 @@ module Log = struct
     if not (text name) then invalid_arg "Recollect.Log.define: name must be nonempty text";
     if version < 1 then invalid_arg "Recollect.Log.define: version must be positive";
     { name; version; encode; decode }
+
+  let pack ?request_id ?expected_rev ?expected_lsn ?valid_from_ms ?valid_to_ms ?(refs = []) t ~key
+      value =
+    {
+      schema_name = t.name;
+      schema_version = t.version;
+      key;
+      request_id;
+      expected_rev;
+      expected_lsn;
+      valid_from_ms;
+      valid_to_ms;
+      refs;
+      payload_json = t.encode value;
+    }
 
   let now_ms () = Int64.of_float (Unix.gettimeofday () *. 1000.)
 
@@ -588,4 +616,121 @@ module Log = struct
             with Limits.Invalid_json | Yojson.Json_error _ | Yojson.Safe.Util.Type_error _ ->
               invalid "malformed keys response")
         | Ok (status, _) -> invalid (Printf.sprintf "keys lookup failed (HTTP %d)" status)
+
+  let build_event_json (it : item) =
+    let*? () = if not (text it.key) then invalid "key must be nonempty text" else Ok () in
+    let*? req_id =
+      match it.request_id with
+      | None -> Ok (fresh_request_id ())
+      | Some s when text s -> Ok s
+      | Some _ -> invalid "request_id must be nonempty text"
+    in
+    let first = Option.value it.valid_from_ms ~default:(now_ms ()) in
+    let*? () =
+      if Option.fold ~none:false ~some:(fun last -> last <= first) it.valid_to_ms then
+        invalid "valid_to_ms must be greater than valid_from_ms"
+      else Ok ()
+    in
+    let*? encoded_refs = encode_refs it.refs in
+    let*? payload = encoded it.payload_json in
+    let integer n = `Intlit (Int64.to_string n) in
+    let schema = Printf.sprintf "uf.log:%s@%d" it.schema_name it.schema_version in
+    let author = default_author () in
+    let fields =
+      [
+        ("request_id", `String req_id);
+        ("schema", `String schema);
+        ("author", `String author);
+        ("entity_type", `String it.schema_name);
+        ("key", `String it.key);
+        ("valid_from_ms", integer first);
+        ("valid_to_ms", Option.fold ~none:`Null ~some:integer it.valid_to_ms);
+        ("payload", `String payload);
+      ]
+      @ (match it.expected_rev with None -> [] | Some r -> [ ("expected_rev", integer r) ])
+      @ (match it.expected_lsn with None -> [] | Some l -> [ ("expected_lsn", integer l) ])
+      @ if encoded_refs = [] then [] else [ ("refs", `List encoded_refs) ]
+    in
+    Ok (`Assoc fields)
+
+  let append_batch ?(atomic = true) items =
+    let prepared =
+      try
+        let*? uri = endpoint_uri ~path:"/v1/append-batch" () in
+        let*? headers = make_headers ~content_type:true () in
+        let rec build acc = function
+          | [] -> Ok (List.rev acc)
+          | it :: rest ->
+              let*? ev = build_event_json it in
+              build (ev :: acc) rest
+        in
+        let*? events = build [] items in
+        let*? body = encoded (`Assoc [ ("atomic", `Bool atomic); ("events", `List events) ]) in
+        Ok (uri, headers, body)
+      with
+      | Invalid_argument _ | Failure _ | Yojson.Json_error _ | Limits.Invalid_json
+      | Yojson.Safe.Util.Type_error _ ->
+          invalid "invalid batch configuration or encoded payload"
+    in
+    match failed_str prepared with
+    | Error _ as err -> Lwt.return err
+    | Ok (uri, headers, body) ->
+        Lwt.catch
+          (fun () ->
+            Lwt_unix.with_timeout 5. (fun () ->
+                let* response, resp_body =
+                  Cohttp_lwt_unix.Client.post ~headers
+                    ~body:(Cohttp_lwt.Body.of_string body) uri
+                in
+                let+ raw = Limits.response resp_body in
+                let status = Cohttp.Code.code_of_status (Cohttp.Response.status response) in
+                if status = 200 then Ok (Limits.parse raw)
+                else if status = 409 then Error (Conflict (parse_conflict_message raw))
+                else fail_err (Printf.sprintf "Recollect: append-batch failed (HTTP %d)" status)))
+          (function
+            | Lwt_unix.Timeout -> Lwt.return (fail_err "Recollect: request timed out")
+            | Limits.Oversize -> Lwt.return (fail_err "Recollect: response exceeded size limit")
+            | Limits.Invalid_json | Yojson.Json_error _ | Yojson.Safe.Util.Type_error _ ->
+                Lwt.return (fail_err "Recollect: malformed response")
+            | _ -> Lwt.return (fail_err "Recollect: connection failed"))
+
+  let get_parsed ~path ~query ~label =
+    let+ res = get_json ~path ~query in
+    match res with
+    | Error _ as err -> err
+    | Ok (200, raw) -> (
+        try Ok (Limits.parse raw)
+        with Limits.Invalid_json | Yojson.Json_error _ -> invalid ("malformed " ^ label ^ " response"))
+    | Ok (status, _) -> invalid (Printf.sprintf "%s failed (HTTP %d)" label status)
+
+  let graph ?(direction = "out") ?(depth = 3) ?known_at ?valid_at ?(edge_kinds = [])
+      ?(include_payload = true) ~entity_type ~key () =
+    if not (text entity_type && text key) then
+      Lwt.return (invalid "entity_type and key must be nonempty text")
+    else
+      let query =
+        [
+          ("type", entity_type);
+          ("key", key);
+          ("direction", direction);
+          ("depth", string_of_int depth);
+          ("include_payload", if include_payload then "true" else "false");
+        ]
+        @ (match known_at with None -> [] | Some n -> [ ("known_at", Int64.to_string n) ])
+        @ (match valid_at with None -> [] | Some n -> [ ("valid_at", Int64.to_string n) ])
+        @ List.map (fun k -> ("edge_kind", k)) edge_kinds
+      in
+      get_parsed ~path:"/v1/graph" ~query ~label:"graph"
+
+  let reconstruct ?known_at ?valid_at ?policy () =
+    let query =
+      (match known_at with None -> [] | Some n -> [ ("known_at", Int64.to_string n) ])
+      @ (match valid_at with None -> [] | Some n -> [ ("valid_at", Int64.to_string n) ])
+      @ match policy with None -> [] | Some p -> [ ("policy", p) ]
+    in
+    get_parsed ~path:"/v1/reconstruct" ~query ~label:"reconstruct"
+
+  let replay ?(after_lsn = 0L) ?(limit = 1000) () =
+    let query = [ ("after_lsn", Int64.to_string after_lsn); ("limit", string_of_int limit) ] in
+    get_parsed ~path:"/v1/replay" ~query ~label:"replay"
 end

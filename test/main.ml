@@ -25,6 +25,9 @@ let () =
   | [ _; "recollect_local" ] ->
       Recollect_local.main ();
       print_endline "PASS recollect_local"
+  | [ _; "ontology" ] ->
+      Ontology.main ();
+      print_endline "PASS ontology"
   | [ _; "policies" ] ->
       Policies.main ();
       print_endline "PASS policies"

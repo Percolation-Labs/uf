@@ -29,7 +29,7 @@ let init kind dest =
     match kind with
     | "" -> []
     | "orders" -> [ "requests.json"; "checks.json" ]
-    | "conversations" -> [ "uf.json" ]
+    | "conversations" | "ontology" -> [ "uf.json" ]
     | "bank" -> [ "uf.json"; "compose.yaml"; "init.sql"; "uf.lock"; "requests.json" ]
     | "workflows" ->
         [ "uf.json"; "compose.yaml"; "init.sql"; "platform.sql"; "topics.sql"; "checks.json"; "requests.json" ]
