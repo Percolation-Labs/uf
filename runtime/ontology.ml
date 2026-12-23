@@ -8,7 +8,7 @@ type tool_record = {
   scope : string;
   source : string;
 }
-[@@deriving yojson]
+[@@deriving yojson { strict = false }]
 
 type skill_record = {
   name : string;
@@ -16,7 +16,7 @@ type skill_record = {
   instructions : string;
   tools : string list;
 }
-[@@deriving yojson]
+[@@deriving yojson { strict = false }]
 
 type decision_model_record = {
   name : string;
@@ -25,7 +25,7 @@ type decision_model_record = {
   thresholds : Yojson.Safe.t;
   evaluator : string;
 }
-[@@deriving yojson]
+[@@deriving yojson { strict = false }]
 
 type agent_record = {
   name : string;
@@ -39,7 +39,7 @@ type agent_record = {
   max_steps : int;
   custom_event : string option;
 }
-[@@deriving yojson]
+[@@deriving yojson { strict = false }]
 
 type conversation_record = {
   thread_id : string;
@@ -49,7 +49,7 @@ type conversation_record = {
   active_run_id : string option;
   pending : Yojson.Safe.t option;
 }
-[@@deriving yojson]
+[@@deriving yojson { strict = false }]
 
 type run_record = {
   run_id : string;
@@ -63,7 +63,7 @@ type run_record = {
   trace_id : string;
   fingerprint : string;
 }
-[@@deriving yojson]
+[@@deriving yojson { strict = false }]
 
 type message_record = {
   id : string;
@@ -74,7 +74,7 @@ type message_record = {
   tool_call_id : string option;
   name : string option;
 }
-[@@deriving yojson]
+[@@deriving yojson { strict = false }]
 
 let tool_log =
   Recollect.Log.define ~name:"tool" ~version:1 ~encode:tool_record_to_yojson
