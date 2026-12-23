@@ -116,8 +116,8 @@ let main () =
               (cli [ "exec"; "--"; pg_proj_bin; "--once"; "--out"; "pg_delta.sql"; "--feed-cursor"; "pg_cur.json" ]);
             let sql = read "pg_delta.sql" in
             List.iter (has sql)
-              [ "BEGIN;"; "COMMIT;"; "recollect_entity_service"; "recollect_entity_policy";
-                "recollect_entity_runbook"; "recollect_feed_cursor" ]);
+              [ "BEGIN;"; "COMMIT;"; "recollect.service"; "recollect.policy";
+                "recollect.runbook"; "recollect.feed_cursor" ]);
           if kuzu_bin <> "" && Sys.file_exists kuzu_bin then (
             ignore (cli [ "exec"; "--"; kuzu_bin; "--out-dir"; "kuzu_out"; "--valid-at"; "2000" ]);
             let cypher = read "kuzu_out/load.cypher" in

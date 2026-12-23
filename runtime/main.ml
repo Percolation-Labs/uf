@@ -92,16 +92,35 @@ let invoke actor entries req args =
   | Ok (Invoke.Rejected None) -> error ~kind:"approval_declined" 409 "Approval rejected"
   | Ok (Invoke.Failed message) -> error ~kind:"run_failed" 503 message
   | Ok (Invoke.Items seq) ->
+      let wants_sse =
+        match Dream.header req "accept" with
+        | None -> false
+        | Some v ->
+            let lower = String.lowercase_ascii v in
+            let needle = "text/event-stream" in
+            let nlen = String.length needle and hlen = String.length lower in
+            let rec find i =
+              i + nlen <= hlen && (String.sub lower i nlen = needle || find (i + 1))
+            in
+            find 0
+      in
+      let headers =
+        if wants_sse then
+          [ ("Content-Type", "text/event-stream"); ("Cache-Control", "no-store") ]
+        else [ ("Content-Type", "application/x-ndjson") ]
+      in
       let emit out line =
         if String.length line > Limits.response_bytes then raise Limits.Oversize;
-        let* () = Dream.write out line in
+        let frame =
+          if wants_sse then "data: " ^ String.trim line ^ "\n\n" else line
+        in
+        let* () = Dream.write out frame in
         Dream.flush out
       in
-      Dream.stream
-        ~headers:[ ("Content-Type", "application/x-ndjson") ]
-        (fun out ->
+      Dream.stream ~headers (fun out ->
           Lwt.catch
-            (fun () -> Lwt_unix.with_timeout Limits.deadline (fun () -> seq (emit out)))
+            (fun () ->
+              Lwt_unix.with_timeout (Limits.stream_deadline ()) (fun () -> seq (emit out)))
             (fun _ ->
               prerr_endline "uf: stream interrupted";
               Dream.abort_stream out (Failure "Stream interrupted");

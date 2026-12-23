@@ -1,5 +1,6 @@
 type json = Yojson.Safe.t
 type source = Native | Postgres
+type stream_source = Sync_seq of json Seq.t | Async_stream of json Lwt_stream.t
 
 let label = function Native -> "OCaml" | Postgres -> "PostgreSQL"
 
@@ -11,7 +12,7 @@ type t = {
   pipeline : string list option;
   plan : (json -> (string * json) list -> Workflow.plan) option;
   errors : json list;
-  stream : (json -> (json Seq.t, Domain.failure) result Lwt.t) option;
+  stream : (json -> (stream_source, Domain.failure) result Lwt.t) option;
   source : source;
   group : string;
   name : string;
@@ -60,7 +61,36 @@ let make_stream ~errors ~policy ~group ~name ~description ~scope ~input ~output 
   let stream args =
     match decode args with
     | Error _ -> Lwt.return (Error (Domain.Invalid "Invalid arguments"))
-    | Ok q -> Lwt.map (Result.map (Seq.map encode)) (handler q)
+    | Ok q -> Lwt.map (Result.map (fun s -> Sync_seq (Seq.map encode s))) (handler q)
+  in
+  let run _ = Lwt.return (Error (Domain.Invalid "Stream only")) in
+  {
+    errors;
+    plan = None;
+    topic = None;
+    subscription = None;
+    emits = None;
+    pipeline = None;
+    policy;
+    stream = Some stream;
+    source = Native;
+    group;
+    name;
+    description;
+    scope;
+    scopes = String.split_on_char ' ' scope;
+    input;
+    output;
+    run;
+  }
+
+let make_lwt_stream ~errors ~policy ~group ~name ~description ~scope ~input ~output decode encode
+    handler =
+  let scope = Security.scope policy.Policy.context.security scope in
+  let stream args =
+    match decode args with
+    | Error _ -> Lwt.return (Error (Domain.Invalid "Invalid arguments"))
+    | Ok q -> Lwt.map (Result.map (fun s -> Async_stream (Lwt_stream.map encode s))) (handler q)
   in
   let run _ = Lwt.return (Error (Domain.Invalid "Stream only")) in
   {

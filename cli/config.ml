@@ -91,15 +91,30 @@ let recollect config =
       else failwith "recollect expects \"local\", {\"mode\":\"local\",...}, or {\"url\":...,\"namespace\":...}"
   | _ -> failwith "recollect expects \"local\" or an object"
 
+let libraries config =
+  match member "libraries" config with
+  | `Null -> []
+  | `List values ->
+      List.map
+        (function
+          | `String s when matches "[A-Za-z][A-Za-z0-9_.-]*" s -> s
+          | _ -> failwith "libraries expects an array of valid Dune library names")
+        values
+      |> List.sort_uniq compare
+  | _ -> failwith "libraries expects an array of library names"
+
 let identity config =
   let validate keys obj =
     List.iter
       (fun k -> if not (List.mem k keys) then fail "Unknown uf.json setting %s" k)
       (names obj)
   in
-  validate [ "auth"; "postgrest"; "durable"; "mount"; "anonymous_discovery"; "recollect" ] config;
+  validate
+    [ "auth"; "postgrest"; "durable"; "mount"; "anonymous_discovery"; "recollect"; "libraries" ]
+    config;
   ignore (anonymous_discovery config);
   ignore (recollect config);
+  ignore (libraries config);
   if not (has "auth" config) then "None"
   else
     let auth = member "auth" config in

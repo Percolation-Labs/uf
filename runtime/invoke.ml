@@ -17,6 +17,15 @@ let rec write emit items =
       let* () = Lwt.pause () in
       write emit rest
 
+let rec write_lwt emit check stream =
+  let* item = Lwt_stream.get stream in
+  match item with
+  | None -> Lwt.return_unit
+  | Some json ->
+      let checked = check json in
+      let* () = emit (Yojson.Safe.to_string checked ^ "\n") in
+      write_lwt emit check stream
+
 let call actor entries name args key at =
   Auth.with_actor actor (fun () ->
       let t = try Registry.find entries name with Not_found -> raise (Remote.Rpc 403) in
@@ -60,12 +69,14 @@ let call actor entries name args key at =
                       in
                       let+ result = stream args in
                       Result.map
-                        (fun items ->
+                        (fun source ->
                           Items
                             (fun emit ->
                               Auth.with_actor actor (fun () ->
                                   Budget.timed context (fun () ->
-                                      write emit (Seq.map check items)))))
+                                      match source with
+                                      | Operation.Sync_seq items -> write emit (Seq.map check items)
+                                      | Operation.Async_stream items -> write_lwt emit check items))))
                         result)
           in
           (* Transfer the lease only after all asynchronous setup, including tracing. *)

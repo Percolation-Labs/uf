@@ -80,7 +80,7 @@ let declaration group inherited known graph b =
     | _ -> invalid ()
   in
   let stream, inherits, config = policy ~loc inherited b.pvb_attributes in
-  let name, input, output, failure, async =
+  let name, input, output, failure, async, lwt_stream =
     match (b.pvb_pat.ppat_desc, b.pvb_constraint) with
     | Ppat_var n, Some (Pvc_constraint { typ = [%type: [%t? i] -> [%t? ret]]; _ }) ->
         let o, failure, async =
@@ -91,13 +91,14 @@ let declaration group inherited known graph b =
           | [%type: ([%t? o], [%t? e]) result] -> (o, named e, false)
           | _ -> invalid ()
         in
-        let item =
+        let item, lwt_stream =
           match (stream, o) with
-          | true, [%type: [%t? item] Seq.t] -> item
-          | true, _ -> Location.raise_errorf ~loc "Stream requires an output Seq.t"
-          | false, _ -> o
+          | true, [%type: [%t? item] Seq.t] -> (item, false)
+          | true, [%type: [%t? item] Lwt_stream.t] -> (item, true)
+          | true, _ -> Location.raise_errorf ~loc "Stream requires an output Seq.t or Lwt_stream.t"
+          | false, _ -> (o, false)
         in
-        (n.txt, named i, named item, failure, async)
+        (n.txt, named i, named item, failure, async, lwt_stream)
     | _ -> invalid ()
   in
   let b, config =
@@ -135,6 +136,7 @@ let declaration group inherited known graph b =
       [%e
         evar ~loc
           (if graph then "Operation.make_workflow"
+           else if stream && lwt_stream then "Operation.make_lwt_stream"
            else if stream then "Operation.make_stream"
            else "Operation.make")]
         ~errors:[%e errors] ~policy:[%e config] ~group:[%e optional "group" group]

@@ -24,8 +24,16 @@ let fingerprint code policies =
 
 let prepare config mounted =
   let oidc = Config.identity config in
+  let libs = Config.libraries config in
   List.iter (fun dir -> if not (Sys.file_exists dir) then Unix.mkdir dir 0o700) [ ".uf"; app ];
   List.iter (fun name -> write (app / name) (read (runtime / name))) (files ());
+  if libs <> [] then (
+    let dune = read (app / "dune") in
+    let extra = String.concat "\n  " libs in
+    write (app / "dune")
+      (replace "  ppx_deriving_yojson.runtime)"
+         ("  ppx_deriving_yojson.runtime\n  " ^ extra ^ ")")
+         dune));
   let docs = read (app / "docs.html") in
   let docs =
     if oidc = "None" then docs
@@ -48,7 +56,8 @@ let samples = Yojson.Safe.from_string %S
       oidc
       ("[" ^ String.concat ";" (List.map (Printf.sprintf "%S") (Config.anonymous_discovery config)) ^ "]")
       (member "durable" config = `Bool true)
-      (fingerprint mounted policies) docs (Json.to_string samples)
+      (fingerprint (mounted ^ String.concat "," libs) policies)
+      docs (Json.to_string samples)
   in
   write (app / "page.ml") page;
   write (app / "mounted.ml") mounted;

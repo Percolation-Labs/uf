@@ -9,6 +9,14 @@ let response_bytes = 4 * request_bytes
 let deadline = 30.
 let serving = ref false
 
+let stream_deadline () =
+  match Sys.getenv_opt "UF_STREAM_DEADLINE" with
+  | Some s -> (
+      match float_of_string_opt (String.trim s) with
+      | Some v when Float.is_finite v && v >= 1. && v <= 600. -> v
+      | _ -> deadline)
+  | None -> deadline
+
 (* Only the main Lwt loop owns these counters. Never queue behind a full pool. *)
 type gate = { capacity : int; mutable active : int }
 
