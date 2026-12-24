@@ -21,6 +21,7 @@ Most regressions remove a line that looked incidental but carried a promise nobo
 | TEST-7 | Write the tests that are usually missing. |
 | TEST-8 | Do not add redundant tests; remove them by measurement. |
 | TEST-9 | Keep some tests outside the permanent suite. |
+| TEST-10 | Sweep finite surface parameter matrices up front. |
 
 ## Write the requirement where an editor sees it (TEST-1)
 
@@ -114,6 +115,14 @@ The owner's draft *A Theory of Tests* (Percolate, December 2026; unconfirmed) pr
 4. The commit then checks only that the contract the test stated is written in the code; for example, each assertion names a clause and every named clause appears on the owning interface.
 
 Unlike a characterisation test, which pins whatever old code does, a volatile test leaves documentation behind; a kept file is a skipped record, not a guard.
+
+## Sweep finite surface parameter matrices up front (TEST-10)
+
+Whenever a surface exposes a finite parameter space, test its permutation matrix mechanically on the push clock rather than relying on hand-picked happy paths:
+
+- **CLI flags:** partial, contradictory, unknown, and boundary flag combinations must exit non-zero cleanly without silently ignoring flags or leaking uncaught exceptions.
+- **HTTP and RPC surfaces:** every route crossed with disallowed methods, malformed or boundary query parameters, non-object/malformed bodies, and auth-surface boundaries must fail cleanly (`400`/`401`/`403`/`404`/`405`, never `5xx`).
+- **Docs-vs-binary parity:** check documented flags and endpoint query parameters against actual `--help` output and live route parsers so doc drift fails CI before reaching a user.
 
 ## Where each check runs
 
