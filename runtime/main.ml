@@ -345,20 +345,22 @@ let serve port consumers =
   let endpoint_path = ".uf/endpoint.json" in
   let my_pid = Unix.getpid () in
   let write_endpoint () =
-    if Sys.file_exists ".uf" && Sys.is_directory ".uf" then (
-      let payload =
-        Yojson.Safe.to_string
-          (`Assoc
-             [
-               ("url", `String ("http://127.0.0.1:" ^ string_of_int port));
-               ("port", `Int port);
-               ("pid", `Int my_pid);
-             ])
-        ^ "\n"
-      in
-      let tmp = Printf.sprintf ".uf/endpoint.json.%d.tmp" my_pid in
-      Out_channel.with_open_bin tmp (fun oc -> output_string oc payload);
-      Sys.rename tmp endpoint_path)
+    try
+      if Sys.file_exists ".uf" && Sys.is_directory ".uf" then (
+        let payload =
+          Yojson.Safe.to_string
+            (`Assoc
+               [
+                 ("url", `String ("http://127.0.0.1:" ^ string_of_int port));
+                 ("port", `Int port);
+                 ("pid", `Int my_pid);
+               ])
+          ^ "\n"
+        in
+        let tmp = Printf.sprintf ".uf/endpoint.json.%d.tmp" my_pid in
+        Out_channel.with_open_bin tmp (fun oc -> output_string oc payload);
+        Sys.rename tmp endpoint_path)
+    with Sys_error _ | Unix.Unix_error _ -> ()
   in
   let remove_endpoint () =
     try

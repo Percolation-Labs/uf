@@ -40,12 +40,13 @@ spec:
           imagePullPolicy: {{ $root.Values.image.pullPolicy }}
           args:
             - "worker"
-            - "--queue"
-            - {{ $queueName | quote }}
-          {{- with $cfg.extraEnv }}
+            - "loop"
           env:
+            - name: UF_QUEUE
+              value: {{ $queueName | quote }}
+            {{- with $cfg.extraEnv }}
             {{- toYaml . | nindent 12 }}
-          {{- end }}
+            {{- end }}
           {{- if $cfg.existingSecret }}
           envFrom:
             - secretRef:

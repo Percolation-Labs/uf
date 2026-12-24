@@ -2,7 +2,7 @@ apiVersion: v2
 name: uf
 description: Universal Functions (UF) — deploy compiled OCaml API/MCP/gRPC pods and multi-queue durable worker pools on Kubernetes
 type: application
-version: 0.1.0
+version: 0.1.1
 appVersion: "0.6.0"
 home: https://percolation-labs.github.io/uf/
 sources:

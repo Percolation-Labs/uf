@@ -3,7 +3,31 @@ entries:
   uf:
   - apiVersion: v2
     appVersion: 0.6.0
-    created: "2026-12-24T09:09:20.037181Z"
+    created: "2026-12-24T09:17:39.508171Z"
+    description: Universal Functions (UF) — deploy compiled OCaml API/MCP/gRPC pods
+      and multi-queue durable worker pools on Kubernetes
+    digest: d6dc9d58e65729527840adcd28e0dc73f371286374c00865fe91293e640b7b24
+    home: https://percolation-labs.github.io/uf/
+    keywords:
+    - ocaml
+    - universal-functions
+    - mcp
+    - grpc
+    - workflows
+    - keda
+    maintainers:
+    - name: Percolation Labs
+      url: https://github.com/Percolation-Labs
+    name: uf
+    sources:
+    - https://github.com/Percolation-Labs/uf
+    type: application
+    urls:
+    - https://percolation-labs.github.io/uf/charts/uf-0.1.1.tgz
+    version: 0.1.1
+  - apiVersion: v2
+    appVersion: 0.6.0
+    created: "2026-12-24T09:17:39.507983Z"
     description: Universal Functions (UF) — deploy compiled OCaml API/MCP/gRPC pods
       and multi-queue durable worker pools on Kubernetes
     digest: b75b2fc8d34c9fd01155decbac12932fb91a5ad34b62c0b1647e2ba69d4b14cf
@@ -25,4 +49,4 @@ entries:
     urls:
     - https://percolation-labs.github.io/uf/charts/uf-0.1.0.tgz
     version: 0.1.0
-generated: "2026-12-24T09:09:20.036371Z"
+generated: "2026-12-24T09:17:39.507395Z"

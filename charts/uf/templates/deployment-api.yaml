@@ -31,22 +31,18 @@ spec:
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           args:
             - "serve"
-            - "--port"
             - {{ .Values.api.port | quote }}
-            {{- if gt (int .Values.api.consumers) 0 }}
-            - "--consumers"
             - {{ .Values.api.consumers | quote }}
-            {{- if .Values.api.consumerQueue }}
-            - "--queue"
-            - {{ .Values.api.consumerQueue | quote }}
-            {{- end }}
-            {{- end }}
             {{- range .Values.api.extraArgs }}
             - {{ . | quote }}
             {{- end }}
           env:
             - name: UF_HOST
               value: {{ .Values.api.host | quote }}
+            {{- if .Values.api.consumerQueue }}
+            - name: UF_QUEUE
+              value: {{ .Values.api.consumerQueue | quote }}
+            {{- end }}
             {{- if .Values.api.corsOrigins }}
             - name: UF_CORS_ORIGINS
               value: {{ .Values.api.corsOrigins | quote }}

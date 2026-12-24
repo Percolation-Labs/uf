@@ -159,7 +159,7 @@
               <tr><td><code>uf serve [--port P] [--consumers N]</code></td><td>Serve HTTP, OpenAPI <code>/docs</code>, SSE, MCP, gRPC, Webhooks, and optional topic consumers (0&ndash;32).</td></tr>
               <tr><td><code>uf dev [--port P]</code></td><td>Watch and rebuild automatically during development.</td></tr>
               <tr><td><code>uf exec [--serve] -- CMD</code></td><td>Run a command with UF server and/or Recollect lifecycle managed automatically.</td></tr>
-              <tr><td><code>uf check</code></td><td>Replay examples from <code>requests.json</code> across transports to verify contract parity.</td></tr>
+              <tr><td><code>uf check</code></td><td>Replay contract expectations from <code>checks.json</code> across transports to verify parity.</td></tr>
               <tr><td><code>uf diff BASELINE.json</code></td><td>Compare the current compiled contract against a saved baseline for breaking changes.</td></tr>
               <tr><td><code>uf worker [--once]</code></td><td>Execute durable jobs, workflow steps, and topic deliveries.</td></tr>
               <tr><td><code>uf status / approve / reject RUN_ID</code></td><td>Inspect durable runs (including workflow DAGs) or resolve approval gates.</td></tr>

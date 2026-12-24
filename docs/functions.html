@@ -254,21 +254,25 @@
       </section>
 
       <section id="check" class="doc-section">
-        <h2>Testing Examples with <code>uf check</code></h2>
-        <p>Add sample payloads in <code>requests.json</code> and run <code>uf check</code> to verify your compiled functions end-to-end across transports before deploying:</p>
+        <h2>Testing Contracts with <code>uf check</code></h2>
+        <p>Add contract expectations in <code>checks.json</code> and run <code>uf check</code> to verify your compiled functions end-to-end across CLI, HTTP, MCP, and gRPC before deploying (you can also add sample playground inputs in <code>requests.json</code>):</p>
 
         <div class="code-block">
           <div class="code-header">
-            <span class="code-label"><span>requests.json</span><span class="code-lang">json</span></span>
+            <span class="code-label"><span>checks.json</span><span class="code-lang">json</span></span>
           </div>
-<pre><code>{
-  <span class="tok-str">"quote"</span>: { <span class="tok-str">"plan"</span>: <span class="tok-str">"pro"</span>, <span class="tok-str">"seats"</span>: <span class="tok-num">5</span> }
-}</code></pre>
+<pre><code>[
+  {
+    <span class="tok-str">"operation"</span>: <span class="tok-str">"quote"</span>,
+    <span class="tok-str">"input"</span>: { <span class="tok-str">"plan"</span>: <span class="tok-str">"pro"</span>, <span class="tok-str">"seats"</span>: <span class="tok-num">5</span> },
+    <span class="tok-str">"expected"</span>: { <span class="tok-str">"cents"</span>: <span class="tok-num">14500</span> }
+  }
+]</code></pre>
         </div>
 
         <div class="code-block">
           <div class="code-header">
-            <span class="code-label"><span>Verify your contract</span><span class="code-lang">sh</span></span>
+            <span class="code-label"><span>Verify your contract across transports</span><span class="code-lang">sh</span></span>
           </div>
 <pre><code>uf build
 export UF_TOKEN="$(uf token sam)"

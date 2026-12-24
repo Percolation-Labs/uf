@@ -191,7 +191,7 @@ workers:
         <div class="callout">
           <div class="callout-title">Chart Links &amp; Source</div>
           <a href="charts/index.yaml">Helm Repo Index (<code>charts/index.yaml</code>)</a> &middot;
-          <a href="charts/uf-0.1.0.tgz">Download <code>uf-0.1.0.tgz</code></a> &middot;
+          <a href="charts/uf-0.1.1.tgz">Download <code>uf-0.1.1.tgz</code></a> &middot;
           <a href="https://github.com/Percolation-Labs/uf/tree/main/charts/uf" target="_blank" rel="noopener noreferrer">Chart Source on GitHub &rarr;</a> &middot;
           <a href="https://github.com/Percolation-Labs/uf/blob/main/charts/uf/values.yaml" target="_blank" rel="noopener noreferrer">Full <code>values.yaml</code> &rarr;</a>
         </div>
@@ -237,7 +237,7 @@ workers:
 
       <section id="container" class="doc-section">
         <h2>3. Build a Minimal Container Image</h2>
-        <p>Compile your UF project in a builder stage (or CI artifact) and ship only the compiled <code>.uf/</code> directory and <code>uf</code> CLI wrapper in a non-root runtime image:</p>
+        <p>Compile your UF project in a builder stage (or CI artifact) and copy only the generated <code>.uf/</code> directory and <code>uf.json</code> into a minimal non-root runtime image (note that <code>.uf/server</code> takes positional <code>serve &lt;port&gt; &lt;consumers&gt;</code> or <code>worker loop</code>):</p>
 
         <div class="code-block">
           <div class="code-header">
@@ -248,12 +248,11 @@ RUN useradd --uid 10001 --create-home uf
 WORKDIR /app
 COPY --chown=10001:10001 uf.json ./
 COPY --chown=10001:10001 .uf ./.uf
-COPY --chown=10001:10001 /usr/local/bin/uf /usr/local/bin/uf
 USER 10001:10001
 ENV UF_HOST=0.0.0.0
 EXPOSE 8787 8788
 ENTRYPOINT ["/app/.uf/server"]
-CMD ["serve", "--port", "8787"]</code></pre>
+CMD ["serve", "8787", "0"]</code></pre>
         </div>
       </section>
 
@@ -290,7 +289,7 @@ spec:
       containers:
         - name: uf
           image: ghcr.io/your-org/my-uf-service:v1.2.0
-          args: ["serve", "--port", "8787"]
+          args: ["serve", "8787", "0"]
           env:
             - name: UF_HOST
               value: "0.0.0.0"
@@ -382,7 +381,10 @@ spec:
       containers:
         - name: worker
           image: ghcr.io/your-org/my-uf-service:v1.2.0
-          args: ["worker", "--queue", "gpu"]
+          args: ["worker", "loop"]
+          env:
+            - name: UF_QUEUE
+              value: "gpu"
           envFrom:
             - secretRef:
                 name: uf-worker-secrets
