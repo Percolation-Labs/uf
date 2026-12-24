@@ -95,7 +95,8 @@
         <li><a class="toc-link" href="#surfaces">One Function, Many Protocols</a></li>
         <li><a class="toc-link" href="#stateful">Built-In Bitemporal State</a></li>
         <li><a class="toc-link" href="#streaming-webhooks">Async Streaming &amp; Webhooks</a></li>
-        <li><a class="toc-link" href="#libraries">Wrap Any OCaml Library</a></li>
+        <li><a class="toc-link" href="#workflows-pipelines">Workflows &amp; Event Streaming</a></li>
+        <li><a class="toc-link" href="#libraries">Wrap Your Own Library</a></li>
         <li><a class="toc-link" href="#architecture">3-Layer Architecture</a></li>
         <li><a class="toc-link" href="#botboard">BotBoard &amp; Surface Schematic</a></li>
         <li><a class="toc-link" href="#guides">Contracts, Workflows &amp; Guides</a></li>
@@ -559,27 +560,342 @@ uf recollect graph sensor.temp machine-4 <span class="tok-flag">--direction</spa
         </div>
       </section>
 
-      <!-- 5. Wrap Any OCaml Library -->
-      <section id="libraries" class="doc-section">
-        <p class="section-kicker">04 &middot; Domain-Agnostic Extensibility</p>
-        <h2>Wrap Any OCaml Library (<code>"libraries"</code> in <code>uf.json</code>)</h2>
+      <!-- 5. Durable Workflows & Event Streaming -->
+      <section id="workflows-pipelines" class="doc-section">
+        <p class="section-kicker">04 &middot; Durable Workflows &amp; Event Streaming</p>
+        <h2>Build Durable Workflows &amp; Event Streaming Systems</h2>
         <p class="section-intro">
-          UF stays 100% domain-agnostic &mdash; it owns transport, schemas, auth, execution, and Recollect wiring, never domain logic. List any installed opam or Dune libraries under <code>"libraries"</code> in <code>uf.json</code> to wrap them directly from <code>functions.ml</code>.
+          Compose multi-step fan-out/join workflows with <code>let%workflow</code>, transform typed event streams atomically with <code>let%stream</code>, or fan out across independent pub/sub consumers with <code>[@@subscribe]</code> and <code>[@@emit]</code> &mdash; all in ordinary typed OCaml with no external broker or workflow engine.
         </p>
 
-        <div class="code-block">
-          <div class="code-header">
-            <span class="code-label"><span>uf.json &mdash; Linking UFD into one UF process</span><span class="code-lang">json</span></span>
+        <div class="tabs-card" data-tabs>
+          <div class="tablist" role="tablist" aria-label="Workflow and streaming system patterns">
+            <button id="tab-wf-dag" class="tab-btn" role="tab" aria-selected="true" aria-controls="panel-wf-dag" tabindex="0">Durable Workflows (<code>let%workflow</code>)</button>
+            <button id="tab-wf-stream" class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-wf-stream" tabindex="-1">Streaming Pipelines (<code>let%stream</code>)</button>
+            <button id="tab-wf-pubsub" class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-wf-pubsub" tabindex="-1">Pub/Sub Topics (<code>[@@subscribe]</code>)</button>
           </div>
+
+          <!-- Tab 1: Durable Workflows -->
+          <div id="panel-wf-dag" class="tab-panel" role="tabpanel" aria-labelledby="tab-wf-dag">
+            <div class="tab-panel-head">
+              <h3 class="tab-panel-title">Typed fan-out, parallel join &amp; bounded concurrency</h3>
+              <span class="tab-panel-badge">uf init --workflows reports</span>
+            </div>
+            <p class="tab-panel-desc">
+              Declare workflow steps as <code>[@@exposure Internal]</code> functions (directly unit-testable in OCaml), then compose them inside <code>let%workflow</code> using <code>let* ... and* ...</code>, <code>Workflow.map</code>, <code>Workflow.collect</code>, <code>Workflow.attempt</code>, and <code>Workflow.recover</code>. Each step checkpoints durably across workers and resumes cleanly after crashes.
+            </p>
+            <div class="code-block">
+              <div class="code-header">
+                <span class="code-label"><span>examples/workflows/functions.ml</span><span class="code-lang">OCaml</span></span>
+              </div>
+<pre><code><span class="tok-attr">[@@@policy</span> (Policy.security (Security.require [ <span class="tok-str">"reports:run"</span> ]))<span class="tok-attr">]</span>
+
+<span class="tok-kw">type</span> <span class="tok-ty">batch</span> = { amounts : <span class="tok-ty">int list</span>; strict : <span class="tok-ty">bool</span> }
+<span class="tok-kw">type</span> <span class="tok-ty">line</span> = { amount : <span class="tok-ty">int</span> }
+<span class="tok-kw">type</span> <span class="tok-ty">counted</span> = { count : <span class="tok-ty">int</span> }
+<span class="tok-kw">type</span> <span class="tok-ty">summary</span> = { total : <span class="tok-ty">int</span>; count : <span class="tok-ty">int</span>; rejected : <span class="tok-ty">int</span> }
+
+<span class="tok-kw">let%universal</span> <span class="tok-fn">price</span> : <span class="tok-ty">line</span> -&gt; (<span class="tok-ty">line</span>, <span class="tok-ty">string</span>) <span class="tok-ty">result</span> =
+ <span class="tok-kw">fun</span> item -&gt; <span class="tok-kw">if</span> item.amount &lt; <span class="tok-num">0</span> <span class="tok-kw">then</span> Error <span class="tok-str">"Negative amount"</span> <span class="tok-kw">else</span> Ok item
+<span class="tok-attr">[@@description</span> <span class="tok-str">"Check one amount."</span><span class="tok-attr">]</span>
+<span class="tok-attr">[@@exposure</span> Internal<span class="tok-attr">]</span> <span class="tok-attr">[@@idempotent]</span> <span class="tok-attr">[@@retry</span> <span class="tok-num">1</span><span class="tok-attr">]</span>
+
+<span class="tok-kw">let%universal</span> <span class="tok-fn">count_lines</span> : <span class="tok-ty">batch</span> -&gt; (<span class="tok-ty">counted</span>, <span class="tok-ty">string</span>) <span class="tok-ty">result</span> =
+ <span class="tok-kw">fun</span> b -&gt; Ok { count = List.length b.amounts }
+<span class="tok-attr">[@@description</span> <span class="tok-str">"Count submitted amounts."</span><span class="tok-attr">]</span> <span class="tok-attr">[@@exposure</span> Internal<span class="tok-attr">]</span>
+
+<span class="tok-kw">let%universal</span> <span class="tok-fn">summarise</span> : <span class="tok-ty">summary</span> -&gt; (<span class="tok-ty">summary</span>, <span class="tok-ty">string</span>) <span class="tok-ty">result</span> =
+ <span class="tok-kw">fun</span> s -&gt; <span class="tok-kw">if</span> s.total &lt; <span class="tok-num">0</span> <span class="tok-kw">then</span> Error <span class="tok-str">"Invalid total"</span> <span class="tok-kw">else</span> Ok s
+<span class="tok-attr">[@@description</span> <span class="tok-str">"Validate the reduced result."</span><span class="tok-attr">]</span> <span class="tok-attr">[@@exposure</span> Internal<span class="tok-attr">]</span>
+
+<span class="tok-kw">let%workflow</span> <span class="tok-fn">report</span> : <span class="tok-ty">batch</span> -&gt; <span class="tok-ty">summary Workflow.t</span> =
+ <span class="tok-kw">fun</span> b -&gt;
+  <span class="tok-kw">let</span> items = List.map (<span class="tok-kw">fun</span> amount -&gt; { amount }) b.amounts <span class="tok-kw">in</span>
+  <span class="tok-kw">let*</span> priced =
+    <span class="tok-kw">if</span> b.strict <span class="tok-kw">then</span>
+      <span class="tok-kw">let*</span> valid = Workflow.map <span class="tok-flag">~concurrency</span>:<span class="tok-num">2</span> price items <span class="tok-kw">in</span>
+      Workflow.return (List.map Option.some valid)
+    <span class="tok-kw">else</span>
+      <span class="tok-kw">let*</span> results = Workflow.collect <span class="tok-flag">~concurrency</span>:<span class="tok-num">2</span> price items <span class="tok-kw">in</span>
+      Workflow.return (List.map Result.to_option results)
+  <span class="tok-kw">and*</span> submitted = count_lines b <span class="tok-kw">in</span>
+  <span class="tok-kw">let</span> valid = List.filter_map Fun.id priced <span class="tok-kw">in</span>
+  <span class="tok-kw">let</span> total = List.fold_left (<span class="tok-kw">fun</span> acc x -&gt; acc + x.amount) <span class="tok-num">0</span> valid <span class="tok-kw">in</span>
+  summarise { total; count = submitted.count; rejected = submitted.count - List.length valid }
+<span class="tok-attr">[@@description</span> <span class="tok-str">"Total accepted amounts and count rejected lines."</span><span class="tok-attr">]</span></code></pre>
+            </div>
+            <div class="code-block">
+              <div class="code-header">
+                <span class="code-label"><span>Submit once, execute across workers, inspect the graph</span><span class="code-lang">sh</span></span>
+              </div>
+<pre><code>uf init --workflows reports &amp;&amp; cd reports
+uf key &amp;&amp; docker compose -p uf-reports up -d --wait &amp;&amp; uf build
+export UF_TOKEN="$(uf token sam)"
+uf run report --amounts '[2,4,-3,6]' --strict false --key sample
+uf worker                     <span class="tok-cmt"># run multiple workers in parallel</span>
+uf status &lt;RUN_ID&gt;            <span class="tok-cmt"># {"count":4,"total":12,"rejected":1} + Mermaid DAG</span></code></pre>
+            </div>
+          </div>
+
+          <!-- Tab 2: Streaming Pipelines -->
+          <div id="panel-wf-stream" class="tab-panel" role="tabpanel" aria-labelledby="tab-wf-stream" hidden>
+            <div class="tab-panel-head">
+              <h3 class="tab-panel-title">Pure, atomic topic-to-topic transformations</h3>
+              <span class="tab-panel-badge">uf init --pipelines review</span>
+            </div>
+            <p class="tab-panel-desc">
+              A <code>let%stream</code> pipeline transforms one typed topic event into zero or more downstream publications inside a single durable transaction using <code>Event_stream.(from ... |&gt; filter ... |&gt; map ... |&gt; filter_map ... |&gt; flat_map ... |&gt; publish ...)</code>. Test transformations locally with <code>uf preview</code> before touching a database.
+            </p>
+            <div class="code-block">
+              <div class="code-header">
+                <span class="code-label"><span>examples/pipelines/functions.ml</span><span class="code-lang">OCaml</span></span>
+              </div>
+<pre><code><span class="tok-kw">type</span> <span class="tok-ty">payment</span> = { payment_id : <span class="tok-ty">string</span>; cents : <span class="tok-ty">int</span> }
+<span class="tok-attr">[@@topic</span> <span class="tok-str">"payments.received"</span><span class="tok-attr">]</span> <span class="tok-attr">[@@version</span> <span class="tok-num">1</span><span class="tok-attr">]</span>
+
+<span class="tok-kw">type</span> <span class="tok-ty">review</span> = { payment_ref : <span class="tok-ty">string</span>; reason : <span class="tok-ty">string</span> }
+<span class="tok-attr">[@@topic</span> <span class="tok-str">"payments.review"</span><span class="tok-attr">]</span> <span class="tok-attr">[@@version</span> <span class="tok-num">1</span><span class="tok-attr">]</span>
+
+<span class="tok-cmt">(* One input becomes zero or more review events in one atomic job. *)</span>
+<span class="tok-kw">let%stream</span> <span class="tok-fn">flag_large_payments</span> =
+  Event_stream.(
+    from payment_topic
+    |&gt; filter (<span class="tok-kw">fun</span> p -&gt; p.cents &gt;= <span class="tok-num">100_000</span>)
+    |&gt; map (<span class="tok-kw">fun</span> p -&gt; { payment_ref = p.payment_id; reason = <span class="tok-str">"Large payment"</span> })
+    |&gt; publish review_topic)
+<span class="tok-attr">[@@subscription</span> <span class="tok-str">"review.large-payments"</span><span class="tok-attr">]</span>
+<span class="tok-attr">[@@scope</span> <span class="tok-str">"review:write"</span><span class="tok-attr">]</span>
+<span class="tok-attr">[@@description</span> <span class="tok-str">"Flag large payments for review without external effects."</span><span class="tok-attr">]</span></code></pre>
+            </div>
+            <div class="code-block">
+              <div class="code-header">
+                <span class="code-label"><span>Preview locally, then run durably</span><span class="code-lang">sh</span></span>
+              </div>
+<pre><code>uf init --pipelines review &amp;&amp; cd review &amp;&amp; uf key &amp;&amp; uf build
+
+<span class="tok-cmt"># Test locally with no database or token required:</span>
+uf preview flag_large_payments --input '{"payment_id":"p1","cents":120000}'
+<span class="tok-cmt"># {"outputs":[{"payment_ref":"p1","reason":"Large payment"}]}</span>
+
+<span class="tok-cmt"># Activate and publish durably:</span>
+docker compose up -d --wait &amp;&amp; export UF_TOKEN="$(uf token)"
+uf subscriptions activate --subject consumer
+uf submit --topic payments.received --idempotency-key p1 \
+  --input '{"payment_id":"p1","cents":120000}'
+uf worker --once &amp;&amp; uf subscriptions</code></pre>
+            </div>
+          </div>
+
+          <!-- Tab 3: Pub/Sub Event Systems -->
+          <div id="panel-wf-pubsub" class="tab-panel" role="tabpanel" aria-labelledby="tab-wf-pubsub" hidden>
+            <div class="tab-panel-head">
+              <h3 class="tab-panel-title">Ordered fan-out subscribers &amp; embedded consumer pools</h3>
+              <span class="tab-panel-badge">uf init --events payments</span>
+            </div>
+            <p class="tab-panel-desc">
+              Annotating a record with <code>[@@topic]</code> generates a typed publisher across HTTP, MCP, CLI, and gRPC. Each <code>[@@subscribe]</code> handler gets its own ordered durable lane, optional downstream <code>[@@emit]</code>, and live lag/retry inspection &mdash; served right inside <code>uf serve --consumers 4</code>.
+            </p>
+            <div class="code-block">
+              <div class="code-header">
+                <span class="code-label"><span>examples/events/functions.ml</span><span class="code-lang">OCaml</span></span>
+              </div>
+<pre><code><span class="tok-kw">type</span> <span class="tok-ty">payment</span> = { payment_id : <span class="tok-ty">string</span>; cents : <span class="tok-ty">int</span> }
+<span class="tok-attr">[@@topic</span> <span class="tok-str">"payments.received"</span><span class="tok-attr">]</span> <span class="tok-attr">[@@version</span> <span class="tok-num">1</span><span class="tok-attr">]</span>
+
+<span class="tok-kw">type</span> <span class="tok-ty">recorded</span> = { payment_ref : <span class="tok-ty">string</span>; amount : <span class="tok-ty">int</span> }
+<span class="tok-attr">[@@topic</span> <span class="tok-str">"payments.recorded"</span><span class="tok-attr">]</span> <span class="tok-attr">[@@version</span> <span class="tok-num">1</span><span class="tok-attr">]</span>
+
+<span class="tok-kw">type</span> <span class="tok-ty">receipt</span> = { recorded : <span class="tok-ty">string</span> }
+
+<span class="tok-kw">let%universal</span> <span class="tok-fn">record</span> : <span class="tok-ty">payment</span> -&gt; (<span class="tok-ty">recorded</span>, <span class="tok-ty">string</span>) <span class="tok-ty">result</span> =
+ <span class="tok-kw">fun</span> p -&gt; <span class="tok-kw">if</span> p.cents &lt; <span class="tok-num">0</span> <span class="tok-kw">then</span> Error <span class="tok-str">"Negative payment"</span>
+          <span class="tok-kw">else</span> Ok { payment_ref = p.payment_id; amount = p.cents }
+<span class="tok-attr">[@@description</span> <span class="tok-str">"Validate a payment and publish its recorded fact on delivery."</span><span class="tok-attr">]</span>
+<span class="tok-attr">[@@execution</span> Durable<span class="tok-attr">]</span> <span class="tok-attr">[@@scope</span> <span class="tok-str">"ledger:write"</span><span class="tok-attr">]</span>
+<span class="tok-attr">[@@subscribe</span> payment_topic<span class="tok-attr">]</span> <span class="tok-attr">[@@subscription</span> <span class="tok-str">"ledger.record"</span><span class="tok-attr">]</span> <span class="tok-attr">[@@emit</span> recorded_topic<span class="tok-attr">]</span>
+
+<span class="tok-kw">let%universal</span> <span class="tok-fn">audit</span> : <span class="tok-ty">payment</span> -&gt; (<span class="tok-ty">receipt</span>, <span class="tok-ty">string</span>) <span class="tok-ty">result</span> =
+ <span class="tok-kw">fun</span> p -&gt; Ok { recorded = p.payment_id }
+<span class="tok-attr">[@@description</span> <span class="tok-str">"Independently acknowledge the received payment."</span><span class="tok-attr">]</span>
+<span class="tok-attr">[@@execution</span> Durable<span class="tok-attr">]</span> <span class="tok-attr">[@@scope</span> <span class="tok-str">"audit:write"</span><span class="tok-attr">]</span>
+<span class="tok-attr">[@@subscribe</span> payment_topic<span class="tok-attr">]</span> <span class="tok-attr">[@@subscription</span> <span class="tok-str">"audit.record"</span><span class="tok-attr">]</span></code></pre>
+            </div>
+            <div class="code-block">
+              <div class="code-header">
+                <span class="code-label"><span>Run embedded consumers and inspect topic lag</span><span class="code-lang">sh</span></span>
+              </div>
+<pre><code>uf init --events payments &amp;&amp; cd payments
+uf key &amp;&amp; docker compose up -d --wait &amp;&amp; uf build
+uf topics                                  <span class="tok-cmt"># inspect compiled topic contracts</span>
+uf subscriptions activate --subject consumer
+export UF_TOKEN="$(uf token sam)"
+uf serve --consumers 4                     <span class="tok-cmt"># HTTP/MCP/gRPC + 4 embedded workers</span>
+
+<span class="tok-cmt"># Publish from another terminal (or POST /publish_payment):</span>
+uf submit --topic payments.received --idempotency-key payment-123 \
+  --input '{"payment_id":"payment-123","cents":12000}'
+uf subscriptions                           <span class="tok-cmt"># inspect completed position, lag &amp; retries</span></code></pre>
+            </div>
+          </div>
+        </div>
+
+        <div class="card-grid cols-3">
+          <div class="card">
+            <span class="card-tag">Orchestration</span>
+            <h4><code>let%workflow</code></h4>
+            <p>Typed OCaml DAGs with bounded-concurrency fan-out (<code>Workflow.map</code>, <code>Workflow.collect</code>), parallel joins (<code>and*</code>), and <code>Workflow.recover</code> fallbacks.</p>
+          </div>
+          <div class="card">
+            <span class="card-tag">Event Transforms</span>
+            <h4><code>let%stream</code></h4>
+            <p>Pure topic-to-topic pipelines compiled into single atomic completion transactions, with offline local testing via <code>uf preview</code>.</p>
+          </div>
+          <div class="card">
+            <span class="card-tag">Pub/Sub Lanes</span>
+            <h4><code>[@@subscribe]</code> &amp; <code>[@@emit]</code></h4>
+            <p>Each subscription owns an ordered durable lane with pinned service grants, in-process <code>uf serve --consumers N</code>, and operator <code>uf retry</code> / <code>uf skip</code>.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- 6. Using UF in Your Own Library -->
+      <section id="libraries" class="doc-section">
+        <p class="section-kicker">05 &middot; Library Composition</p>
+        <h2>Use UF with Your Own OCaml Library</h2>
+        <p class="section-intro">
+          UF stays strictly domain-agnostic &mdash; it owns protocols, schemas, auth, execution, and Recollect wiring, never business logic. Keep your domain code in a normal, UF-free OCaml library, install or build it with Dune, list it under <code>"libraries"</code> in <code>uf.json</code>, and write thin <code>let%universal</code> wrappers in <code>functions.ml</code>.
+        </p>
+
+        <div class="tabs-card" data-tabs>
+          <div class="tablist" role="tablist" aria-label="Wrapping your own OCaml library with UF">
+            <button id="tab-lib-pure" class="tab-btn" role="tab" aria-selected="true" aria-controls="panel-lib-pure" tabindex="0">1. Write Your Library</button>
+            <button id="tab-lib-wrap" class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-lib-wrap" tabindex="-1">2. Link &amp; Wrap as UFs</button>
+            <button id="tab-lib-ufd" class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-lib-ufd" tabindex="-1">3. Real Example: UFD</button>
+          </div>
+
+          <!-- Tab 1: Pure OCaml library -->
+          <div id="panel-lib-pure" class="tab-panel" role="tabpanel" aria-labelledby="tab-lib-pure">
+            <div class="tab-panel-head">
+              <h3 class="tab-panel-title">Keep domain code in a standard, UF-free Dune library</h3>
+              <span class="tab-panel-badge">Zero UF coupling</span>
+            </div>
+            <p class="tab-panel-desc">
+              Your library does not depend on <code>uf</code> or <code>ppx_uf</code>. Write ordinary OCaml modules, test them with Dune as usual, and install the package into your opam switch with <code>opam exec -- dune install</code>.
+            </p>
+            <div class="code-block">
+              <div class="code-header">
+                <span class="code-label"><span>my_billing/lib/dune</span><span class="code-lang">lisp</span></span>
+              </div>
+<pre><code>(library
+ (name my_billing)
+ (public_name my_billing))</code></pre>
+            </div>
+            <div class="code-block">
+              <div class="code-header">
+                <span class="code-label"><span>my_billing/lib/billing.ml</span><span class="code-lang">OCaml</span></span>
+              </div>
+<pre><code><span class="tok-kw">type</span> <span class="tok-ty">quote_result</span> = { plan : <span class="tok-ty">string</span>; seats : <span class="tok-ty">int</span>; monthly_cents : <span class="tok-ty">int</span> }
+
+<span class="tok-kw">let</span> <span class="tok-fn">quote</span> ~plan ~seats =
+  <span class="tok-kw">if</span> seats &lt;= <span class="tok-num">0</span> <span class="tok-kw">then</span> Error <span class="tok-str">"seats must be positive"</span>
+  <span class="tok-kw">else</span>
+    <span class="tok-kw">let</span> unit_cents = <span class="tok-kw">match</span> plan <span class="tok-kw">with</span> <span class="tok-str">"pro"</span> -&gt; <span class="tok-num">2900</span> | <span class="tok-str">"team"</span> -&gt; <span class="tok-num">4900</span> | _ -&gt; <span class="tok-num">1200</span> <span class="tok-kw">in</span>
+    Ok { plan; seats; monthly_cents = unit_cents * seats }</code></pre>
+            </div>
+            <div class="code-block">
+              <div class="code-header">
+                <span class="code-label"><span>Install into your local opam switch</span><span class="code-lang">sh</span></span>
+              </div>
+<pre><code>cd my_billing &amp;&amp; opam exec -- dune build &amp;&amp; opam exec -- dune install</code></pre>
+            </div>
+          </div>
+
+          <!-- Tab 2: Link and wrap in UF -->
+          <div id="panel-lib-wrap" class="tab-panel" role="tabpanel" aria-labelledby="tab-lib-wrap" hidden>
+            <div class="tab-panel-head">
+              <h3 class="tab-panel-title">Declare <code>"libraries"</code> in <code>uf.json</code> and expose thin UFs</h3>
+              <span class="tab-panel-badge">CLI + HTTP + MCP + gRPC</span>
+            </div>
+            <p class="tab-panel-desc">
+              In your UF project, list any installed opam/Dune packages under <code>"libraries"</code> in <code>uf.json</code>. Then wrap library functions with <code>let%universal</code> in <code>functions.ml</code> to attach schemas, scopes, and optional Recollect persistence.
+            </p>
+            <div class="code-block">
+              <div class="code-header">
+                <span class="code-label"><span>billing-service/uf.json</span><span class="code-lang">json</span></span>
+              </div>
+<pre><code>{
+  <span class="tok-str">"recollect"</span>: <span class="tok-str">"local"</span>,
+  <span class="tok-str">"libraries"</span>: [<span class="tok-str">"my_billing"</span>]
+}</code></pre>
+            </div>
+            <div class="code-block">
+              <div class="code-header">
+                <span class="code-label"><span>billing-service/functions.ml</span><span class="code-lang">OCaml</span></span>
+              </div>
+<pre><code><span class="tok-kw">open</span> Lwt.Syntax
+
+<span class="tok-kw">type</span> <span class="tok-ty">quote_in</span> = { account : <span class="tok-ty">string</span>; plan : <span class="tok-ty">string</span>; seats : <span class="tok-ty">int</span> }
+<span class="tok-kw">type</span> <span class="tok-ty">quote_out</span> = { account : <span class="tok-ty">string</span>; plan : <span class="tok-ty">string</span>; seats : <span class="tok-ty">int</span>; monthly_cents : <span class="tok-ty">int</span> }
+  <span class="tok-attr">[@@deriving</span> yojson<span class="tok-attr">]</span>
+
+<span class="tok-kw">let</span> quotes =
+  Recollect.Log.define <span class="tok-flag">~name</span>:<span class="tok-str">"billing_quotes"</span> <span class="tok-flag">~version</span>:<span class="tok-num">1</span>
+    <span class="tok-flag">~encode</span>:quote_out_to_yojson <span class="tok-flag">~decode</span>:quote_out_of_yojson ()
+
+<span class="tok-kw">let%universal</span> <span class="tok-fn">quote_invoice</span> : <span class="tok-ty">quote_in</span> -&gt; (<span class="tok-ty">quote_out</span>, <span class="tok-ty">string</span>) <span class="tok-ty">result Lwt.t</span> =
+ <span class="tok-kw">fun</span> q -&gt;
+  <span class="tok-kw">match</span> My_billing.Billing.quote <span class="tok-flag">~plan</span>:q.plan <span class="tok-flag">~seats</span>:q.seats <span class="tok-kw">with</span>
+  | Error msg -&gt; Lwt.return (Error msg)
+  | Ok r -&gt;
+      <span class="tok-kw">let</span> out = { account = q.account; plan = r.plan; seats = r.seats; monthly_cents = r.monthly_cents } <span class="tok-kw">in</span>
+      <span class="tok-kw">let+</span> _ = Recollect.Log.append quotes <span class="tok-flag">~key</span>:q.account out <span class="tok-kw">in</span>
+      Ok out
+<span class="tok-attr">[@@description</span> <span class="tok-str">"Calculate a subscription quote using My_billing and persist it in Recollect."</span><span class="tok-attr">]</span>
+<span class="tok-attr">[@@scope</span> <span class="tok-str">"billing:quote"</span><span class="tok-attr">]</span></code></pre>
+            </div>
+            <div class="code-block">
+              <div class="code-header">
+                <span class="code-label"><span>Build and call across every surface</span><span class="code-lang">sh</span></span>
+              </div>
+<pre><code>uf build
+uf run quote_invoice --account acme --plan pro --seats 5
+uf serve                         <span class="tok-cmt"># HTTP + OpenAPI /docs + MCP + gRPC + .ufs/</span></code></pre>
+            </div>
+          </div>
+
+          <!-- Tab 3: Real example UFD -->
+          <div id="panel-lib-ufd" class="tab-panel" role="tabpanel" aria-labelledby="tab-lib-ufd" hidden>
+            <div class="tab-panel-head">
+              <h3 class="tab-panel-title">Production example: linking UFD agents into one UF binary</h3>
+              <span class="tab-panel-badge">Percolation-Labs/ufd</span>
+            </div>
+            <p class="tab-panel-desc">
+              <a href="https://percolation-labs.github.io/ufd/">UFD (Universal Function Decisions)</a> is itself built as a clean OCaml library with zero transport coupling. Linking it in <code>uf.json</code> lets a single UF process expose LLM chat turns, structured decision models, and AG-UI SSE streams alongside your own typed functions &mdash; sharing the same Bearer/OIDC auth, <code>.ufs/</code> bitemporal memory, OpenAPI playground, and MCP endpoint.
+            </p>
+            <div class="code-block">
+              <div class="code-header">
+                <span class="code-label"><span>ufd/examples/uf_agent/uf.json</span><span class="code-lang">json</span></span>
+              </div>
 <pre><code>{
   <span class="tok-str">"recollect"</span>: <span class="tok-str">"local"</span>,
   <span class="tok-str">"libraries"</span>: [<span class="tok-str">"ufd"</span>, <span class="tok-str">"ufd.chat"</span>, <span class="tok-str">"ufd.providers"</span>]
 }</code></pre>
+            </div>
+            <div class="code-block">
+              <div class="code-header">
+                <span class="code-label"><span>Exposing a library stream directly as a UF SSE endpoint</span><span class="code-lang">OCaml</span></span>
+              </div>
+<pre><code><span class="tok-kw">let%universal</span> <span class="tok-fn">chat_stream</span> : <span class="tok-ty">chat_input</span> -&gt; (<span class="tok-ty">json_obj Lwt_stream.t</span>, <span class="tok-ty">string</span>) <span class="tok-ty">result Lwt.t</span> =
+ <span class="tok-kw">fun</span> q -&gt;
+  <span class="tok-kw">let</span> stream, push = Lwt_stream.create () <span class="tok-kw">in</span>
+  Lwt.async (<span class="tok-kw">fun</span> () -&gt; Ufd_chat.stream_ag_ui <span class="tok-flag">~push</span> q);
+  Lwt.return (Ok stream)
+<span class="tok-attr">[@@description</span> <span class="tok-str">"Stream AG-UI agent events over native UF SSE."</span><span class="tok-attr">]</span>
+<span class="tok-attr">[@@scope</span> <span class="tok-str">"agent:chat"</span><span class="tok-attr">]</span>
+<span class="tok-attr">[@@execution</span> Stream<span class="tok-attr">]</span></code></pre>
+            </div>
+          </div>
         </div>
-
-        <p class="section-intro">
-          With those three libraries linked, a single UF binary can expose <a href="https://percolation-labs.github.io/ufd/">UFD (Universal Function Decisions)</a> agents, structured decision models, and AG-UI SSE streams alongside your own typed functions &mdash; sharing the same Bearer/OIDC auth, <code>.ufs/</code> bitemporal memory, OpenAPI playground, and MCP endpoint.
-        </p>
 
         <div class="callout">
           <div class="callout-title">Explore UFD for Agents &amp; Decision Models</div>
@@ -587,9 +903,9 @@ uf recollect graph sensor.temp machine-4 <span class="tok-flag">--direction</spa
         </div>
       </section>
 
-      <!-- 6. Architecture SVG Diagram -->
+      <!-- 7. Architecture SVG Diagram -->
       <section id="architecture" class="doc-section">
-        <p class="section-kicker">05 &middot; System Boundary</p>
+        <p class="section-kicker">06 &middot; System Boundary</p>
         <h2>Three-Layer Stack Architecture</h2>
         <p class="section-intro">
           Each layer in the Percolation Labs stack has a sharp, composable responsibility boundary. UF owns protocols, auth, contracts, and execution; UFS owns bitemporal storage and entity graphs; UFD and your OCaml libraries own domain logic.
@@ -708,9 +1024,9 @@ uf recollect graph sensor.temp machine-4 <span class="tok-flag">--direction</spa
         </div>
       </section>
 
-      <!-- 7. BotBoard & Surface Schematic -->
+      <!-- 8. BotBoard & Surface Schematic -->
       <section id="botboard" class="doc-section">
-        <p class="section-kicker">06 &middot; BotBoard Artifacts</p>
+        <p class="section-kicker">07 &middot; BotBoard Artifacts</p>
         <h2>BotBoard &amp; Surface Schematic</h2>
         <p class="section-intro">
           UF is built with <strong>surface engineering</strong> coordinated on <a href="https://github.com/Percolation-Labs/BotBoard" target="_blank" rel="noopener noreferrer">BotBoard</a>. Public architectural schematics and optional board snapshots live under <code>docs/botboard/</code> and render directly here &mdash; while private board messages stay strictly off the public site.
@@ -780,9 +1096,9 @@ bb board export docs/botboard/board.html</code></pre>
         </div>
       </section>
 
-      <!-- 8. Contracts, Durable Workflows & Guides -->
+      <!-- 9. Contracts, Durable Workflows & Guides -->
       <section id="guides" class="doc-section">
-        <p class="section-kicker">07 &middot; Deep-Dive Documentation</p>
+        <p class="section-kicker">08 &middot; Deep-Dive Documentation</p>
         <h2>Contracts, Durable Workflows &amp; Guides</h2>
         <p class="section-intro">
           UF supports <strong>surface engineering</strong>: agree on inputs, typed errors, access rules, and execution semantics before building callers. Use <code>uf diff</code> to inspect contract changes, <code>uf check</code> to replay shared examples across transports, <code>let%workflow</code> to compose durable parallel graphs, and <code>let%stream</code> for pure topic pipelines.
