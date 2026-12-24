@@ -150,7 +150,7 @@ code, pre {
   position: sticky;
   top: 0;
   z-index: 100;
-  height: var(--header-h);
+  height: 60px;
   background: color-mix(in srgb, var(--bg) 88%, transparent);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
@@ -162,17 +162,18 @@ code, pre {
   height: 100%;
   margin: 0 auto;
   padding: 0 24px;
-  display: flex;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
   align-items: center;
-  justify-content: space-between;
   gap: 16px;
 }
 
 .header-left {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 12px;
   min-width: 0;
+  justify-self: start;
 }
 
 .brand {
@@ -224,11 +225,12 @@ code, pre {
 .suite-nav {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
   padding: 3px;
   border-radius: 999px;
   background: var(--surface-2);
   border: 1px solid var(--border);
+  justify-self: center;
 }
 
 .suite-pill {
@@ -258,7 +260,8 @@ code, pre {
 .header-right {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
+  justify-self: end;
 }
 
 .icon-btn {
