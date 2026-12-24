@@ -140,8 +140,65 @@
         <p class="page-lead">Run stateless <code>uf serve</code> API/MCP/gRPC pods and multi-queue <code>uf worker</code> pools with KEDA scale-to-zero and build-pinned rolling upgrades.</p>
       </header>
 
+      <section id="helm-chart" class="doc-section">
+        <h2>1. Install with the Official Helm Chart</h2>
+        <p>
+          The fastest way to deploy a built UF service (API/MCP/gRPC pods plus optional multi-queue KEDA worker pools) is via the official <strong>UF Helm chart</strong> hosted directly on this site:
+        </p>
+
+        <div class="code-block">
+          <div class="code-header">
+            <span class="code-label"><span>Add the UF Helm repository and deploy your built image</span><span class="code-lang">sh</span></span>
+          </div>
+<pre><code>helm repo add percolation-uf https://percolation-labs.github.io/uf/charts
+helm repo update
+
+<span class="tok-cm"># Stateless API / MCP / gRPC deployment:</span>
+helm install my-service percolation-uf/uf \
+  --namespace app --create-namespace \
+  --set image.repository=ghcr.io/your-org/my-uf-service \
+  --set image.tag=v1.0.0 \
+  --set api.existingSecret=uf-secrets</code></pre>
+        </div>
+        <p>To enable durable worker pools (<code>[@@queue]</code>) and KEDA scale-to-zero, pass a custom <code>values.yaml</code>:</p>
+
+        <div class="code-block">
+          <div class="code-header">
+            <span class="code-label"><span>values.yaml — API pods + KEDA-scaled GPU &amp; control workers</span><span class="code-lang">yaml</span></span>
+          </div>
+<pre><code>image:
+  repository: ghcr.io/your-org/my-uf-service
+  tag: v1.0.0
+
+api:
+  replicaCount: 3
+  corsOrigins: "https://app.example.com"
+  streamDeadline: "120"
+  existingSecret: uf-secrets
+
+workers:
+  control:
+    replicaCount: 1
+    existingSecret: uf-worker-secrets
+  gpu:
+    existingSecret: uf-worker-secrets
+    keda:
+      enabled: true
+      minReplicaCount: 0
+      maxReplicaCount: 10
+      buildHash: "YOUR_BUILD_HASH" </code></pre>
+        </div>
+        <div class="callout">
+          <div class="callout-title">Chart Links &amp; Source</div>
+          <a href="charts/index.yaml">Helm Repo Index (<code>charts/index.yaml</code>)</a> &middot;
+          <a href="charts/uf-0.1.0.tgz">Download <code>uf-0.1.0.tgz</code></a> &middot;
+          <a href="https://github.com/Percolation-Labs/uf/tree/main/charts/uf" target="_blank" rel="noopener noreferrer">Chart Source on GitHub &rarr;</a> &middot;
+          <a href="https://github.com/Percolation-Labs/uf/blob/main/charts/uf/values.yaml" target="_blank" rel="noopener noreferrer">Full <code>values.yaml</code> &rarr;</a>
+        </div>
+      </section>
+
       <section id="topology" class="doc-section">
-        <h2>1. How UF Runs in Kubernetes</h2>
+        <h2>2. How UF Runs in Kubernetes</h2>
         <p>
           <code>uf build</code> compiles your entire application into a single native binary (<code>.uf/server</code>). You package that one container image and deploy it in two stateless roles:
         </p>
@@ -179,7 +236,7 @@
       </section>
 
       <section id="container" class="doc-section">
-        <h2>2. Build a Minimal Container Image</h2>
+        <h2>3. Build a Minimal Container Image</h2>
         <p>Compile your UF project in a builder stage (or CI artifact) and ship only the compiled <code>.uf/</code> directory and <code>uf</code> CLI wrapper in a non-root runtime image:</p>
 
         <div class="code-block">
@@ -201,7 +258,7 @@ CMD ["serve", "--port", "8787"]</code></pre>
       </section>
 
       <section id="api-deployment" class="doc-section">
-        <h2>3. Stateless API / MCP / gRPC Deployment</h2>
+        <h2>4. Raw YAML: Stateless API / MCP / gRPC</h2>
         <p>Run <code>N</code> replicas behind a Kubernetes <code>Service</code> or Ingress. Point <code>uf.json</code> at your external OIDC issuer and your in-cluster UFS Service:</p>
 
         <div class="code-block">
@@ -284,7 +341,7 @@ spec:
       </section>
 
       <section id="worker-pools" class="doc-section">
-        <h2>4. Distributed Worker Pools &amp; Placement Queues</h2>
+        <h2>5. Worker Pools &amp; Placement Queues</h2>
         <p>Tag durable functions or workflow steps with <code>[@@queue "name"]</code> so heavy steps land on dedicated pods while lightweight planning steps run on cheap CPU pods:</p>
 
         <div class="code-block">
@@ -353,7 +410,7 @@ spec:
       </section>
 
       <section id="keda" class="doc-section">
-        <h2>5. Autoscaling &amp; Scale-to-Zero with KEDA</h2>
+        <h2>6. Autoscaling &amp; Scale-to-Zero with KEDA</h2>
         <p>Run <code>uf observe --queue gpu</code> to push queue demand to OpenTelemetry, or point a <strong>KEDA <code>ScaledObject</code></strong> directly at <code>uf.queue_metrics(BUILD, QUEUE)</code> in PostgreSQL. Scale on <code>runnable + running + cleanup</code> so idle pools scale to zero without killing active leases:</p>
 
         <div class="code-block">
@@ -399,11 +456,12 @@ spec:
     <aside class="on-this-page" aria-label="On this page">
       <p class="toc-heading">On This Page</p>
       <ul class="toc-list">
-        <li><a class="toc-link" href="#topology">1. Cluster Topology</a></li>
-        <li><a class="toc-link" href="#container">2. Container Image</a></li>
-        <li><a class="toc-link" href="#api-deployment">3. API / MCP Deployment</a></li>
-        <li><a class="toc-link" href="#worker-pools">4. Worker Pools & Queues</a></li>
-        <li><a class="toc-link" href="#keda">5. KEDA Scale-to-Zero</a></li>
+        <li><a class="toc-link" href="#helm-chart">1. Helm Chart Install</a></li>
+        <li><a class="toc-link" href="#topology">2. Cluster Topology</a></li>
+        <li><a class="toc-link" href="#container">3. Container Image</a></li>
+        <li><a class="toc-link" href="#api-deployment">4. Raw API YAML</a></li>
+        <li><a class="toc-link" href="#worker-pools">5. Worker Pools</a></li>
+        <li><a class="toc-link" href="#keda">6. KEDA Scale-to-Zero</a></li>
       </ul>
     </aside>
   </div>

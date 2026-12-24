@@ -1,0 +1,10 @@
+Universal Functions (UF) has been deployed!
+
+1. Port-forward the HTTP / OpenAPI / MCP service locally:
+   kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "uf.fullname" . }} 8787:{{ .Values.api.service.httpPort }}
+
+2. Verify liveness and open the interactive OpenAPI playground:
+   curl http://127.0.0.1:8787/health
+   open http://127.0.0.1:8787/docs
+
+Documentation: https://percolation-labs.github.io/uf/kubernetes.html

@@ -1,0 +1,72 @@
+{{- $root := . -}}
+{{- range $queueName, $cfg := .Values.workers }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "uf.fullname" $root }}-worker-{{ $queueName }}
+  labels:
+    {{- include "uf.labels" $root | nindent 4 }}
+    app.kubernetes.io/component: worker
+    uf.percolationlabs.ai/queue: {{ $queueName | quote }}
+spec:
+  {{- if not (and $cfg.keda $cfg.keda.enabled) }}
+  replicas: {{ default 1 $cfg.replicaCount }}
+  {{- end }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ include "uf.name" $root }}
+      app.kubernetes.io/instance: {{ $root.Release.Name }}
+      app.kubernetes.io/component: worker
+      uf.percolationlabs.ai/queue: {{ $queueName | quote }}
+  template:
+    metadata:
+      labels:
+        {{- include "uf.labels" $root | nindent 8 }}
+        app.kubernetes.io/component: worker
+        uf.percolationlabs.ai/queue: {{ $queueName | quote }}
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: {{ default 45 $cfg.terminationGracePeriodSeconds }}
+      {{- with $root.Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml $root.Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: worker
+          image: "{{ $root.Values.image.repository }}:{{ $root.Values.image.tag | default $root.Chart.AppVersion }}"
+          imagePullPolicy: {{ $root.Values.image.pullPolicy }}
+          args:
+            - "worker"
+            - "--queue"
+            - {{ $queueName | quote }}
+          {{- with $cfg.extraEnv }}
+          env:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- if $cfg.existingSecret }}
+          envFrom:
+            - secretRef:
+                name: {{ $cfg.existingSecret }}
+          {{- end }}
+          securityContext:
+            {{- toYaml $root.Values.securityContext | nindent 12 }}
+          {{- with $cfg.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+      {{- with $cfg.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $cfg.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $cfg.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}

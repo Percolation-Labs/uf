@@ -1,0 +1,27 @@
+{{- $root := . -}}
+{{- range $queueName, $cfg := .Values.workers }}
+{{- if and $cfg.keda $cfg.keda.enabled }}
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: {{ include "uf.fullname" $root }}-worker-{{ $queueName }}
+  labels:
+    {{- include "uf.labels" $root | nindent 4 }}
+    app.kubernetes.io/component: worker
+    uf.percolationlabs.ai/queue: {{ $queueName | quote }}
+spec:
+  scaleTargetRef:
+    name: {{ include "uf.fullname" $root }}-worker-{{ $queueName }}
+  minReplicaCount: {{ default 0 $cfg.keda.minReplicaCount }}
+  maxReplicaCount: {{ default 10 $cfg.keda.maxReplicaCount }}
+  pollingInterval: {{ default 10 $cfg.keda.pollingInterval }}
+  cooldownPeriod: {{ default 60 $cfg.keda.cooldownPeriod }}
+  triggers:
+    - type: postgresql
+      metadata:
+        connectionFromEnv: {{ default "UF_DATABASE_URL" $cfg.keda.connectionFromEnv | quote }}
+        targetQueryValue: {{ default "2" $cfg.keda.targetQueryValue | quote }}
+        query: {{ printf "SELECT (runnable + running + cleanup)::text FROM uf.queue_metrics('%s', '%s');" (required (printf "workers.%s.keda.buildHash is required when keda.enabled=true" $queueName) $cfg.keda.buildHash) $queueName | quote }}
+{{- end }}
+{{- end }}
