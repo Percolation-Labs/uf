@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Durable Jobs & Workflows &mdash; UF Docs</title>
+  <meta name="description" content="Build crash-safe background jobs and typed parallel let%workflow DAGs with bounded fan-out, retries, and worker recovery.">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;450;500;600;700;750&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+  <script>
+    (function () {
+      try {
+        if (localStorage.getItem('percolation-labs-theme') === 'dark') {
+          document.documentElement.setAttribute('data-theme', 'dark');
+        }
+      } catch (_) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="site.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <div class="header-inner">
+      <div class="header-left">
+        <button
+          id="mobile-menu-btn"
+          class="icon-btn mobile-menu-btn"
+          type="button"
+          aria-label="Toggle navigation menu"
+          aria-controls="sidebar-toc"
+          aria-expanded="false"
+        >
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+            <path d="M3 5.5h14M3 10h14M3 14.5h14" stroke-linecap="round"/>
+          </svg>
+        </button>
+
+        <a class="brand" href="index.html">
+          <span class="brand-name">
+            <span class="brand-text-full">Percolation Labs</span>
+            <span class="brand-tag">UF</span>
+          </span>
+        </a>
+      </div>
+
+      <nav class="suite-nav" aria-label="Percolation Labs documentation suite">
+        <a class="suite-pill is-active" href="https://percolation-labs.github.io/uf/" aria-current="page">UF</a>
+        <a class="suite-pill" href="https://percolation-labs.github.io/ufs/">UFS</a>
+        <a class="suite-pill" href="https://percolation-labs.github.io/ufd/">UFD</a>
+      </nav>
+
+      <div class="header-right">
+        <a
+          class="icon-btn"
+          href="https://github.com/Percolation-Labs/uf"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="View UF on GitHub"
+        >
+          <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+            <path fill-rule="evenodd" clip-rule="evenodd" d="M10 1.8a8.2 8.2 0 0 0-2.59 15.98c.41.08.56-.18.56-.4v-1.42c-2.28.5-2.76-1.1-2.76-1.1-.37-.95-.91-1.2-.91-1.2-.75-.51.06-.5.06-.5.83.06 1.26.85 1.26.85.74 1.26 1.93.9 2.4.69.07-.53.29-.9.52-1.1-1.82-.21-3.74-.91-3.74-4.05 0-.9.32-1.63.84-2.2-.08-.21-.36-1.04.08-2.17 0 0 .69-.22 2.26.84a7.8 7.8 0 0 1 4.1 0c1.57-1.06 2.26-.84 2.26-.84.44 1.13.16 1.96.08 2.17.52.57.84 1.3.84 2.2 0 3.15-1.92 3.84-3.75 4.04.3.25.56.75.56 1.52v2.25c0 .22.15.48.57.4A8.2 8.2 0 0 0 10 1.8Z"/>
+          </svg>
+          <span class="github-label">GitHub</span>
+        </a>
+
+        <button
+          id="theme-toggle"
+          class="icon-btn theme-toggle"
+          type="button"
+          aria-label="Switch to dark theme"
+          title="Switch to dark theme"
+          aria-pressed="false"
+        >
+          <svg class="icon-moon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+            <path d="M16.5 12.2A6.8 6.8 0 0 1 7.8 3.5a6.8 6.8 0 1 0 8.7 8.7Z" stroke-linejoin="round"/>
+          </svg>
+          <svg class="icon-sun" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+            <circle cx="10" cy="10" r="3.5"/>
+            <path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M15.3 4.7l-1.4 1.4M6.1 13.9l-1.4 1.4" stroke-linecap="round"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div class="page-shell is-book">
+    <aside id="sidebar-toc" class="sidebar" aria-label="Documentation navigation">
+      <div class="nav-group">
+        <p class="nav-group-title">Getting Started</p>
+        <ul class="nav-list">
+          <li><a class="nav-link" href="index.html"><span>Introduction</span></a></li>
+          <li><a class="nav-link" href="quickstart.html"><span>Quickstart (5 min)</span></a></li>
+        </ul>
+      </div>
+      <div class="nav-group">
+        <p class="nav-group-title">Core Guides</p>
+        <ul class="nav-list">
+          <li><a class="nav-link" href="functions.html"><span>Writing Functions</span></a></li>
+          <li><a class="nav-link" href="libraries.html"><span>Your Own OCaml Libraries</span></a></li>
+          <li><a class="nav-link" href="state.html"><span>Adding State (Recollect)</span></a></li>
+          <li><a class="nav-link" href="streaming.html"><span>Streaming, Topics & Pipelines</span></a></li>
+          <li><a class="nav-link is-active" href="workflows.html" aria-current="page"><span>Durable Jobs & Workflows</span></a></li>
+          <li><a class="nav-link" href="webhooks.html"><span>Webhooks</span></a></li>
+        </ul>
+      </div>
+      <div class="nav-group">
+        <p class="nav-group-title">Operations & Reference</p>
+        <ul class="nav-list">
+          <li><a class="nav-link" href="production.html"><span>Deploying & Security</span></a></li>
+          <li><a class="nav-link" href="reference.html"><span>CLI & uf.json Reference</span></a></li>
+        </ul>
+      </div>
+      <hr class="nav-divider">
+      <div class="nav-group">
+        <p class="nav-group-title">Project & Admin</p>
+        <ul class="nav-list">
+          <li><a class="nav-link" href="admin.html"><span>BotBoard & Surface Schematic</span><span class="nav-badge">Admin</span></a></li>
+        </ul>
+      </div>
+      <div class="sidebar-meta">
+        <p class="sidebar-meta-title">Percolation Suite</p>
+        <ul class="sidebar-meta-links">
+          <li><a href="https://percolation-labs.github.io/uf/">UF &mdash; Universal Functions</a></li>
+          <li><a href="https://percolation-labs.github.io/ufs/">UFS &mdash; Recollect Storage</a></li>
+          <li><a href="https://percolation-labs.github.io/ufd/">UFD &mdash; Decisions &amp; Agents</a></li>
+        </ul>
+      </div>
+    </aside>
+
+    <main id="main" class="main-content">
+      <header class="page-head">
+        <p class="page-breadcrumb">Core Guides</p>
+        <h1>Durable Jobs & Workflows</h1>
+        <p class="page-lead">Run background jobs with idempotency keys and retries, or compose multi-step parallel DAGs in typed OCaml with <code>let%workflow</code>.</p>
+      </header>
+
+      <section id="durable-jobs" class="doc-section">
+        <h2>1. Single Durable Jobs</h2>
+        <p>Add <code>[@@execution Durable]</code> to any <code>let%universal</code> function when work should survive crashes, run on background workers, and deduplicate retries via idempotency keys:</p>
+
+        <div class="code-block">
+          <div class="code-header">
+            <span class="code-label"><span>Durable job with retries</span><span class="code-lang">OCaml</span></span>
+          </div>
+<pre><code><span class="tok-kw">let%universal</span> <span class="tok-fn">estimate</span> : <span class="tok-ty">order</span> -&gt; (<span class="tok-ty">total</span>, <span class="tok-ty">estimate_error</span>) <span class="tok-ty">result</span> =
+  calculate_estimate
+<span class="tok-attr">[@@description</span> <span class="tok-str">"Persist a quote calculation for a background worker."</span><span class="tok-attr">]</span>
+<span class="tok-attr">[@@scope</span> <span class="tok-str">"quote:read"</span><span class="tok-attr">]</span>
+<span class="tok-attr">[@@execution</span> Durable<span class="tok-attr">]</span>
+<span class="tok-attr">[@@idempotent]</span>
+<span class="tok-attr">[@@retry</span> <span class="tok-num">2</span><span class="tok-attr">]</span></code></pre>
+        </div>
+        <p>Submitting over HTTP returns <code>202 Accepted</code> with a <code>Location</code> header; <code>GET</code> that URL to poll for the typed <code>200</code> result (or <code>422</code> domain error). MCP callers pass <code>{"run_id": "..."}</code> to the same tool to resume.</p>
+      </section>
+
+      <section id="compose-workflows" class="doc-section">
+        <h2>2. Compose Multi-Step Workflows (<code>let%workflow</code>)</h2>
+        <p>For multi-step orchestration with parallel branches, bounded fan-out, and crash-safe checkpoints, declare internal step functions with <code>[@@exposure Internal]</code> and compose them in ordinary OCaml using <code>let%workflow</code>:</p>
+
+        <div class="code-block">
+          <div class="code-header">
+            <span class="code-label"><span>examples/workflows/functions.ml</span><span class="code-lang">OCaml</span></span>
+          </div>
+<pre><code><span class="tok-attr">[@@@policy</span> (Policy.security (Security.require [ <span class="tok-str">"reports:run"</span> ]))<span class="tok-attr">]</span>
+
+<span class="tok-kw">type</span> <span class="tok-ty">batch</span> = { amounts : <span class="tok-ty">int list</span>; strict : <span class="tok-ty">bool</span> }
+<span class="tok-kw">type</span> <span class="tok-ty">line</span> = { amount : <span class="tok-ty">int</span> }
+<span class="tok-kw">type</span> <span class="tok-ty">counted</span> = { count : <span class="tok-ty">int</span> }
+<span class="tok-kw">type</span> <span class="tok-ty">summary</span> = { total : <span class="tok-ty">int</span>; count : <span class="tok-ty">int</span>; rejected : <span class="tok-ty">int</span> }
+
+<span class="tok-kw">let%universal</span> <span class="tok-fn">price</span> : <span class="tok-ty">line</span> -&gt; (<span class="tok-ty">line</span>, <span class="tok-ty">string</span>) <span class="tok-ty">result</span> =
+ <span class="tok-kw">fun</span> item -&gt; <span class="tok-kw">if</span> item.amount &lt; <span class="tok-num">0</span> <span class="tok-kw">then</span> Error <span class="tok-str">"Negative amount"</span> <span class="tok-kw">else</span> Ok item
+<span class="tok-attr">[@@description</span> <span class="tok-str">"Check one amount."</span><span class="tok-attr">]</span>
+<span class="tok-attr">[@@exposure</span> Internal<span class="tok-attr">]</span> <span class="tok-attr">[@@idempotent]</span> <span class="tok-attr">[@@retry</span> <span class="tok-num">1</span><span class="tok-attr">]</span>
+
+<span class="tok-kw">let%universal</span> <span class="tok-fn">count_lines</span> : <span class="tok-ty">batch</span> -&gt; (<span class="tok-ty">counted</span>, <span class="tok-ty">string</span>) <span class="tok-ty">result</span> =
+ <span class="tok-kw">fun</span> b -&gt; Ok { count = List.length b.amounts }
+<span class="tok-attr">[@@description</span> <span class="tok-str">"Count submitted amounts."</span><span class="tok-attr">]</span> <span class="tok-attr">[@@exposure</span> Internal<span class="tok-attr">]</span>
+
+<span class="tok-kw">let%universal</span> <span class="tok-fn">summarise</span> : <span class="tok-ty">summary</span> -&gt; (<span class="tok-ty">summary</span>, <span class="tok-ty">string</span>) <span class="tok-ty">result</span> =
+ <span class="tok-kw">fun</span> s -&gt; <span class="tok-kw">if</span> s.total &lt; <span class="tok-num">0</span> <span class="tok-kw">then</span> Error <span class="tok-str">"Invalid total"</span> <span class="tok-kw">else</span> Ok s
+<span class="tok-attr">[@@description</span> <span class="tok-str">"Validate the reduced result."</span><span class="tok-attr">]</span> <span class="tok-attr">[@@exposure</span> Internal<span class="tok-attr">]</span>
+
+<span class="tok-kw">let%workflow</span> <span class="tok-fn">report</span> : <span class="tok-ty">batch</span> -&gt; <span class="tok-ty">summary Workflow.t</span> =
+ <span class="tok-kw">fun</span> b -&gt;
+  <span class="tok-kw">let</span> items = List.map (<span class="tok-kw">fun</span> amount -&gt; { amount }) b.amounts <span class="tok-kw">in</span>
+  <span class="tok-kw">let*</span> priced =
+    <span class="tok-kw">if</span> b.strict <span class="tok-kw">then</span>
+      <span class="tok-kw">let*</span> valid = Workflow.map <span class="tok-flag">~concurrency</span>:<span class="tok-num">2</span> price items <span class="tok-kw">in</span>
+      Workflow.return (List.map Option.some valid)
+    <span class="tok-kw">else</span>
+      <span class="tok-kw">let*</span> results = Workflow.collect <span class="tok-flag">~concurrency</span>:<span class="tok-num">2</span> price items <span class="tok-kw">in</span>
+      Workflow.return (List.map Result.to_option results)
+  <span class="tok-kw">and*</span> submitted = count_lines b <span class="tok-kw">in</span>
+  <span class="tok-kw">let</span> valid = List.filter_map Fun.id priced <span class="tok-kw">in</span>
+  <span class="tok-kw">let</span> total = List.fold_left (<span class="tok-kw">fun</span> acc x -&gt; acc + x.amount) <span class="tok-num">0</span> valid <span class="tok-kw">in</span>
+  summarise { total; count = submitted.count; rejected = submitted.count - List.length valid }
+<span class="tok-attr">[@@description</span> <span class="tok-str">"Total accepted amounts and count rejected lines."</span><span class="tok-attr">]</span></code></pre>
+        </div>
+
+        <h3>Workflow Combinators</h3>
+        <div class="table-wrap">
+          <table class="doc-table">
+            <thead>
+              <tr><th>Expression</th><th>Behavior</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>let* x = a q in b x</code></td><td>Run <code>b</code> only after <code>a</code> checkpoints its output.</td></tr>
+              <tr><td><code>let* x = a q and* y = b q</code></td><td>Schedule both branches in parallel and join their typed outputs.</td></tr>
+              <tr><td><code>Workflow.map ~concurrency:2 f xs</code></td><td>Fan out with bounded concurrency; fail if any child fails.</td></tr>
+              <tr><td><code>Workflow.collect ~concurrency:2 f xs</code></td><td>Fan out and return ordered <code>(value, cause) result list</code> for partial failures.</td></tr>
+              <tr><td><code>Workflow.recover (f q) ~with_:fallback</code></td><td>Run a typed fallback step if the primary step fails.</td></tr>
+              <tr><td><code>Workflow.attempt (f q)</code></td><td>Catch <code>Rejected</code>, <code>Exhausted</code>, <code>Lease_expired</code>, or <code>Output_limit</code> explicitly.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="run-workflows" class="doc-section">
+        <h2>3. Run Workers &amp; Inspect the Graph</h2>
+
+        <div class="code-block">
+          <div class="code-header">
+            <span class="code-label"><span>Try the runnable workflows example</span><span class="code-lang">sh</span></span>
+          </div>
+<pre><code>uf init --workflows reports &amp;&amp; cd reports
+uf key &amp;&amp; docker compose -p uf-reports up -d --wait &amp;&amp; uf build
+export UF_TOKEN="$(uf token sam)"
+
+<span class="tok-cm"># Submit once with an idempotency key:</span>
+uf run report --amounts '[2,4,-3,6]' --strict false --key sample
+
+<span class="tok-cm"># Start one or more worker processes:</span>
+uf worker
+
+<span class="tok-cm"># Inspect the completed result and Mermaid execution graph:</span>
+uf status &lt;RUN_ID&gt;
+<span class="tok-cm"># {"count":4,"total":12,"rejected":1}</span></code></pre>
+        </div>
+
+        <details class="concept-box">
+          <summary>
+            <span class="concept-summary-left">
+              <span class="concept-pill">Concept</span>
+              <span>How worker leases and crash recovery work</span>
+            </span>
+            <svg class="concept-chevron" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+              <path d="M5.5 7.5 10 12l4.5-4.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </summary>
+          <div class="concept-body">
+            
+<p>A workflow is never tied to the process that submitted it. Workers claim eligible steps with a 30-second lease, execute the step, and commit the checkpointed output. Waiting for prerequisites holds zero worker slots.</p>
+<p>If a worker crashes mid-step, its lease expires and another worker running the same build claims and retries steps marked <code>[@@idempotent] [@@retry n]</code>. Already-completed steps are never re-executed.</p>
+
+          </div>
+        </details>
+      </section>
+
+
+      <nav class="page-pager" aria-label="Guide pagination">
+        <a class="pager-link" href="streaming.html">
+          <span class="pager-dir">&larr; Previous</span>
+          <span class="pager-title">Streaming, Topics & Pipelines</span>
+        </a>
+        <a class="pager-link is-next" href="webhooks.html">
+          <span class="pager-dir">Next &rarr;</span>
+          <span class="pager-title">Webhooks</span>
+        </a>
+      </nav>
+    </main>
+
+    <aside class="on-this-page" aria-label="On this page">
+      <p class="toc-heading">On This Page</p>
+      <ul class="toc-list">
+        <li><a class="toc-link" href="#durable-jobs">1. Single Durable Jobs</a></li>
+        <li><a class="toc-link" href="#compose-workflows">2. Compose Workflows</a></li>
+        <li><a class="toc-link" href="#run-workflows">3. Workers & Status</a></li>
+      </ul>
+    </aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <span>Percolation Labs &middot; Universal Functions (UF)</span>
+      <div class="footer-links">
+        <a href="quickstart.html">Quickstart</a>
+        <a href="libraries.html">Your Own Libraries</a>
+        <a href="reference.html">CLI Reference</a>
+        <a href="admin.html">Admin / BotBoard</a>
+        <a href="https://github.com/Percolation-Labs/uf" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="site.js" defer></script>
+</body>
+</html>

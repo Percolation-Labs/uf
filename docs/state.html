@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Adding State (Recollect) &mdash; UF Docs</title>
+  <meta name="description" content="Persist versioned records with built-in bitemporal Recollect state, optimistic concurrency, and entity graphs.">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;450;500;600;700;750&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+  <script>
+    (function () {
+      try {
+        if (localStorage.getItem('percolation-labs-theme') === 'dark') {
+          document.documentElement.setAttribute('data-theme', 'dark');
+        }
+      } catch (_) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="site.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <div class="header-inner">
+      <div class="header-left">
+        <button
+          id="mobile-menu-btn"
+          class="icon-btn mobile-menu-btn"
+          type="button"
+          aria-label="Toggle navigation menu"
+          aria-controls="sidebar-toc"
+          aria-expanded="false"
+        >
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+            <path d="M3 5.5h14M3 10h14M3 14.5h14" stroke-linecap="round"/>
+          </svg>
+        </button>
+
+        <a class="brand" href="index.html">
+          <span class="brand-name">
+            <span class="brand-text-full">Percolation Labs</span>
+            <span class="brand-tag">UF</span>
+          </span>
+        </a>
+      </div>
+
+      <nav class="suite-nav" aria-label="Percolation Labs documentation suite">
+        <a class="suite-pill is-active" href="https://percolation-labs.github.io/uf/" aria-current="page">UF</a>
+        <a class="suite-pill" href="https://percolation-labs.github.io/ufs/">UFS</a>
+        <a class="suite-pill" href="https://percolation-labs.github.io/ufd/">UFD</a>
+      </nav>
+
+      <div class="header-right">
+        <a
+          class="icon-btn"
+          href="https://github.com/Percolation-Labs/uf"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="View UF on GitHub"
+        >
+          <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+            <path fill-rule="evenodd" clip-rule="evenodd" d="M10 1.8a8.2 8.2 0 0 0-2.59 15.98c.41.08.56-.18.56-.4v-1.42c-2.28.5-2.76-1.1-2.76-1.1-.37-.95-.91-1.2-.91-1.2-.75-.51.06-.5.06-.5.83.06 1.26.85 1.26.85.74 1.26 1.93.9 2.4.69.07-.53.29-.9.52-1.1-1.82-.21-3.74-.91-3.74-4.05 0-.9.32-1.63.84-2.2-.08-.21-.36-1.04.08-2.17 0 0 .69-.22 2.26.84a7.8 7.8 0 0 1 4.1 0c1.57-1.06 2.26-.84 2.26-.84.44 1.13.16 1.96.08 2.17.52.57.84 1.3.84 2.2 0 3.15-1.92 3.84-3.75 4.04.3.25.56.75.56 1.52v2.25c0 .22.15.48.57.4A8.2 8.2 0 0 0 10 1.8Z"/>
+          </svg>
+          <span class="github-label">GitHub</span>
+        </a>
+
+        <button
+          id="theme-toggle"
+          class="icon-btn theme-toggle"
+          type="button"
+          aria-label="Switch to dark theme"
+          title="Switch to dark theme"
+          aria-pressed="false"
+        >
+          <svg class="icon-moon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+            <path d="M16.5 12.2A6.8 6.8 0 0 1 7.8 3.5a6.8 6.8 0 1 0 8.7 8.7Z" stroke-linejoin="round"/>
+          </svg>
+          <svg class="icon-sun" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+            <circle cx="10" cy="10" r="3.5"/>
+            <path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M15.3 4.7l-1.4 1.4M6.1 13.9l-1.4 1.4" stroke-linecap="round"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div class="page-shell is-book">
+    <aside id="sidebar-toc" class="sidebar" aria-label="Documentation navigation">
+      <div class="nav-group">
+        <p class="nav-group-title">Getting Started</p>
+        <ul class="nav-list">
+          <li><a class="nav-link" href="index.html"><span>Introduction</span></a></li>
+          <li><a class="nav-link" href="quickstart.html"><span>Quickstart (5 min)</span></a></li>
+        </ul>
+      </div>
+      <div class="nav-group">
+        <p class="nav-group-title">Core Guides</p>
+        <ul class="nav-list">
+          <li><a class="nav-link" href="functions.html"><span>Writing Functions</span></a></li>
+          <li><a class="nav-link" href="libraries.html"><span>Your Own OCaml Libraries</span></a></li>
+          <li><a class="nav-link is-active" href="state.html" aria-current="page"><span>Adding State (Recollect)</span></a></li>
+          <li><a class="nav-link" href="streaming.html"><span>Streaming, Topics & Pipelines</span></a></li>
+          <li><a class="nav-link" href="workflows.html"><span>Durable Jobs & Workflows</span></a></li>
+          <li><a class="nav-link" href="webhooks.html"><span>Webhooks</span></a></li>
+        </ul>
+      </div>
+      <div class="nav-group">
+        <p class="nav-group-title">Operations & Reference</p>
+        <ul class="nav-list">
+          <li><a class="nav-link" href="production.html"><span>Deploying & Security</span></a></li>
+          <li><a class="nav-link" href="reference.html"><span>CLI & uf.json Reference</span></a></li>
+        </ul>
+      </div>
+      <hr class="nav-divider">
+      <div class="nav-group">
+        <p class="nav-group-title">Project & Admin</p>
+        <ul class="nav-list">
+          <li><a class="nav-link" href="admin.html"><span>BotBoard & Surface Schematic</span><span class="nav-badge">Admin</span></a></li>
+        </ul>
+      </div>
+      <div class="sidebar-meta">
+        <p class="sidebar-meta-title">Percolation Suite</p>
+        <ul class="sidebar-meta-links">
+          <li><a href="https://percolation-labs.github.io/uf/">UF &mdash; Universal Functions</a></li>
+          <li><a href="https://percolation-labs.github.io/ufs/">UFS &mdash; Recollect Storage</a></li>
+          <li><a href="https://percolation-labs.github.io/ufd/">UFD &mdash; Decisions &amp; Agents</a></li>
+        </ul>
+      </div>
+    </aside>
+
+    <main id="main" class="main-content">
+      <header class="page-head">
+        <p class="page-breadcrumb">Core Guides</p>
+        <h1>Adding State (Recollect)</h1>
+        <p class="page-lead">Enable built-in bitemporal storage in one line of <code>uf.json</code> for append-only typed logs, optimistic concurrency (<code>expected_rev</code>), and entity graphs.</p>
+      </header>
+
+      <section id="enable-state" class="doc-section">
+        <h2>1. Turn On Built-In State</h2>
+        <p>UF ships with built-in bitemporal state powered by <strong>Recollect</strong>. Add one line to <code>uf.json</code> and run <code>uf setup</code> once on your machine to install the local store binary:</p>
+
+        <div class="code-block">
+          <div class="code-header">
+            <span class="code-label"><span>uf.json</span><span class="code-lang">json</span></span>
+          </div>
+<pre><code>{
+  <span class="tok-str">"recollect"</span>: <span class="tok-str">"local"</span>
+}</code></pre>
+        </div>
+
+        <div class="code-block">
+          <div class="code-header">
+            <span class="code-label"><span>One-time setup (or try the ready-made conversations template)</span><span class="code-lang">sh</span></span>
+          </div>
+<pre><code>uf setup
+uf init --conversations chat &amp;&amp; cd chat
+uf key &amp;&amp; uf build</code></pre>
+        </div>
+        <p>When you run <code>uf run</code>, <code>uf serve</code>, or <code>uf exec</code>, UF starts and stops the local store automatically and keeps its data in <code>.ufs/</code> inside your project directory.</p>
+
+        <details class="concept-box">
+          <summary>
+            <span class="concept-summary-left">
+              <span class="concept-pill">Concept</span>
+              <span>What is bitemporal storage — and why should I care?</span>
+            </span>
+            <svg class="concept-chevron" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+              <path d="M5.5 7.5 10 12l4.5-4.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </summary>
+          <div class="concept-body">
+            
+<p>In a normal database, updating a row overwrites the previous value. In Recollect, every write appends an immutable, versioned fact that tracks <strong>when it was recorded</strong> (<code>known_at</code>) and <strong>when it was true in the domain</strong> (<code>valid_at</code>).</p>
+<p>That gives you an automatic audit trail, optimistic concurrency (<code>~expected_rev</code>), entity graph queries, and the ability to reconstruct state as of any past moment &mdash; without writing custom history tables.</p>
+
+          </div>
+        </details>
+      </section>
+
+      <section id="typed-logs" class="doc-section">
+        <h2>2. Define &amp; Use a Typed Log</h2>
+        <p>Declare a payload record with <code>[@@deriving yojson]</code>, bind it with <code>Recollect.Log.define</code>, and read or write using <code>append</code>, <code>latest</code>, <code>after</code>, <code>before</code>, and <code>keys</code>:</p>
+
+        <div class="code-block">
+          <div class="code-header">
+            <span class="code-label"><span>examples/conversations/functions.ml</span><span class="code-lang">OCaml</span></span>
+          </div>
+<pre><code><span class="tok-kw">open</span> Lwt.Syntax
+
+<span class="tok-kw">type</span> <span class="tok-ty">message_payload</span> = { body : <span class="tok-ty">string</span> } <span class="tok-attr">[@@deriving</span> yojson<span class="tok-attr">]</span>
+
+<span class="tok-kw">let</span> message_log =
+  Recollect.Log.define <span class="tok-flag">~name</span>:<span class="tok-str">"messages"</span> <span class="tok-flag">~version</span>:<span class="tok-num">1</span>
+    <span class="tok-flag">~encode</span>:message_payload_to_yojson <span class="tok-flag">~decode</span>:message_payload_of_yojson ()
+
+<span class="tok-kw">type</span> <span class="tok-ty">post_in</span> = { room : <span class="tok-ty">string</span>; body : <span class="tok-ty">string</span> }
+<span class="tok-kw">type</span> <span class="tok-ty">post_out</span> = { room : <span class="tok-ty">string</span>; rev : <span class="tok-ty">int</span>; author : <span class="tok-ty">string</span>; body : <span class="tok-ty">string</span> }
+
+<span class="tok-kw">let%universal</span> <span class="tok-fn">post_message</span> : <span class="tok-ty">post_in</span> -&gt; (<span class="tok-ty">post_out</span>, <span class="tok-ty">string</span>) <span class="tok-ty">result Lwt.t</span> =
+ <span class="tok-kw">fun</span> q -&gt;
+  <span class="tok-kw">let+</span> res = Recollect.Log.append message_log <span class="tok-flag">~key</span>:q.room { body = q.body } <span class="tok-kw">in</span>
+  <span class="tok-kw">match</span> res <span class="tok-kw">with</span>
+  | Ok r -&gt;
+      <span class="tok-kw">let</span> author = Option.value (Auth.subject ()) <span class="tok-flag">~default</span>:<span class="tok-str">"local"</span> <span class="tok-kw">in</span>
+      Ok { room = q.room; rev = Int64.to_int r.rev; author; body = q.body }
+  | Error (Recollect.Log.Conflict m | Recollect.Log.Failed m) -&gt; Error m
+<span class="tok-attr">[@@description</span> <span class="tok-str">"Post a message to a conversation room."</span><span class="tok-attr">]</span>
+<span class="tok-attr">[@@scope</span> <span class="tok-str">"conversations:write"</span><span class="tok-attr">]</span></code></pre>
+        </div>
+        <p>Read entries back in order with <code>Recollect.Log.after</code>, <code>Recollect.Log.before</code>, <code>Recollect.Log.latest</code>, or list keys with <code>Recollect.Log.keys</code>.</p>
+      </section>
+
+      <section id="optimistic-concurrency" class="doc-section">
+        <h2>3. Prevent Overwrites with <code>~expected_rev</code></h2>
+        <p>Pass <code>~expected_rev</code> to <code>Recollect.Log.append</code> whenever two callers might update the same key concurrently. If another write landed first, Recollect returns <code>Error (Recollect.Log.Conflict msg)</code> atomically:</p>
+
+        <div class="code-block">
+          <div class="code-header">
+            <span class="code-label"><span>Compare-and-swap (CAS) note updates</span><span class="code-lang">OCaml</span></span>
+          </div>
+<pre><code><span class="tok-kw">type</span> <span class="tok-ty">note_error</span> = Version_conflict <span class="tok-kw">of</span> <span class="tok-ty">string</span> | Storage_error <span class="tok-kw">of</span> <span class="tok-ty">string</span>
+
+<span class="tok-kw">let%universal</span> <span class="tok-fn">save_note</span> : <span class="tok-ty">save_note_input</span> -&gt; (<span class="tok-ty">saved_note</span>, <span class="tok-ty">note_error</span>) <span class="tok-ty">result Lwt.t</span> =
+ <span class="tok-kw">fun</span> q -&gt;
+  <span class="tok-kw">let</span> expected_rev = Option.map Int64.of_int q.expected_rev <span class="tok-kw">in</span>
+  <span class="tok-kw">let+</span> res = Recollect.Log.append <span class="tok-flag">?expected_rev</span> note_log <span class="tok-flag">~key</span>:q.room { content = q.content } <span class="tok-kw">in</span>
+  <span class="tok-kw">match</span> res <span class="tok-kw">with</span>
+  | Ok r -&gt; Ok { room = q.room; rev = Int64.to_int r.rev; content = q.content }
+  | Error (Recollect.Log.Conflict msg) -&gt; Error (Version_conflict msg)
+  | Error (Recollect.Log.Failed msg) -&gt; Error (Storage_error msg)
+<span class="tok-attr">[@@description</span> <span class="tok-str">"Save a room note with optional optimistic concurrency check."</span><span class="tok-attr">]</span>
+<span class="tok-attr">[@@scope</span> <span class="tok-str">"conversations:write"</span><span class="tok-attr">]</span></code></pre>
+        </div>
+
+        <details class="concept-box">
+          <summary>
+            <span class="concept-summary-left">
+              <span class="concept-pill">Concept</span>
+              <span>Using `~expected_rev:0L` for create-only &amp; deduplication</span>
+            </span>
+            <svg class="concept-chevron" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+              <path d="M5.5 7.5 10 12l4.5-4.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </summary>
+          <div class="concept-body">
+            
+<p>A key that has never been written has revision <code>0L</code>. Passing <code>~expected_rev:0L</code> guarantees that a write succeeds <strong>at most once</strong> &mdash; any concurrent or retried write with the same key receives <code>Conflict</code>. This is how the <a href="webhooks.html">Webhooks guide</a> deduplicates retried deliveries with a single line of code.</p>
+
+          </div>
+        </details>
+      </section>
+
+      <section id="graph-and-remote" class="doc-section">
+        <h2>4. Entity Graphs &amp; Remote UFS</h2>
+        <p>You can also apply structured entity &amp; edge documents directly from JSON and traverse the entity graph from the CLI:</p>
+
+        <div class="code-block">
+          <div class="code-header">
+            <span class="code-label"><span>Apply ontology JSON and query relationships</span><span class="code-lang">sh</span></span>
+          </div>
+<pre><code>uf recollect apply entities.json
+uf recollect graph room general --direction both --depth 2</code></pre>
+        </div>
+        <p>When you are ready to share state across replicas or move beyond local <code>.ufs/</code>, switch <code>uf.json</code> to point at a remote <a href="https://percolation-labs.github.io/ufs/">UFS</a> cluster without changing your OCaml handlers:</p>
+
+        <div class="code-block">
+          <div class="code-header">
+            <span class="code-label"><span>uf.json — remote UFS server</span><span class="code-lang">json</span></span>
+          </div>
+<pre><code>{
+  <span class="tok-str">"recollect"</span>: {
+    <span class="tok-str">"url"</span>: <span class="tok-str">"https://ufs.internal.example.com"</span>,
+    <span class="tok-str">"namespace"</span>: <span class="tok-str">"prod-chat"</span>
+  }
+}</code></pre>
+        </div>
+        <p>Pass credentials via the <code>UF_RECOLLECT_TOKEN</code> environment variable (UF refuses tokens stored inside <code>uf.json</code>).</p>
+      </section>
+
+
+      <nav class="page-pager" aria-label="Guide pagination">
+        <a class="pager-link" href="libraries.html">
+          <span class="pager-dir">&larr; Previous</span>
+          <span class="pager-title">Your Own OCaml Libraries</span>
+        </a>
+        <a class="pager-link is-next" href="streaming.html">
+          <span class="pager-dir">Next &rarr;</span>
+          <span class="pager-title">Streaming, Topics & Pipelines</span>
+        </a>
+      </nav>
+    </main>
+
+    <aside class="on-this-page" aria-label="On this page">
+      <p class="toc-heading">On This Page</p>
+      <ul class="toc-list">
+        <li><a class="toc-link" href="#enable-state">1. Turn On State</a></li>
+        <li><a class="toc-link" href="#typed-logs">2. Define a Typed Log</a></li>
+        <li><a class="toc-link" href="#optimistic-concurrency">3. Optimistic Concurrency</a></li>
+        <li><a class="toc-link" href="#graph-and-remote">4. Graphs & Remote UFS</a></li>
+      </ul>
+    </aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <span>Percolation Labs &middot; Universal Functions (UF)</span>
+      <div class="footer-links">
+        <a href="quickstart.html">Quickstart</a>
+        <a href="libraries.html">Your Own Libraries</a>
+        <a href="reference.html">CLI Reference</a>
+        <a href="admin.html">Admin / BotBoard</a>
+        <a href="https://github.com/Percolation-Labs/uf" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="site.js" defer></script>
+</body>
+</html>

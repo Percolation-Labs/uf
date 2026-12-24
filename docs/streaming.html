@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Streaming, Topics & Pipelines &mdash; UF Docs</title>
+  <meta name="description" content="Stream live HTTP/SSE chunks with Lwt_stream.t, transform typed topics atomically with let%stream, and fan out with pub/sub subscriptions.">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;450;500;600;700;750&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+  <script>
+    (function () {
+      try {
+        if (localStorage.getItem('percolation-labs-theme') === 'dark') {
+          document.documentElement.setAttribute('data-theme', 'dark');
+        }
+      } catch (_) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="site.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <div class="header-inner">
+      <div class="header-left">
+        <button
+          id="mobile-menu-btn"
+          class="icon-btn mobile-menu-btn"
+          type="button"
+          aria-label="Toggle navigation menu"
+          aria-controls="sidebar-toc"
+          aria-expanded="false"
+        >
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+            <path d="M3 5.5h14M3 10h14M3 14.5h14" stroke-linecap="round"/>
+          </svg>
+        </button>
+
+        <a class="brand" href="index.html">
+          <span class="brand-name">
+            <span class="brand-text-full">Percolation Labs</span>
+            <span class="brand-tag">UF</span>
+          </span>
+        </a>
+      </div>
+
+      <nav class="suite-nav" aria-label="Percolation Labs documentation suite">
+        <a class="suite-pill is-active" href="https://percolation-labs.github.io/uf/" aria-current="page">UF</a>
+        <a class="suite-pill" href="https://percolation-labs.github.io/ufs/">UFS</a>
+        <a class="suite-pill" href="https://percolation-labs.github.io/ufd/">UFD</a>
+      </nav>
+
+      <div class="header-right">
+        <a
+          class="icon-btn"
+          href="https://github.com/Percolation-Labs/uf"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="View UF on GitHub"
+        >
+          <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+            <path fill-rule="evenodd" clip-rule="evenodd" d="M10 1.8a8.2 8.2 0 0 0-2.59 15.98c.41.08.56-.18.56-.4v-1.42c-2.28.5-2.76-1.1-2.76-1.1-.37-.95-.91-1.2-.91-1.2-.75-.51.06-.5.06-.5.83.06 1.26.85 1.26.85.74 1.26 1.93.9 2.4.69.07-.53.29-.9.52-1.1-1.82-.21-3.74-.91-3.74-4.05 0-.9.32-1.63.84-2.2-.08-.21-.36-1.04.08-2.17 0 0 .69-.22 2.26.84a7.8 7.8 0 0 1 4.1 0c1.57-1.06 2.26-.84 2.26-.84.44 1.13.16 1.96.08 2.17.52.57.84 1.3.84 2.2 0 3.15-1.92 3.84-3.75 4.04.3.25.56.75.56 1.52v2.25c0 .22.15.48.57.4A8.2 8.2 0 0 0 10 1.8Z"/>
+          </svg>
+          <span class="github-label">GitHub</span>
+        </a>
+
+        <button
+          id="theme-toggle"
+          class="icon-btn theme-toggle"
+          type="button"
+          aria-label="Switch to dark theme"
+          title="Switch to dark theme"
+          aria-pressed="false"
+        >
+          <svg class="icon-moon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+            <path d="M16.5 12.2A6.8 6.8 0 0 1 7.8 3.5a6.8 6.8 0 1 0 8.7 8.7Z" stroke-linejoin="round"/>
+          </svg>
+          <svg class="icon-sun" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+            <circle cx="10" cy="10" r="3.5"/>
+            <path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M15.3 4.7l-1.4 1.4M6.1 13.9l-1.4 1.4" stroke-linecap="round"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div class="page-shell is-book">
+    <aside id="sidebar-toc" class="sidebar" aria-label="Documentation navigation">
+      <div class="nav-group">
+        <p class="nav-group-title">Getting Started</p>
+        <ul class="nav-list">
+          <li><a class="nav-link" href="index.html"><span>Introduction</span></a></li>
+          <li><a class="nav-link" href="quickstart.html"><span>Quickstart (5 min)</span></a></li>
+        </ul>
+      </div>
+      <div class="nav-group">
+        <p class="nav-group-title">Core Guides</p>
+        <ul class="nav-list">
+          <li><a class="nav-link" href="functions.html"><span>Writing Functions</span></a></li>
+          <li><a class="nav-link" href="libraries.html"><span>Your Own OCaml Libraries</span></a></li>
+          <li><a class="nav-link" href="state.html"><span>Adding State (Recollect)</span></a></li>
+          <li><a class="nav-link is-active" href="streaming.html" aria-current="page"><span>Streaming, Topics & Pipelines</span></a></li>
+          <li><a class="nav-link" href="workflows.html"><span>Durable Jobs & Workflows</span></a></li>
+          <li><a class="nav-link" href="webhooks.html"><span>Webhooks</span></a></li>
+        </ul>
+      </div>
+      <div class="nav-group">
+        <p class="nav-group-title">Operations & Reference</p>
+        <ul class="nav-list">
+          <li><a class="nav-link" href="production.html"><span>Deploying & Security</span></a></li>
+          <li><a class="nav-link" href="reference.html"><span>CLI & uf.json Reference</span></a></li>
+        </ul>
+      </div>
+      <hr class="nav-divider">
+      <div class="nav-group">
+        <p class="nav-group-title">Project & Admin</p>
+        <ul class="nav-list">
+          <li><a class="nav-link" href="admin.html"><span>BotBoard & Surface Schematic</span><span class="nav-badge">Admin</span></a></li>
+        </ul>
+      </div>
+      <div class="sidebar-meta">
+        <p class="sidebar-meta-title">Percolation Suite</p>
+        <ul class="sidebar-meta-links">
+          <li><a href="https://percolation-labs.github.io/uf/">UF &mdash; Universal Functions</a></li>
+          <li><a href="https://percolation-labs.github.io/ufs/">UFS &mdash; Recollect Storage</a></li>
+          <li><a href="https://percolation-labs.github.io/ufd/">UFD &mdash; Decisions &amp; Agents</a></li>
+        </ul>
+      </div>
+    </aside>
+
+    <main id="main" class="main-content">
+      <header class="page-head">
+        <p class="page-breadcrumb">Core Guides</p>
+        <h1>Streaming, Topics & Pipelines</h1>
+        <p class="page-lead">Stream incremental chunks directly over HTTP SSE, or build durable event-driven systems with typed topics, pure <code>let%stream</code> pipelines, and ordered pub/sub consumers.</p>
+      </header>
+
+      <section id="which-streaming" class="doc-section">
+        <h2>Two Kinds of Streaming in UF</h2>
+        <p>People use the word "streaming" for two very different problems. UF supports both cleanly with separate primitives:</p>
+        <div class="card-grid">
+          <div class="card">
+            <span class="card-tag">Request &rarr; Live Chunks</span>
+            <h4>1. HTTP / SSE Response Streaming</h4>
+            <p>Use <code>[@@execution Stream]</code> returning <code>'a Lwt_stream.t</code> (or <code>'a Seq.t</code>) when a caller sends one request and wants incremental chunks back immediately (LLM tokens, progress events, live query rows).</p>
+          </div>
+          <div class="card">
+            <span class="card-tag">Events &rarr; Durable Consumers</span>
+            <h4>2. Durable Topics &amp; Pipelines</h4>
+            <p>Use <code>[@@topic]</code>, <code>let%stream</code>, and <code>[@@subscribe]</code> when events should be persisted, fanned out to independent consumers, transformed atomically, and retried safely.</p>
+          </div>
+        </div>
+      </section>
+
+      <section id="sse-streaming" class="doc-section">
+        <h2>1. Live HTTP / SSE Streaming (<code>[@@execution Stream]</code>)</h2>
+        <p>Return an <code>'a Lwt_stream.t</code> (async) or <code>'a Seq.t</code> (sync) from a <code>let%universal</code> handler marked <code>[@@execution Stream]</code>. UF flushes each item over the wire as soon as you push it:</p>
+
+        <div class="code-block">
+          <div class="code-header">
+            <span class="code-label"><span>Async token/event streaming over SSE or NDJSON</span><span class="code-lang">OCaml</span></span>
+          </div>
+<pre><code><span class="tok-kw">open</span> Lwt.Syntax
+
+<span class="tok-kw">type</span> <span class="tok-ty">chat_request</span> = { prompt : <span class="tok-ty">string</span> }
+<span class="tok-kw">type</span> <span class="tok-ty">chat_chunk</span> = { kind : <span class="tok-ty">string</span>; delta : <span class="tok-ty">string</span> }
+
+<span class="tok-kw">let%universal</span> <span class="tok-fn">stream_reply</span> : <span class="tok-ty">chat_request</span> -&gt; (<span class="tok-ty">chat_chunk Lwt_stream.t</span>, <span class="tok-ty">string</span>) <span class="tok-ty">result Lwt.t</span> =
+ <span class="tok-kw">fun</span> q -&gt;
+  <span class="tok-kw">let</span> stream, push = Lwt_stream.create () <span class="tok-kw">in</span>
+  Lwt.async (<span class="tok-kw">fun</span> () -&gt;
+      <span class="tok-kw">let*</span> () = emit_tokens q.prompt push <span class="tok-kw">in</span>
+      push None;
+      Lwt.return_unit);
+  Lwt.return (Ok stream)
+<span class="tok-attr">[@@description</span> <span class="tok-str">"Stream incremental response chunks over SSE or NDJSON."</span><span class="tok-attr">]</span>
+<span class="tok-attr">[@@scope</span> <span class="tok-str">"chat:stream"</span><span class="tok-attr">]</span>
+<span class="tok-attr">[@@execution</span> Stream<span class="tok-attr">]</span></code></pre>
+        </div>
+
+        <div class="code-block">
+          <div class="code-header">
+            <span class="code-label"><span>Consume as Server-Sent Events (SSE) or NDJSON</span><span class="code-lang">sh</span></span>
+          </div>
+<pre><code><span class="tok-cm"># SSE framing (`data: &lt;json&gt;\n\n`) when Accept: text/event-stream is sent:</span>
+curl -N http://127.0.0.1:8787/stream_reply \
+  -H "Authorization: Bearer $UF_TOKEN" \
+  -H "Accept: text/event-stream" \
+  -H "Content-Type: application/json" \
+  -d '{"prompt":"Explain bitemporality"}'</code></pre>
+        </div>
+        <p>Default streaming deadline is configurable via <code>UF_STREAM_DEADLINE</code> (seconds) for long-running streams.</p>
+      </section>
+
+      <section id="pure-pipelines" class="doc-section">
+        <h2>2. Pure Topic Pipelines (<code>let%stream</code>)</h2>
+        <p>For event-driven architectures, declare typed topics with <code>[@@topic] [@@version]</code> and chain pure OCaml transformations with <code>let%stream</code>. One input event becomes zero or more downstream publications inside a single atomic transaction:</p>
+
+        <div class="code-block">
+          <div class="code-header">
+            <span class="code-label"><span>examples/pipelines/functions.ml</span><span class="code-lang">OCaml</span></span>
+          </div>
+<pre><code><span class="tok-kw">type</span> <span class="tok-ty">payment</span> = { payment_id : <span class="tok-ty">string</span>; cents : <span class="tok-ty">int</span> }
+<span class="tok-attr">[@@topic</span> <span class="tok-str">"payments.received"</span><span class="tok-attr">]</span> <span class="tok-attr">[@@version</span> <span class="tok-num">1</span><span class="tok-attr">]</span>
+
+<span class="tok-kw">type</span> <span class="tok-ty">review</span> = { payment_ref : <span class="tok-ty">string</span>; reason : <span class="tok-ty">string</span> }
+<span class="tok-attr">[@@topic</span> <span class="tok-str">"payments.review"</span><span class="tok-attr">]</span> <span class="tok-attr">[@@version</span> <span class="tok-num">1</span><span class="tok-attr">]</span>
+
+<span class="tok-kw">let%stream</span> <span class="tok-fn">flag_large_payments</span> =
+  Event_stream.(
+    from payment_topic
+    |&gt; filter (<span class="tok-kw">fun</span> p -&gt; p.cents &gt;= <span class="tok-num">100_000</span>)
+    |&gt; map (<span class="tok-kw">fun</span> p -&gt; { payment_ref = p.payment_id; reason = <span class="tok-str">"Large payment"</span> })
+    |&gt; publish review_topic)
+<span class="tok-attr">[@@subscription</span> <span class="tok-str">"review.large-payments"</span><span class="tok-attr">]</span>
+<span class="tok-attr">[@@scope</span> <span class="tok-str">"review:write"</span><span class="tok-attr">]</span>
+<span class="tok-attr">[@@description</span> <span class="tok-str">"Flag large payments for review without external effects."</span><span class="tok-attr">]</span></code></pre>
+        </div>
+        <p>You can test any <code>let%stream</code> locally with <code>uf preview</code> before starting any database or workers:</p>
+
+        <div class="code-block">
+          <div class="code-header">
+            <span class="code-label"><span>Test locally with uf preview, then run durably</span><span class="code-lang">sh</span></span>
+          </div>
+<pre><code>uf init --pipelines review &amp;&amp; cd review &amp;&amp; uf key &amp;&amp; uf build
+
+<span class="tok-cm"># Instant offline preview (no database or token needed):</span>
+uf preview flag_large_payments --input '{"payment_id":"p1","cents":120000}'
+<span class="tok-cm"># {"outputs":[{"payment_ref":"p1","reason":"Large payment"}]}</span>
+
+<span class="tok-cm"># Run durably with subscriptions:</span>
+docker compose up -d --wait &amp;&amp; export UF_TOKEN="$(uf token)"
+uf subscriptions activate --subject consumer
+uf submit --topic payments.received --idempotency-key p1 \
+  --input '{"payment_id":"p1","cents":120000}'
+uf worker --once &amp;&amp; uf subscriptions</code></pre>
+        </div>
+      </section>
+
+      <section id="pubsub" class="doc-section">
+        <h2>3. Pub/Sub Fan-Out (<code>[@@subscribe]</code> &amp; <code>[@@emit]</code>)</h2>
+        <p>When subscribers need side effects (calling an API, writing a ledger, sending an email), attach <code>[@@subscribe]</code> to a <code>[@@execution Durable]</code> function. Multiple subscribers can listen to the same topic independently, and any subscriber can chain downstream events via <code>[@@emit]</code>:</p>
+
+        <div class="code-block">
+          <div class="code-header">
+            <span class="code-label"><span>examples/events/functions.ml</span><span class="code-lang">OCaml</span></span>
+          </div>
+<pre><code><span class="tok-kw">type</span> <span class="tok-ty">payment</span> = { payment_id : <span class="tok-ty">string</span>; cents : <span class="tok-ty">int</span> }
+<span class="tok-attr">[@@topic</span> <span class="tok-str">"payments.received"</span><span class="tok-attr">]</span> <span class="tok-attr">[@@version</span> <span class="tok-num">1</span><span class="tok-attr">]</span>
+
+<span class="tok-kw">type</span> <span class="tok-ty">recorded</span> = { payment_ref : <span class="tok-ty">string</span>; amount : <span class="tok-ty">int</span> }
+<span class="tok-attr">[@@topic</span> <span class="tok-str">"payments.recorded"</span><span class="tok-attr">]</span> <span class="tok-attr">[@@version</span> <span class="tok-num">1</span><span class="tok-attr">]</span>
+
+<span class="tok-kw">let%universal</span> <span class="tok-fn">record</span> : <span class="tok-ty">payment</span> -&gt; (<span class="tok-ty">recorded</span>, <span class="tok-ty">string</span>) <span class="tok-ty">result</span> =
+ <span class="tok-kw">fun</span> p -&gt; <span class="tok-kw">if</span> p.cents &lt; <span class="tok-num">0</span> <span class="tok-kw">then</span> Error <span class="tok-str">"Negative payment"</span>
+          <span class="tok-kw">else</span> Ok { payment_ref = p.payment_id; amount = p.cents }
+<span class="tok-attr">[@@description</span> <span class="tok-str">"Validate a payment and emit its recorded fact."</span><span class="tok-attr">]</span>
+<span class="tok-attr">[@@execution</span> Durable<span class="tok-attr">]</span> <span class="tok-attr">[@@scope</span> <span class="tok-str">"ledger:write"</span><span class="tok-attr">]</span>
+<span class="tok-attr">[@@subscribe</span> payment_topic<span class="tok-attr">]</span> <span class="tok-attr">[@@subscription</span> <span class="tok-str">"ledger.record"</span><span class="tok-attr">]</span> <span class="tok-attr">[@@emit</span> recorded_topic<span class="tok-attr">]</span>
+
+<span class="tok-kw">let%universal</span> <span class="tok-fn">audit</span> : <span class="tok-ty">payment</span> -&gt; (<span class="tok-ty">receipt</span>, <span class="tok-ty">string</span>) <span class="tok-ty">result</span> =
+ <span class="tok-kw">fun</span> p -&gt; Ok { recorded = p.payment_id }
+<span class="tok-attr">[@@description</span> <span class="tok-str">"Independently acknowledge the received payment."</span><span class="tok-attr">]</span>
+<span class="tok-attr">[@@execution</span> Durable<span class="tok-attr">]</span> <span class="tok-attr">[@@scope</span> <span class="tok-str">"audit:write"</span><span class="tok-attr">]</span>
+<span class="tok-attr">[@@subscribe</span> payment_topic<span class="tok-attr">]</span> <span class="tok-attr">[@@subscription</span> <span class="tok-str">"audit.record"</span><span class="tok-attr">]</span></code></pre>
+        </div>
+
+        <div class="code-block">
+          <div class="code-header">
+            <span class="code-label"><span>Run embedded consumers right inside uf serve</span><span class="code-lang">sh</span></span>
+          </div>
+<pre><code>uf init --events payments &amp;&amp; cd payments
+uf key &amp;&amp; docker compose up -d --wait &amp;&amp; uf build
+uf topics                                  <span class="tok-cm"># inspect compiled topic contracts</span>
+uf subscriptions activate --subject consumer
+export UF_TOKEN="$(uf token sam)"
+uf serve --consumers 4                     <span class="tok-cm"># HTTP/MCP/gRPC + 4 consumer workers</span></code></pre>
+        </div>
+
+        <details class="concept-box">
+          <summary>
+            <span class="concept-summary-left">
+              <span class="concept-pill">Concept</span>
+              <span>How ordered subscription lanes and failure recovery work</span>
+            </span>
+            <svg class="concept-chevron" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+              <path d="M5.5 7.5 10 12l4.5-4.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </summary>
+          <div class="concept-body">
+            
+<p>Each subscription owns its own ordered durable lane. A consumer claims the next ordinal in order; completing a handler commits its result, any <code>[@@emit]</code> publication, and the lane checkpoint in a single transaction.</p>
+<p>If one subscriber fails and exhausts retries, its head job parks without blocking other subscriptions. Operators inspect lag with <code>uf subscriptions</code> and resolve parked items with <code>uf retry &lt;RUN_ID&gt;</code> or <code>uf skip &lt;RUN_ID&gt;</code>.</p>
+
+          </div>
+        </details>
+      </section>
+
+
+      <nav class="page-pager" aria-label="Guide pagination">
+        <a class="pager-link" href="state.html">
+          <span class="pager-dir">&larr; Previous</span>
+          <span class="pager-title">Adding State (Recollect)</span>
+        </a>
+        <a class="pager-link is-next" href="workflows.html">
+          <span class="pager-dir">Next &rarr;</span>
+          <span class="pager-title">Durable Jobs & Workflows</span>
+        </a>
+      </nav>
+    </main>
+
+    <aside class="on-this-page" aria-label="On this page">
+      <p class="toc-heading">On This Page</p>
+      <ul class="toc-list">
+        <li><a class="toc-link" href="#which-streaming">Two Kinds of Streaming</a></li>
+        <li><a class="toc-link" href="#sse-streaming">1. Live HTTP / SSE</a></li>
+        <li><a class="toc-link" href="#pure-pipelines">2. Pure Pipelines</a></li>
+        <li><a class="toc-link" href="#pubsub">3. Pub/Sub Fan-Out</a></li>
+      </ul>
+    </aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <span>Percolation Labs &middot; Universal Functions (UF)</span>
+      <div class="footer-links">
+        <a href="quickstart.html">Quickstart</a>
+        <a href="libraries.html">Your Own Libraries</a>
+        <a href="reference.html">CLI Reference</a>
+        <a href="admin.html">Admin / BotBoard</a>
+        <a href="https://github.com/Percolation-Labs/uf" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="site.js" defer></script>
+</body>
+</html>

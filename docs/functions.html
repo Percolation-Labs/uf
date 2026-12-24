@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Writing Functions &mdash; UF Docs</title>
+  <meta name="description" content="Learn how to declare let%universal functions, async Lwt handlers, typed domain errors, multi-file projects, and uf check.">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;450;500;600;700;750&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+  <script>
+    (function () {
+      try {
+        if (localStorage.getItem('percolation-labs-theme') === 'dark') {
+          document.documentElement.setAttribute('data-theme', 'dark');
+        }
+      } catch (_) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="site.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <div class="header-inner">
+      <div class="header-left">
+        <button
+          id="mobile-menu-btn"
+          class="icon-btn mobile-menu-btn"
+          type="button"
+          aria-label="Toggle navigation menu"
+          aria-controls="sidebar-toc"
+          aria-expanded="false"
+        >
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+            <path d="M3 5.5h14M3 10h14M3 14.5h14" stroke-linecap="round"/>
+          </svg>
+        </button>
+
+        <a class="brand" href="index.html">
+          <span class="brand-name">
+            <span class="brand-text-full">Percolation Labs</span>
+            <span class="brand-tag">UF</span>
+          </span>
+        </a>
+      </div>
+
+      <nav class="suite-nav" aria-label="Percolation Labs documentation suite">
+        <a class="suite-pill is-active" href="https://percolation-labs.github.io/uf/" aria-current="page">UF</a>
+        <a class="suite-pill" href="https://percolation-labs.github.io/ufs/">UFS</a>
+        <a class="suite-pill" href="https://percolation-labs.github.io/ufd/">UFD</a>
+      </nav>
+
+      <div class="header-right">
+        <a
+          class="icon-btn"
+          href="https://github.com/Percolation-Labs/uf"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="View UF on GitHub"
+        >
+          <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+            <path fill-rule="evenodd" clip-rule="evenodd" d="M10 1.8a8.2 8.2 0 0 0-2.59 15.98c.41.08.56-.18.56-.4v-1.42c-2.28.5-2.76-1.1-2.76-1.1-.37-.95-.91-1.2-.91-1.2-.75-.51.06-.5.06-.5.83.06 1.26.85 1.26.85.74 1.26 1.93.9 2.4.69.07-.53.29-.9.52-1.1-1.82-.21-3.74-.91-3.74-4.05 0-.9.32-1.63.84-2.2-.08-.21-.36-1.04.08-2.17 0 0 .69-.22 2.26.84a7.8 7.8 0 0 1 4.1 0c1.57-1.06 2.26-.84 2.26-.84.44 1.13.16 1.96.08 2.17.52.57.84 1.3.84 2.2 0 3.15-1.92 3.84-3.75 4.04.3.25.56.75.56 1.52v2.25c0 .22.15.48.57.4A8.2 8.2 0 0 0 10 1.8Z"/>
+          </svg>
+          <span class="github-label">GitHub</span>
+        </a>
+
+        <button
+          id="theme-toggle"
+          class="icon-btn theme-toggle"
+          type="button"
+          aria-label="Switch to dark theme"
+          title="Switch to dark theme"
+          aria-pressed="false"
+        >
+          <svg class="icon-moon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+            <path d="M16.5 12.2A6.8 6.8 0 0 1 7.8 3.5a6.8 6.8 0 1 0 8.7 8.7Z" stroke-linejoin="round"/>
+          </svg>
+          <svg class="icon-sun" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+            <circle cx="10" cy="10" r="3.5"/>
+            <path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M15.3 4.7l-1.4 1.4M6.1 13.9l-1.4 1.4" stroke-linecap="round"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div class="page-shell is-book">
+    <aside id="sidebar-toc" class="sidebar" aria-label="Documentation navigation">
+      <div class="nav-group">
+        <p class="nav-group-title">Getting Started</p>
+        <ul class="nav-list">
+          <li><a class="nav-link" href="index.html"><span>Introduction</span></a></li>
+          <li><a class="nav-link" href="quickstart.html"><span>Quickstart (5 min)</span></a></li>
+        </ul>
+      </div>
+      <div class="nav-group">
+        <p class="nav-group-title">Core Guides</p>
+        <ul class="nav-list">
+          <li><a class="nav-link is-active" href="functions.html" aria-current="page"><span>Writing Functions</span></a></li>
+          <li><a class="nav-link" href="libraries.html"><span>Your Own OCaml Libraries</span></a></li>
+          <li><a class="nav-link" href="state.html"><span>Adding State (Recollect)</span></a></li>
+          <li><a class="nav-link" href="streaming.html"><span>Streaming, Topics & Pipelines</span></a></li>
+          <li><a class="nav-link" href="workflows.html"><span>Durable Jobs & Workflows</span></a></li>
+          <li><a class="nav-link" href="webhooks.html"><span>Webhooks</span></a></li>
+        </ul>
+      </div>
+      <div class="nav-group">
+        <p class="nav-group-title">Operations & Reference</p>
+        <ul class="nav-list">
+          <li><a class="nav-link" href="production.html"><span>Deploying & Security</span></a></li>
+          <li><a class="nav-link" href="reference.html"><span>CLI & uf.json Reference</span></a></li>
+        </ul>
+      </div>
+      <hr class="nav-divider">
+      <div class="nav-group">
+        <p class="nav-group-title">Project & Admin</p>
+        <ul class="nav-list">
+          <li><a class="nav-link" href="admin.html"><span>BotBoard & Surface Schematic</span><span class="nav-badge">Admin</span></a></li>
+        </ul>
+      </div>
+      <div class="sidebar-meta">
+        <p class="sidebar-meta-title">Percolation Suite</p>
+        <ul class="sidebar-meta-links">
+          <li><a href="https://percolation-labs.github.io/uf/">UF &mdash; Universal Functions</a></li>
+          <li><a href="https://percolation-labs.github.io/ufs/">UFS &mdash; Recollect Storage</a></li>
+          <li><a href="https://percolation-labs.github.io/ufd/">UFD &mdash; Decisions &amp; Agents</a></li>
+        </ul>
+      </div>
+    </aside>
+
+    <main id="main" class="main-content">
+      <header class="page-head">
+        <p class="page-breadcrumb">Core Guides</p>
+        <h1>Writing Functions</h1>
+        <p class="page-lead">Define typed inputs, outputs, and errors in ordinary OCaml &mdash; and split your service across multiple <code>.ml</code> files as it grows.</p>
+      </header>
+
+      <section id="anatomy" class="doc-section">
+        <h2>Anatomy of a Universal Function</h2>
+        <p>Every endpoint starts with <code>let%universal</code> and an explicit OCaml type annotation <code>input -&gt; (output, error) result</code> (or <code>Lwt.t</code> for async I/O):</p>
+
+        <div class="code-block">
+          <div class="code-header">
+            <span class="code-label"><span>functions.ml</span><span class="code-lang">OCaml</span></span>
+          </div>
+<pre><code><span class="tok-kw">type</span> <span class="tok-ty">order</span> = { units : <span class="tok-ty">int</span>; unit_price : <span class="tok-ty">int</span>; coupon : <span class="tok-ty">string option</span> }
+<span class="tok-kw">type</span> <span class="tok-ty">quote</span> = { subtotal : <span class="tok-ty">int</span>; discount : <span class="tok-ty">int</span>; total : <span class="tok-ty">int</span> }
+
+<span class="tok-kw">let%universal</span> <span class="tok-fn">calculate_quote</span> : <span class="tok-ty">order</span> -&gt; (<span class="tok-ty">quote</span>, <span class="tok-ty">string</span>) <span class="tok-ty">result</span> =
+ <span class="tok-kw">fun</span> q -&gt;
+  <span class="tok-kw">if</span> q.units &lt;= <span class="tok-num">0</span> <span class="tok-kw">then</span> Error <span class="tok-str">"units must be positive"</span>
+  <span class="tok-kw">else</span>
+    <span class="tok-kw">let</span> subtotal = q.units * q.unit_price <span class="tok-kw">in</span>
+    <span class="tok-kw">let</span> discount = <span class="tok-kw">if</span> q.coupon = Some <span class="tok-str">"SAVE10"</span> <span class="tok-kw">then</span> subtotal / <span class="tok-num">10</span> <span class="tok-kw">else</span> <span class="tok-num">0</span> <span class="tok-kw">in</span>
+    Ok { subtotal; discount; total = subtotal - discount }
+<span class="tok-attr">[@@description</span> <span class="tok-str">"Calculate an order total with optional coupon."</span><span class="tok-attr">]</span>
+<span class="tok-attr">[@@scope</span> <span class="tok-str">"orders:quote"</span><span class="tok-attr">]</span></code></pre>
+        </div>
+        <ul>
+          <li><strong>Optional fields:</strong> Use <code>'a option</code> (like <code>coupon : string option</code>) for optional inputs and outputs.</li>
+          <li><strong>Plain helpers:</strong> Keep internal helpers as regular <code>let</code> bindings &mdash; UF only publishes <code>let%universal</code> (and <code>let%workflow</code>) declarations.</li>
+          <li><strong>Caller identity:</strong> Inside any handler, call <code>Auth.subject ()</code> to read the authenticated caller ID (<code>string option</code>).</li>
+        </ul>
+
+        <details class="concept-box">
+          <summary>
+            <span class="concept-summary-left">
+              <span class="concept-pill">Concept</span>
+              <span>How OCaml types map to HTTP, CLI, MCP, and gRPC</span>
+            </span>
+            <svg class="concept-chevron" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+              <path d="M5.5 7.5 10 12l4.5-4.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </summary>
+          <div class="concept-body">
+            
+<p><code>ppx_uf</code> reads your record and variant types at compile time and generates:</p>
+<ul>
+  <li><strong>JSON Schema</strong> (used by OpenAPI 3.1 and MCP tool definitions) so AI agents and HTTP clients know exact field names, types, and required fields.</li>
+  <li><strong>Typed CLI flags</strong> (<code>--units 3 --unit-price 400 --coupon SAVE10</code>).</li>
+  <li><strong>Protobuf messages</strong> in <code>.uf/uf.proto</code> with stable field numbers tracked in <code>uf.proto.lock</code>.</li>
+</ul>
+
+          </div>
+        </details>
+      </section>
+
+      <section id="async-and-errors" class="doc-section">
+        <h2>Async Functions &amp; Typed Domain Errors</h2>
+        <p>When your function performs network calls or reads from Recollect, return a <code>result Lwt.t</code>. To expose structured errors that callers can match on, use an OCaml variant instead of <code>string</code>:</p>
+
+        <div class="code-block">
+          <div class="code-header">
+            <span class="code-label"><span>Async handler with typed domain errors</span><span class="code-lang">OCaml</span></span>
+          </div>
+<pre><code><span class="tok-kw">open</span> Lwt.Syntax
+
+<span class="tok-kw">type</span> <span class="tok-ty">transfer_error</span> =
+  | Insufficient_funds <span class="tok-kw">of</span> <span class="tok-ty">string</span>
+  | Account_not_found <span class="tok-kw">of</span> <span class="tok-ty">string</span>
+
+<span class="tok-kw">let%universal</span> <span class="tok-fn">transfer</span> : <span class="tok-ty">transfer_in</span> -&gt; (<span class="tok-ty">receipt</span>, <span class="tok-ty">transfer_error</span>) <span class="tok-ty">result Lwt.t</span> =
+ <span class="tok-kw">fun</span> q -&gt;
+  <span class="tok-kw">let*</span> balance = load_balance q.from_account <span class="tok-kw">in</span>
+  <span class="tok-kw">if</span> balance &lt; q.cents <span class="tok-kw">then</span>
+    Lwt.return (Error (Insufficient_funds <span class="tok-str">"Balance too low"</span>))
+  <span class="tok-kw">else</span>
+    commit_transfer q
+<span class="tok-attr">[@@description</span> <span class="tok-str">"Transfer funds between accounts."</span><span class="tok-attr">]</span>
+<span class="tok-attr">[@@scope</span> <span class="tok-str">"ledger:transfer"</span><span class="tok-attr">]</span></code></pre>
+        </div>
+        <p>Returned <code>Error (...)</code> values map cleanly to HTTP <code>422 Unprocessable Entity</code>, structured MCP tool errors, and typed error cases in the generated OCaml/TypeScript clients.</p>
+      </section>
+
+      <section id="multi-file" class="doc-section">
+        <h2>Splitting Code Across Multiple Files</h2>
+        <p>You do not have to cram your entire service into <code>functions.ml</code>. Any sibling <code>.ml</code> or <code>.mli</code> files placed alongside <code>functions.ml</code> are compiled automatically by <code>uf build</code> and available as capitalized OCaml modules:</p>
+
+        <div class="code-block">
+          <div class="code-header">
+            <span class="code-label"><span>Project layout with helper modules</span><span class="code-lang">text</span></span>
+          </div>
+<pre><code>my-service/
+├── uf.json
+├── pricing.ml      <span class="tok-cm"># plain OCaml module (Pricing)</span>
+├── validation.ml   <span class="tok-cm"># plain OCaml module (Validation)</span>
+└── functions.ml    <span class="tok-cm"># calls Pricing.* and Validation.*</span></code></pre>
+        </div>
+
+        <div class="code-block">
+          <div class="code-header">
+            <span class="code-label"><span>pricing.ml + functions.ml</span><span class="code-lang">OCaml</span></span>
+          </div>
+<pre><code><span class="tok-cm">(* pricing.ml *)</span>
+<span class="tok-kw">let</span> <span class="tok-fn">monthly_cents</span> ~plan ~seats =
+  <span class="tok-kw">let</span> rate = <span class="tok-kw">match</span> plan <span class="tok-kw">with</span> <span class="tok-str">"pro"</span> -&gt; <span class="tok-num">2900</span> | _ -&gt; <span class="tok-num">1200</span> <span class="tok-kw">in</span>
+  rate * seats
+
+<span class="tok-cm">(* functions.ml *)</span>
+<span class="tok-kw">type</span> <span class="tok-ty">req</span> = { plan : <span class="tok-ty">string</span>; seats : <span class="tok-ty">int</span> }
+<span class="tok-kw">type</span> <span class="tok-ty">resp</span> = { cents : <span class="tok-ty">int</span> }
+
+<span class="tok-kw">let%universal</span> <span class="tok-fn">quote</span> : <span class="tok-ty">req</span> -&gt; (<span class="tok-ty">resp</span>, <span class="tok-ty">string</span>) <span class="tok-ty">result</span> =
+ <span class="tok-kw">fun</span> r -&gt; Ok { cents = Pricing.monthly_cents <span class="tok-flag">~plan</span>:r.plan <span class="tok-flag">~seats</span>:r.seats }
+<span class="tok-attr">[@@description</span> <span class="tok-str">"Quote a subscription plan."</span><span class="tok-attr">]</span>
+<span class="tok-attr">[@@scope</span> <span class="tok-str">"billing:quote"</span><span class="tok-attr">]</span></code></pre>
+        </div>
+        <p>When your codebase grows into a reusable package with its own <code>dune</code> file and test suite, see the next guide: <a href="libraries.html">Your Own OCaml Libraries</a>.</p>
+      </section>
+
+      <section id="check" class="doc-section">
+        <h2>Testing Examples with <code>uf check</code></h2>
+        <p>Add sample payloads in <code>requests.json</code> and run <code>uf check</code> to verify your compiled functions end-to-end across transports before deploying:</p>
+
+        <div class="code-block">
+          <div class="code-header">
+            <span class="code-label"><span>requests.json</span><span class="code-lang">json</span></span>
+          </div>
+<pre><code>{
+  <span class="tok-str">"quote"</span>: { <span class="tok-str">"plan"</span>: <span class="tok-str">"pro"</span>, <span class="tok-str">"seats"</span>: <span class="tok-num">5</span> }
+}</code></pre>
+        </div>
+
+        <div class="code-block">
+          <div class="code-header">
+            <span class="code-label"><span>Verify your contract</span><span class="code-lang">sh</span></span>
+          </div>
+<pre><code>uf build
+export UF_TOKEN="$(uf token sam)"
+uf check</code></pre>
+        </div>
+      </section>
+
+
+      <nav class="page-pager" aria-label="Guide pagination">
+        <a class="pager-link" href="quickstart.html">
+          <span class="pager-dir">&larr; Previous</span>
+          <span class="pager-title">Quickstart (5 min)</span>
+        </a>
+        <a class="pager-link is-next" href="libraries.html">
+          <span class="pager-dir">Next &rarr;</span>
+          <span class="pager-title">Your Own OCaml Libraries</span>
+        </a>
+      </nav>
+    </main>
+
+    <aside class="on-this-page" aria-label="On this page">
+      <p class="toc-heading">On This Page</p>
+      <ul class="toc-list">
+        <li><a class="toc-link" href="#anatomy">Anatomy of a UF</a></li>
+        <li><a class="toc-link" href="#async-and-errors">Async & Typed Errors</a></li>
+        <li><a class="toc-link" href="#multi-file">Multiple .ml Files</a></li>
+        <li><a class="toc-link" href="#check">Testing with uf check</a></li>
+      </ul>
+    </aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <span>Percolation Labs &middot; Universal Functions (UF)</span>
+      <div class="footer-links">
+        <a href="quickstart.html">Quickstart</a>
+        <a href="libraries.html">Your Own Libraries</a>
+        <a href="reference.html">CLI Reference</a>
+        <a href="admin.html">Admin / BotBoard</a>
+        <a href="https://github.com/Percolation-Labs/uf" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="site.js" defer></script>
+</body>
+</html>

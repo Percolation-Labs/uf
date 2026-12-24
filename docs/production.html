@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Deploying & Security &mdash; UF Docs</title>
+  <meta name="description" content="Configure /health probes, UF_HOST, CORS allowlists, external OIDC auth, CI contract diffing, and Claude Desktop bundles.">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;450;500;600;700;750&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+  <script>
+    (function () {
+      try {
+        if (localStorage.getItem('percolation-labs-theme') === 'dark') {
+          document.documentElement.setAttribute('data-theme', 'dark');
+        }
+      } catch (_) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="site.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <div class="header-inner">
+      <div class="header-left">
+        <button
+          id="mobile-menu-btn"
+          class="icon-btn mobile-menu-btn"
+          type="button"
+          aria-label="Toggle navigation menu"
+          aria-controls="sidebar-toc"
+          aria-expanded="false"
+        >
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+            <path d="M3 5.5h14M3 10h14M3 14.5h14" stroke-linecap="round"/>
+          </svg>
+        </button>
+
+        <a class="brand" href="index.html">
+          <span class="brand-name">
+            <span class="brand-text-full">Percolation Labs</span>
+            <span class="brand-tag">UF</span>
+          </span>
+        </a>
+      </div>
+
+      <nav class="suite-nav" aria-label="Percolation Labs documentation suite">
+        <a class="suite-pill is-active" href="https://percolation-labs.github.io/uf/" aria-current="page">UF</a>
+        <a class="suite-pill" href="https://percolation-labs.github.io/ufs/">UFS</a>
+        <a class="suite-pill" href="https://percolation-labs.github.io/ufd/">UFD</a>
+      </nav>
+
+      <div class="header-right">
+        <a
+          class="icon-btn"
+          href="https://github.com/Percolation-Labs/uf"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="View UF on GitHub"
+        >
+          <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+            <path fill-rule="evenodd" clip-rule="evenodd" d="M10 1.8a8.2 8.2 0 0 0-2.59 15.98c.41.08.56-.18.56-.4v-1.42c-2.28.5-2.76-1.1-2.76-1.1-.37-.95-.91-1.2-.91-1.2-.75-.51.06-.5.06-.5.83.06 1.26.85 1.26.85.74 1.26 1.93.9 2.4.69.07-.53.29-.9.52-1.1-1.82-.21-3.74-.91-3.74-4.05 0-.9.32-1.63.84-2.2-.08-.21-.36-1.04.08-2.17 0 0 .69-.22 2.26.84a7.8 7.8 0 0 1 4.1 0c1.57-1.06 2.26-.84 2.26-.84.44 1.13.16 1.96.08 2.17.52.57.84 1.3.84 2.2 0 3.15-1.92 3.84-3.75 4.04.3.25.56.75.56 1.52v2.25c0 .22.15.48.57.4A8.2 8.2 0 0 0 10 1.8Z"/>
+          </svg>
+          <span class="github-label">GitHub</span>
+        </a>
+
+        <button
+          id="theme-toggle"
+          class="icon-btn theme-toggle"
+          type="button"
+          aria-label="Switch to dark theme"
+          title="Switch to dark theme"
+          aria-pressed="false"
+        >
+          <svg class="icon-moon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+            <path d="M16.5 12.2A6.8 6.8 0 0 1 7.8 3.5a6.8 6.8 0 1 0 8.7 8.7Z" stroke-linejoin="round"/>
+          </svg>
+          <svg class="icon-sun" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+            <circle cx="10" cy="10" r="3.5"/>
+            <path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M15.3 4.7l-1.4 1.4M6.1 13.9l-1.4 1.4" stroke-linecap="round"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div class="page-shell is-book">
+    <aside id="sidebar-toc" class="sidebar" aria-label="Documentation navigation">
+      <div class="nav-group">
+        <p class="nav-group-title">Getting Started</p>
+        <ul class="nav-list">
+          <li><a class="nav-link" href="index.html"><span>Introduction</span></a></li>
+          <li><a class="nav-link" href="quickstart.html"><span>Quickstart (5 min)</span></a></li>
+        </ul>
+      </div>
+      <div class="nav-group">
+        <p class="nav-group-title">Core Guides</p>
+        <ul class="nav-list">
+          <li><a class="nav-link" href="functions.html"><span>Writing Functions</span></a></li>
+          <li><a class="nav-link" href="libraries.html"><span>Your Own OCaml Libraries</span></a></li>
+          <li><a class="nav-link" href="state.html"><span>Adding State (Recollect)</span></a></li>
+          <li><a class="nav-link" href="streaming.html"><span>Streaming, Topics & Pipelines</span></a></li>
+          <li><a class="nav-link" href="workflows.html"><span>Durable Jobs & Workflows</span></a></li>
+          <li><a class="nav-link" href="webhooks.html"><span>Webhooks</span></a></li>
+        </ul>
+      </div>
+      <div class="nav-group">
+        <p class="nav-group-title">Operations & Reference</p>
+        <ul class="nav-list">
+          <li><a class="nav-link is-active" href="production.html" aria-current="page"><span>Deploying & Security</span></a></li>
+          <li><a class="nav-link" href="reference.html"><span>CLI & uf.json Reference</span></a></li>
+        </ul>
+      </div>
+      <hr class="nav-divider">
+      <div class="nav-group">
+        <p class="nav-group-title">Project & Admin</p>
+        <ul class="nav-list">
+          <li><a class="nav-link" href="admin.html"><span>BotBoard & Surface Schematic</span><span class="nav-badge">Admin</span></a></li>
+        </ul>
+      </div>
+      <div class="sidebar-meta">
+        <p class="sidebar-meta-title">Percolation Suite</p>
+        <ul class="sidebar-meta-links">
+          <li><a href="https://percolation-labs.github.io/uf/">UF &mdash; Universal Functions</a></li>
+          <li><a href="https://percolation-labs.github.io/ufs/">UFS &mdash; Recollect Storage</a></li>
+          <li><a href="https://percolation-labs.github.io/ufd/">UFD &mdash; Decisions &amp; Agents</a></li>
+        </ul>
+      </div>
+    </aside>
+
+    <main id="main" class="main-content">
+      <header class="page-head">
+        <p class="page-breadcrumb">Operations & Reference</p>
+        <h1>Deploying & Security</h1>
+        <p class="page-lead">Move from local development to production with built-in health probes, CORS controls, OIDC authentication, and CI wire-compatibility checks.</p>
+      </header>
+
+      <section id="ops-controls" class="doc-section">
+        <h2>1. Health Probes, Binding &amp; CORS</h2>
+        <p>Every compiled UF binary includes production HTTP controls out of the box:</p>
+        <div class="card-grid cols-3">
+          <div class="card">
+            <span class="card-tag">Liveness Probe</span>
+            <h4><code>GET /health</code></h4>
+            <p>Unauthenticated probe returning <code>200 OK</code> with <code>{"status":"ok","build":"..."}</code> for Kubernetes, Docker, and load balancers.</p>
+          </div>
+          <div class="card">
+            <span class="card-tag">Network Binding</span>
+            <h4><code>UF_HOST</code></h4>
+            <p>Defaults safely to <code>127.0.0.1</code>. Set <code>UF_HOST=0.0.0.0</code> when binding inside containers or private networks.</p>
+          </div>
+          <div class="card">
+            <span class="card-tag">Browser Origins</span>
+            <h4><code>UF_CORS_ORIGINS</code></h4>
+            <p>Comma-separated origin allowlist (e.g. <code>https://app.example.com</code>). Handles <code>OPTIONS</code> preflight (<code>204</code>) and rejects unknown origins with <code>403</code>.</p>
+          </div>
+        </div>
+      </section>
+
+      <section id="auth-oidc" class="doc-section">
+        <h2>2. Authentication: Local JWTs &rarr; External OIDC</h2>
+        <p>Locally, <code>uf token</code> signs short-lived tokens with your <code>.env</code> secret. For production, point <code>uf.json</code> at your OIDC identity provider (Keycloak, Auth0, Okta, Google Workspace) &mdash; your OCaml handlers do not change:</p>
+
+        <div class="code-block">
+          <div class="code-header">
+            <span class="code-label"><span>uf.json — external OIDC issuer</span><span class="code-lang">json</span></span>
+          </div>
+<pre><code>{
+  <span class="tok-str">"auth"</span>: {
+    <span class="tok-str">"issuer"</span>: <span class="tok-str">"https://auth.example.com/realms/prod"</span>,
+    <span class="tok-str">"audience"</span>: <span class="tok-str">"my-uf-service"</span>,
+    <span class="tok-str">"scope_claim"</span>: <span class="tok-str">"scope"</span>
+  }
+}</code></pre>
+        </div>
+        <p>Restrict which protocols expose an operation with <code>Policy.protocols</code> (for example, <code>[@@@policy (Policy.protocols [ Http; Grpc ])]</code> to keep an operation off MCP), and optionally allow unauthenticated metadata discovery with <code>"anonymous_discovery": ["http", "mcp"]</code>.</p>
+      </section>
+
+      <section id="ci-contracts" class="doc-section">
+        <h2>3. Catch Breaking Changes in CI (<code>uf diff</code>)</h2>
+        <p>Commit a baseline snapshot of <code>.uf/functions.json</code> (and <code>uf.proto.lock</code> for gRPC). Before releasing a new version, run <code>uf diff</code> in CI to detect removed fields, tightened inputs, or wire breaks automatically:</p>
+
+        <div class="code-block">
+          <div class="code-header">
+            <span class="code-label"><span>Check contract compatibility before release</span><span class="code-lang">sh</span></span>
+          </div>
+<pre><code>uf build
+uf diff baseline-functions.json
+uf check</code></pre>
+        </div>
+
+        <details class="concept-box">
+          <summary>
+            <span class="concept-summary-left">
+              <span class="concept-pill">Concept</span>
+              <span>Using `uf exec --serve` for scripts &amp; agent runners</span>
+            </span>
+            <svg class="concept-chevron" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+              <path d="M5.5 7.5 10 12l4.5-4.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </summary>
+          <div class="concept-body">
+            
+<p>If you want a script, test harness, or client app to talk to your UF server (and local Recollect store) without juggling background processes manually, wrap it with <code>uf exec</code>:</p>
+<p><code>uf exec --serve -- ./run-my-client.sh</code></p>
+<p>UF starts the server + Recollect, injects <code>UF_URL</code>, <code>UF_TOKEN</code>, and <code>UF_RECOLLECT_URL</code> into your child process, and shuts everything down cleanly when the command exits.</p>
+
+          </div>
+        </details>
+      </section>
+
+      <section id="claude-desktop" class="doc-section">
+        <h2>4. Claude Desktop Integration</h2>
+        <p>Every <code>uf build</code> generates a ready-to-install <code>.uf/desktop.mcpb</code> bundle containing your MCP tool definitions so desktop AI clients can call your typed OCaml functions safely with scoped permissions.</p>
+      </section>
+
+
+      <nav class="page-pager" aria-label="Guide pagination">
+        <a class="pager-link" href="webhooks.html">
+          <span class="pager-dir">&larr; Previous</span>
+          <span class="pager-title">Webhooks</span>
+        </a>
+        <a class="pager-link is-next" href="reference.html">
+          <span class="pager-dir">Next &rarr;</span>
+          <span class="pager-title">CLI & uf.json Reference</span>
+        </a>
+      </nav>
+    </main>
+
+    <aside class="on-this-page" aria-label="On this page">
+      <p class="toc-heading">On This Page</p>
+      <ul class="toc-list">
+        <li><a class="toc-link" href="#ops-controls">1. Health, Binding & CORS</a></li>
+        <li><a class="toc-link" href="#auth-oidc">2. OIDC Authentication</a></li>
+        <li><a class="toc-link" href="#ci-contracts">3. Contract Checks in CI</a></li>
+        <li><a class="toc-link" href="#claude-desktop">4. Claude Desktop</a></li>
+      </ul>
+    </aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <span>Percolation Labs &middot; Universal Functions (UF)</span>
+      <div class="footer-links">
+        <a href="quickstart.html">Quickstart</a>
+        <a href="libraries.html">Your Own Libraries</a>
+        <a href="reference.html">CLI Reference</a>
+        <a href="admin.html">Admin / BotBoard</a>
+        <a href="https://github.com/Percolation-Labs/uf" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="site.js" defer></script>
+</body>
+</html>

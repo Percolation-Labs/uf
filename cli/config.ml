@@ -103,6 +103,17 @@ let libraries config =
       |> List.sort_uniq compare
   | _ -> failwith "libraries expects an array of library names"
 
+let local_libraries config =
+  match member "local_libraries" config with
+  | `Null -> []
+  | `List values ->
+      List.map
+        (function
+          | `String s when nonempty_text s -> s
+          | _ -> failwith "local_libraries expects an array of directory paths")
+        values
+  | _ -> failwith "local_libraries expects an array of directory paths"
+
 let identity config =
   let validate keys obj =
     List.iter
@@ -110,11 +121,21 @@ let identity config =
       (names obj)
   in
   validate
-    [ "auth"; "postgrest"; "durable"; "mount"; "anonymous_discovery"; "recollect"; "libraries" ]
+    [
+      "auth";
+      "postgrest";
+      "durable";
+      "mount";
+      "anonymous_discovery";
+      "recollect";
+      "libraries";
+      "local_libraries";
+    ]
     config;
   ignore (anonymous_discovery config);
   ignore (recollect config);
   ignore (libraries config);
+  ignore (local_libraries config);
   if not (has "auth" config) then "None"
   else
     let auth = member "auth" config in

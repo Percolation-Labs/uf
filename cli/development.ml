@@ -70,9 +70,20 @@ let diff_events path =
 
 let watch port =
   let stamp () =
+    let extras =
+      Sys.readdir "." |> Array.to_list
+      |> List.filter (fun f ->
+          (Filename.check_suffix f ".ml" || Filename.check_suffix f ".mli")
+          && not (Sys.is_directory f))
+      |> List.sort compare
+    in
+    let watched =
+      List.sort_uniq compare
+        ([ "functions.ml"; "policies.ml"; "uf.json"; "uf.lock"; "requests.json" ] @ extras)
+    in
     List.map
-      (fun f -> if Sys.file_exists f then (Unix.stat f).Unix.st_mtime else 0.)
-      [ "functions.ml"; "policies.ml"; "uf.json"; "uf.lock"; "requests.json" ]
+      (fun f -> (f, if Sys.file_exists f then (Unix.stat f).Unix.st_mtime else 0.))
+      watched
   in
   let child = ref None and previous = ref [] in
   let cleanup () =

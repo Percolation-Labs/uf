@@ -1399,3 +1399,406 @@ code, pre {
     padding: 14px;
   }
 }
+
+/* ==========================================================================
+   GitBook Multi-Page Guide Layout, Concept Drop-Outs & Pager
+   ========================================================================== */
+
+.page-shell.is-book {
+  grid-template-columns: 256px minmax(0, 1fr) 204px;
+  gap: 36px;
+}
+
+.nav-group {
+  margin-bottom: 20px;
+}
+
+.nav-group:last-of-type {
+  margin-bottom: 0;
+}
+
+.nav-group-title {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin: 0 0 7px 10px;
+}
+
+.nav-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.nav-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  font-size: 13.5px;
+  font-weight: 450;
+  color: var(--muted);
+  line-height: 1.38;
+  transition: color 140ms ease, background-color 140ms ease;
+}
+
+.nav-link:hover {
+  color: var(--ink);
+  background: var(--surface-2);
+  text-decoration: none;
+}
+
+.nav-link.is-active {
+  color: var(--accent-ink);
+  background: var(--accent-soft);
+  font-weight: 600;
+}
+
+.nav-divider {
+  margin: 20px 0 18px;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+
+.nav-badge {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--muted);
+}
+
+/* Right "On This Page" Mini-TOC */
+.on-this-page {
+  position: sticky;
+  top: calc(var(--header-h) + 28px);
+  max-height: calc(100vh - var(--header-h) - 48px);
+  overflow-y: auto;
+  padding-left: 4px;
+}
+
+.on-this-page .toc-heading {
+  margin: 0 0 10px 10px;
+}
+
+.on-this-page .toc-link {
+  font-size: 12.5px;
+  padding: 5px 10px;
+}
+
+/* Page Header / Breadcrumb */
+.page-head {
+  padding-bottom: 24px;
+  margin-bottom: 32px;
+  border-bottom: 1px solid var(--border);
+}
+
+.page-breadcrumb {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--accent-ink);
+  margin: 0 0 10px;
+}
+
+.page-head h1 {
+  margin: 0 0 12px;
+  font-size: clamp(1.85rem, 3vw, 2.35rem);
+  font-weight: 750;
+  letter-spacing: -0.03em;
+  line-height: 1.18;
+  color: var(--ink);
+}
+
+.page-lead {
+  margin: 0;
+  font-size: 16.5px;
+  line-height: 1.62;
+  color: var(--muted);
+}
+
+.page-lead strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* Readable prose lists inside guides */
+.doc-section p {
+  margin: 0 0 16px;
+  color: var(--ink);
+}
+
+.doc-section p.section-intro {
+  color: var(--muted);
+}
+
+.doc-section ul,
+.doc-section ol {
+  margin: 0 0 18px;
+  padding-left: 22px;
+}
+
+.doc-section li {
+  margin-bottom: 8px;
+  color: var(--ink);
+}
+
+.doc-section li p {
+  margin-bottom: 8px;
+}
+
+.doc-section .doc-section-gap {
+  margin-top: 40px;
+}
+
+/* Numbered Stepper */
+.step-list {
+  list-style: none;
+  padding: 0;
+  margin: 20px 0 28px;
+  counter-reset: guide-step;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.step-item {
+  counter-increment: guide-step;
+  position: relative;
+  padding-left: 44px;
+}
+
+.step-item::before {
+  content: counter(guide-step);
+  position: absolute;
+  left: 0;
+  top: 1px;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  border: 1px solid color-mix(in srgb, var(--accent) 32%, transparent);
+  color: var(--accent-ink);
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.step-item::after {
+  content: "";
+  position: absolute;
+  left: 13.5px;
+  top: 34px;
+  bottom: -18px;
+  width: 1px;
+  background: var(--border);
+}
+
+.step-item:last-child::after {
+  display: none;
+}
+
+.step-title {
+  margin: 0 0 6px;
+  font-size: 1.05rem;
+  font-weight: 650;
+  color: var(--ink);
+}
+
+/* Concept Drop-Out Box (<details class="concept-box">) */
+.concept-box {
+  margin: 18px 0 24px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+  transition: border-color 150ms ease;
+}
+
+.concept-box[open] {
+  border-color: color-mix(in srgb, var(--accent) 36%, var(--border));
+}
+
+.concept-box > summary {
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 16px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+  background: var(--surface-2);
+  user-select: none;
+  transition: background-color 140ms ease;
+}
+
+.concept-box > summary::-webkit-details-marker {
+  display: none;
+}
+
+.concept-box > summary:hover {
+  background: color-mix(in srgb, var(--accent-soft) 55%, var(--surface-2));
+}
+
+.concept-summary-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.concept-pill {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  flex-shrink: 0;
+}
+
+.concept-chevron {
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+  flex-shrink: 0;
+  transition: transform 180ms ease;
+}
+
+.concept-box[open] .concept-chevron {
+  transform: rotate(180deg);
+  color: var(--accent-ink);
+}
+
+.concept-body {
+  padding: 16px 18px 14px;
+  border-top: 1px solid var(--border);
+  font-size: 14.5px;
+  line-height: 1.62;
+  color: var(--muted);
+}
+
+.concept-body p {
+  color: var(--muted);
+  margin: 0 0 12px;
+}
+
+.concept-body p:last-child,
+.concept-body ul:last-child {
+  margin-bottom: 0;
+}
+
+.concept-body strong {
+  color: var(--ink);
+}
+
+.concept-body ul {
+  margin: 0 0 12px;
+  padding-left: 20px;
+}
+
+.concept-body li {
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+
+/* Previous / Next Page Pager */
+.page-pager {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 48px;
+  padding-top: 28px;
+  border-top: 1px solid var(--border);
+}
+
+.pager-link {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: inherit;
+  transition: border-color 150ms ease, transform 140ms ease;
+}
+
+.pager-link:hover {
+  text-decoration: none;
+  border-color: var(--accent);
+  transform: translateY(-1px);
+}
+
+.pager-link.is-next {
+  text-align: right;
+  align-items: flex-end;
+}
+
+.pager-dir {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+
+.pager-title {
+  font-size: 14.5px;
+  font-weight: 650;
+  color: var(--accent-ink);
+}
+
+.pager-spacer {
+  display: block;
+}
+
+@media (max-width: 1220px) {
+  .page-shell.is-book {
+    grid-template-columns: 248px minmax(0, 1fr);
+  }
+
+  .on-this-page {
+    display: none;
+  }
+}
+
+@media (max-width: 1024px) {
+  .page-shell.is-book {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .page-pager {
+    grid-template-columns: 1fr;
+  }
+}

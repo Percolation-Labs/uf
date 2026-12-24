@@ -31,6 +31,9 @@ let () =
   | [ _; "webhooks" ] ->
       Webhooks.main ();
       print_endline "PASS webhooks"
+  | [ _; "local_libs" ] ->
+      Local_libs.main ();
+      print_endline "PASS local_libs"
   | [ _; "policies" ] ->
       Policies.main ();
       print_endline "PASS policies"

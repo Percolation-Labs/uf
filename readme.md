@@ -1,10 +1,10 @@
-<p align="center"><img src="docs/logo.svg" alt="Recollect logo" width="72"></p>
-
 # Universal Functions
 
 Write a typed OCaml function once. UF turns it into a CLI command, an HTTP
 endpoint, an MCP tool for agents and a gRPC service. You can still call it
 directly in OCaml.
+
+**[Read the full Developer Guide &rarr;](https://percolation-labs.github.io/uf/)**
 
 ## One function, five ways to call it
 
@@ -69,7 +69,7 @@ token in the extension settings. It discovers tools from the running server.
 Try [one call followed by durable work](docs/quickstart.md) to see a job survive
 a stopped worker and resume through the same operation.
 
-## Stateful apps, streams, webhooks and ops (zero Postgres)
+## Built-in bitemporal state, streams, webhooks and libraries
 
 - **Local state with Recollect**: start a stateful project with `uf init --conversations chat`.
   Setting `"recollect": "local"` in `uf.json` auto-starts a project-local `recollectd` under
@@ -85,11 +85,12 @@ a stopped worker and resume through the same operation.
   verify constant-time HMAC-SHA256 over the raw request body without a Bearer token, synthesize a
   scoped actor, and deduplicate retries via `Recollect.Log.append ~expected_rev:0L`. See
   [the webhooks example](examples/webhooks/readme.md).
-- **Production ops & external libraries**: every server exposes an unauthenticated `GET /health`
-  probe (`{"status":"ok","build":"..."}`). Bind beyond loopback with `UF_HOST` (default
-  `127.0.0.1`), allow browser origins via comma-separated `UF_CORS_ORIGINS`, and list external
-  OCaml/Dune libraries (such as `ufd`) in `"libraries": [...]` inside `uf.json` to wrap them
-  directly from `functions.ml`.
+- **Production ops, multi-file projects & libraries**: every server exposes an unauthenticated
+  `GET /health` probe (`{"status":"ok","build":"..."}`). Bind beyond loopback with `UF_HOST`
+  (default `127.0.0.1`), allow browser origins via comma-separated `UF_CORS_ORIGINS`, split code
+  across sibling `.ml` files next to `functions.ml`, link local Dune libraries via
+  `"local_libraries": [".."]` without `dune install`, or link installed opam libraries (such as
+  `ufd`) via `"libraries": [...]` in `uf.json`.
 
 ## Work from a shared contract
 
