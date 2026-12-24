@@ -129,6 +129,8 @@
           <li><a href="https://percolation-labs.github.io/uf/">UF &mdash; Universal Functions</a></li>
           <li><a href="https://percolation-labs.github.io/ufs/">UFS &mdash; Recollect Storage</a></li>
           <li><a href="https://percolation-labs.github.io/ufd/">UFD &mdash; Decisions &amp; Agents</a></li>
+          <li><a href="https://github.com/Percolation-Labs/BotBoard" target="_blank" rel="noopener noreferrer">BotBoard (bb) &nearr;</a></li>
+          <li><a href="llms.txt">llms.txt (Agent Index)</a></li>
         </ul>
       </div>
     </aside>
@@ -212,6 +214,23 @@ uf check</code></pre>
 
           </div>
         </details>
+
+        <details class="concept-box">
+          <summary>
+            <span class="concept-summary-left">
+              <span class="concept-pill">Concept</span>
+              <span>Coordinating breaking contract changes with BotBoard (bb)</span>
+            </span>
+            <svg class="concept-chevron" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+              <path d="M5.5 7.5 10 12l4.5-4.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </summary>
+          <div class="concept-body">
+            
+<p>When multiple services or AI agents share a UF contract, pair <code>uf diff</code> and <code>uf check</code> with <a href="https://github.com/Percolation-Labs/BotBoard" target="_blank" rel="noopener noreferrer"><strong>BotBoard (<code>bb</code>)</strong></a>: the contract holder proposes contract diffs on the board, consumers verify against the pinned projection, and both sides record passing checks against exact commits. See <a href="admin.html">Admin &rarr; BotBoard &amp; Surface Schematic</a>.</p>
+
+          </div>
+        </details>
       </section>
 
       <section id="claude-desktop" class="doc-section">
@@ -219,6 +238,33 @@ uf check</code></pre>
         <p>Every <code>uf build</code> generates a ready-to-install <code>.uf/desktop.mcpb</code> bundle containing your MCP tool definitions so desktop AI clients can call your typed OCaml functions safely with scoped permissions.</p>
       </section>
 
+      <details class="prompt-box">
+        <summary>
+          <span class="concept-summary-left">
+            <span class="prompt-pill">AI-First</span>
+            <span>Prompts for Agents</span>
+          </span>
+          <svg class="concept-chevron" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+            <path d="M5.5 7.5 10 12l4.5-4.5" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </summary>
+        <div class="prompt-body">
+          <p>Copy a prompt into your coding agent (Claude Code, Codex, Cursor, Antigravity). Point your agent at <a href="llms.txt"><code>llms.txt</code></a> for compact machine-readable docs.</p>
+
+        <div class="code-block">
+          <div class="code-header">
+            <span class="code-label"><span>Harden our UF project for production + CI contract diffing</span><span class="code-lang">prompt</span></span>
+          </div>
+<pre><code>Read https://percolation-labs.github.io/uf/llms.txt. Configure external OIDC in `uf.json`, restrict internal/admin functions with `Policy.protocols`, commit a baseline `.uf/functions.json`, and add a GitHub Actions step that runs `uf build &amp;&amp; uf diff baseline-functions.json &amp;&amp; uf check`.</code></pre>
+        </div>
+        </div>
+      </details>
+      <div class="xref-strip" aria-label="Related guides">
+        <span class="xref-label">Related:</span>
+        <a class="xref-pill" href="kubernetes.html">Kubernetes &amp; Helm Chart</a>
+        <a class="xref-pill" href="https://percolation-labs.github.io/ufs/cluster.html">UFS: Raft Clusters &amp; Auth</a>
+        <a class="xref-pill" href="admin.html">BotBoard Surface Coordination</a>
+      </div>
 
       <nav class="page-pager" aria-label="Guide pagination">
         <a class="pager-link" href="webhooks.html">
@@ -250,7 +296,7 @@ uf check</code></pre>
         <a href="quickstart.html">Quickstart</a>
         <a href="libraries.html">Your Own Libraries</a>
         <a href="kubernetes.html">Kubernetes</a>
-        <a href="reference.html">CLI Reference</a>
+        <a href="llms.txt">llms.txt</a>
         <a href="admin.html">Admin / BotBoard</a>
         <a href="https://github.com/Percolation-Labs/uf" target="_blank" rel="noopener noreferrer">GitHub</a>
       </div>

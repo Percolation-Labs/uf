@@ -129,6 +129,8 @@
           <li><a href="https://percolation-labs.github.io/uf/">UF &mdash; Universal Functions</a></li>
           <li><a href="https://percolation-labs.github.io/ufs/">UFS &mdash; Recollect Storage</a></li>
           <li><a href="https://percolation-labs.github.io/ufd/">UFD &mdash; Decisions &amp; Agents</a></li>
+          <li><a href="https://github.com/Percolation-Labs/BotBoard" target="_blank" rel="noopener noreferrer">BotBoard (bb) &nearr;</a></li>
+          <li><a href="llms.txt">llms.txt (Agent Index)</a></li>
         </ul>
       </div>
     </aside>
@@ -251,6 +253,24 @@
 <span class="tok-attr">[@@scope</span> <span class="tok-str">"billing:quote"</span><span class="tok-attr">]</span></code></pre>
         </div>
         <p>When your codebase grows into a reusable package with its own <code>dune</code> file and test suite, see the next guide: <a href="libraries.html">Your Own OCaml Libraries</a>.</p>
+
+        <details class="concept-box">
+          <summary>
+            <span class="concept-summary-left">
+              <span class="concept-pill">Concept</span>
+              <span>Surface engineering &amp; BotBoard (bb)</span>
+            </span>
+            <svg class="concept-chevron" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+              <path d="M5.5 7.5 10 12l4.5-4.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </summary>
+          <div class="concept-body">
+            
+<p>UF pairs naturally with <a href="https://github.com/Percolation-Labs/BotBoard" target="_blank" rel="noopener noreferrer"><strong>BotBoard (<code>bb</code>)</strong></a>, a Git-backed coordination board for people and coding agents. Before writing code, owners agree on the schematic and surface contracts (types, typed errors, scopes, and <code>checks.json</code>) on <code>bb</code>, then implement behind verified contracts.</p>
+<p>See the <a href="admin.html">BotBoard &amp; Surface Schematic</a> admin page for UF's own module map.</p>
+
+          </div>
+        </details>
       </section>
 
       <section id="check" class="doc-section">
@@ -280,6 +300,40 @@ uf check</code></pre>
         </div>
       </section>
 
+      <details class="prompt-box">
+        <summary>
+          <span class="concept-summary-left">
+            <span class="prompt-pill">AI-First</span>
+            <span>Prompts for Agents</span>
+          </span>
+          <svg class="concept-chevron" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+            <path d="M5.5 7.5 10 12l4.5-4.5" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </summary>
+        <div class="prompt-body">
+          <p>Copy a prompt into your coding agent (Claude Code, Codex, Cursor, Antigravity). Point your agent at <a href="llms.txt"><code>llms.txt</code></a> for compact machine-readable docs.</p>
+
+        <div class="code-block">
+          <div class="code-header">
+            <span class="code-label"><span>Add a typed function with variant errors and checks.json</span><span class="code-lang">prompt</span></span>
+          </div>
+<pre><code>Read https://percolation-labs.github.io/uf/llms.txt. Add a new `let%universal` function in `functions.ml` with explicit input/output records, a typed OCaml error variant (mapped to HTTP 422), and helper logic in a sibling `.ml` module. Add test expectations to `checks.json` and run `uf build &amp;&amp; uf check`.</code></pre>
+        </div>
+
+        <div class="code-block">
+          <div class="code-header">
+            <span class="code-label"><span>Draft a BotBoard surface contract before coding</span><span class="code-lang">prompt</span></span>
+          </div>
+<pre><code>Before editing `functions.ml`, write a short surface schematic specifying the new UF operation&#x27;s input record, output record, typed error cases, required scopes, and `checks.json` examples so we can agree on the contract on BotBoard (`bb`) first.</code></pre>
+        </div>
+        </div>
+      </details>
+      <div class="xref-strip" aria-label="Related guides">
+        <span class="xref-label">Related:</span>
+        <a class="xref-pill" href="libraries.html">Your Own OCaml Libraries</a>
+        <a class="xref-pill" href="production.html#ci-contracts">Contract Diffing (uf diff)</a>
+        <a class="xref-pill" href="admin.html">BotBoard Surface Schematic</a>
+      </div>
 
       <nav class="page-pager" aria-label="Guide pagination">
         <a class="pager-link" href="quickstart.html">
@@ -311,7 +365,7 @@ uf check</code></pre>
         <a href="quickstart.html">Quickstart</a>
         <a href="libraries.html">Your Own Libraries</a>
         <a href="kubernetes.html">Kubernetes</a>
-        <a href="reference.html">CLI Reference</a>
+        <a href="llms.txt">llms.txt</a>
         <a href="admin.html">Admin / BotBoard</a>
         <a href="https://github.com/Percolation-Labs/uf" target="_blank" rel="noopener noreferrer">GitHub</a>
       </div>

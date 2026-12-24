@@ -129,6 +129,8 @@
           <li><a href="https://percolation-labs.github.io/uf/">UF &mdash; Universal Functions</a></li>
           <li><a href="https://percolation-labs.github.io/ufs/">UFS &mdash; Recollect Storage</a></li>
           <li><a href="https://percolation-labs.github.io/ufd/">UFD &mdash; Decisions &amp; Agents</a></li>
+          <li><a href="https://github.com/Percolation-Labs/BotBoard" target="_blank" rel="noopener noreferrer">BotBoard (bb) &nearr;</a></li>
+          <li><a href="llms.txt">llms.txt (Agent Index)</a></li>
         </ul>
       </div>
     </aside>
@@ -301,6 +303,40 @@ uf serve --consumers 4                     <span class="tok-cm"># HTTP/MCP/gRPC 
         </details>
       </section>
 
+      <details class="prompt-box">
+        <summary>
+          <span class="concept-summary-left">
+            <span class="prompt-pill">AI-First</span>
+            <span>Prompts for Agents</span>
+          </span>
+          <svg class="concept-chevron" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+            <path d="M5.5 7.5 10 12l4.5-4.5" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </summary>
+        <div class="prompt-body">
+          <p>Copy a prompt into your coding agent (Claude Code, Codex, Cursor, Antigravity). Point your agent at <a href="llms.txt"><code>llms.txt</code></a> for compact machine-readable docs.</p>
+
+        <div class="code-block">
+          <div class="code-header">
+            <span class="code-label"><span>Add a native SSE streaming endpoint</span><span class="code-lang">prompt</span></span>
+          </div>
+<pre><code>Read https://percolation-labs.github.io/uf/llms.txt. Add a `[@@execution Stream]` function in `functions.ml` returning `(&#x27;a Lwt_stream.t, string) result Lwt.t`, build with `uf build`, and test both `Accept: text/event-stream` (SSE) and default NDJSON with `curl -N`.</code></pre>
+        </div>
+
+        <div class="code-block">
+          <div class="code-header">
+            <span class="code-label"><span>Build and offline-test a pure let%stream topic pipeline</span><span class="code-lang">prompt</span></span>
+          </div>
+<pre><code>Declare input and output `[@@topic]` records and a `let%stream` pipeline using `Event_stream.(from ... |&gt; filter ... |&gt; map ... |&gt; publish ...)`, build with `uf build`, and verify outputs locally via `uf preview` before wiring durable subscriptions.</code></pre>
+        </div>
+        </div>
+      </details>
+      <div class="xref-strip" aria-label="Related guides">
+        <span class="xref-label">Related:</span>
+        <a class="xref-pill" href="https://percolation-labs.github.io/ufd/streaming.html">UFD: AG-UI SSE Agent Streaming</a>
+        <a class="xref-pill" href="workflows.html">Durable Jobs &amp; Workflows</a>
+        <a class="xref-pill" href="kubernetes.html#worker-pools">Kubernetes Worker Pools</a>
+      </div>
 
       <nav class="page-pager" aria-label="Guide pagination">
         <a class="pager-link" href="state.html">
@@ -332,7 +368,7 @@ uf serve --consumers 4                     <span class="tok-cm"># HTTP/MCP/gRPC 
         <a href="quickstart.html">Quickstart</a>
         <a href="libraries.html">Your Own Libraries</a>
         <a href="kubernetes.html">Kubernetes</a>
-        <a href="reference.html">CLI Reference</a>
+        <a href="llms.txt">llms.txt</a>
         <a href="admin.html">Admin / BotBoard</a>
         <a href="https://github.com/Percolation-Labs/uf" target="_blank" rel="noopener noreferrer">GitHub</a>
       </div>

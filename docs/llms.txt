@@ -1,0 +1,34 @@
+# Universal Functions (UF)
+
+> UF is a CLI compiler and runtime for OCaml. Author typed OCaml functions in `functions.ml` (plus optional sibling `.ml` modules or local Dune libraries) inside your own repository, run `uf build`, and expose them across CLI, HTTP/OpenAPI, SSE, MCP, gRPC, and Webhooks — with built-in bitemporal state powered by Recollect (UFS).
+
+## Critical Invariants for Coding Agents
+
+- **Never fork or modify UF.** Install the `uf` CLI once and put `uf.json` + `functions.ml` in the user's own project repository.
+- **Multi-file projects:** Sibling `.ml`/`.mli` files next to `functions.ml` compile automatically (avoid reserved runtime stems like `main.ml`, `recollect.ml`, `auth.ml`, `policy.ml`).
+- **Existing OCaml Dune libraries:** Use `"libraries": ["my_lib"]` + `"local_libraries": [".."]` (or `["lib"]` for a private library, `["."]` at repo root) in `uf.json` — no `dune install` loop needed.
+- **Contract verification:** `uf check` reads `checks.json` (`[{"operation":"...","input":{...},"expected":{...}}]`), whereas `requests.json` is for `/docs` Playground sample inputs.
+- **Container / Kubernetes entrypoint:** `.uf/server` takes positional arguments: `serve <port> <consumers>` (e.g. `["serve", "8787", "0"]`) and `worker loop` with `UF_QUEUE=<queue>` env var (NOT `--port` or `--queue` flags).
+- **Built-in state:** Add `"recollect": "local"` to `uf.json` and run `uf setup` once; UF manages `.ufs/` automatically. Never put tokens in `uf.json` — use `UF_RECOLLECT_TOKEN`.
+- **Helm Chart:** `helm repo add percolation-uf https://percolation-labs.github.io/uf/charts && helm install my-service percolation-uf/uf`.
+
+## Documentation Pages
+
+- [Introduction](https://percolation-labs.github.io/uf/): Mental model, project layout, and how UF fits with UFS and UFD.
+- [Quickstart (5 min)](https://percolation-labs.github.io/uf/quickstart.html): Install via Homebrew or source, `uf init hello`, `uf build`, call over CLI, HTTP, Playground, and MCP.
+- [Writing Functions](https://percolation-labs.github.io/uf/functions.html): `let%universal`, `Lwt.t` async handlers, typed variant errors (HTTP 422), multi-file `.ml` modules, and `checks.json` + `uf check`.
+- [Your Own OCaml Libraries](https://percolation-labs.github.io/uf/libraries.html): Linking pure Dune libraries via `"local_libraries"` (zero `dune install`) and installed opam packages via `"libraries"`.
+- [Adding State (Recollect)](https://percolation-labs.github.io/uf/state.html): `"recollect": "local"`, `Recollect.Log`, optimistic concurrency (`~expected_rev`), `uf recollect apply`/`graph`, and remote UFS.
+- [Streaming, Topics & Pipelines](https://percolation-labs.github.io/uf/streaming.html): Live HTTP/SSE (`[@@execution Stream]` + `Lwt_stream.t`), pure `let%stream` pipelines (`uf preview`), and `[@@subscribe]`/`[@@emit]` pub/sub.
+- [Durable Jobs & Workflows](https://percolation-labs.github.io/uf/workflows.html): `[@@execution Durable]`, `[@@idempotent]`, `[@@retry]`, `let%workflow` fan-out/join DAGs, `Workflow.map`/`collect`/`recover`, `uf worker`, `uf status`.
+- [Webhooks](https://percolation-labs.github.io/uf/webhooks.html): Constant-time HMAC-SHA256 verification with `[@@webhook ("X-Hub-Signature-256", "WEBHOOK_SECRET")]` and CAS deduplication (`~expected_rev:0L`).
+- [Deploying & Security](https://percolation-labs.github.io/uf/production.html): `GET /health`, `UF_HOST`, `UF_CORS_ORIGINS`, external OIDC, `uf diff`, `uf exec --serve`, and Claude Desktop `.mcpb`.
+- [Kubernetes Deployment](https://percolation-labs.github.io/uf/kubernetes.html): Official Helm chart (`https://percolation-labs.github.io/uf/charts`), minimal non-root Dockerfile, multi-queue `[@@queue]` workers, and KEDA scale-to-zero.
+- [CLI & uf.json Reference](https://percolation-labs.github.io/uf/reference.html): Complete command, `uf.json`, attribute, and environment variable tables.
+- [BotBoard & Surface Schematic (Admin)](https://percolation-labs.github.io/uf/admin.html): Maintainer module boundaries, surface crossings, and BotBoard workflow.
+
+## Companion Percolation Labs Docs & BotBoard
+
+- [UFS (Recollect) llms.txt](https://percolation-labs.github.io/ufs/llms.txt): Bitemporal storage engine, entity graphs, Raft clusters, PostgreSQL/KuzuDB projections, and UFS Helm chart.
+- [UFD llms.txt](https://percolation-labs.github.io/ufd/llms.txt): Typed decision policies, ontology-driven AI agents, approvals, and AG-UI SSE streaming inside UF.
+- [BotBoard (bb)](https://github.com/Percolation-Labs/BotBoard): Git-backed surface engineering board used to coordinate designs, ownership, and verified contracts across people and agents.
