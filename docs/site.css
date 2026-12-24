@@ -416,7 +416,7 @@ code, pre {
 /* Main Content */
 .main-content {
   min-width: 0;
-  max-width: var(--content-max);
+  width: 100%;
   padding-top: 28px;
 }
 
@@ -481,7 +481,6 @@ code, pre {
   line-height: 1.14;
   letter-spacing: -0.035em;
   color: var(--ink);
-  max-width: 22ch;
 }
 
 .hero-lead {
@@ -489,7 +488,6 @@ code, pre {
   font-size: 17px;
   line-height: 1.6;
   color: var(--muted);
-  max-width: 62ch;
 }
 
 .hero-lead strong {
@@ -643,7 +641,6 @@ code, pre {
   margin: 0 0 24px;
   color: var(--muted);
   font-size: 15.5px;
-  max-width: 68ch;
 }
 
 .section-intro strong {
@@ -1278,7 +1275,6 @@ code, pre {
   margin: 0 0 14px;
   font-size: 14px;
   color: var(--muted);
-  max-width: 64ch;
 }
 
 .bb-drop-actions {

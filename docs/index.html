@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Universal Functions (UF) — Percolation Labs</title>
-  <meta name="description" content="Write a typed OCaml function once. Ship CLI, HTTP, SSE, MCP, gRPC, and Webhooks — with zero-Postgres bitemporal storage built in.">
+  <meta name="description" content="Write a typed OCaml function once. Expose it across CLI, HTTP, SSE, MCP, gRPC, and Webhooks — with built-in bitemporal state.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;450;500;600;700;750&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -92,8 +92,8 @@
       <p class="toc-heading">On This Page</p>
       <ul class="toc-list">
         <li><a class="toc-link" href="#overview">Overview &amp; Install</a></li>
-        <li><a class="toc-link" href="#surfaces">One Function, Seven Surfaces</a></li>
-        <li><a class="toc-link" href="#stateful">Zero-Postgres Stateful Apps</a></li>
+        <li><a class="toc-link" href="#surfaces">One Function, Many Protocols</a></li>
+        <li><a class="toc-link" href="#stateful">Built-In Bitemporal State</a></li>
         <li><a class="toc-link" href="#streaming-webhooks">Async Streaming &amp; Webhooks</a></li>
         <li><a class="toc-link" href="#libraries">Wrap Any OCaml Library</a></li>
         <li><a class="toc-link" href="#architecture">3-Layer Architecture</a></li>
@@ -120,9 +120,9 @@
             <span class="hero-kicker-dot" aria-hidden="true"></span>
             Percolation Labs &middot; Protocol &amp; Execution Layer
           </span>
-          <h1>Write a typed OCaml function once. Ship seven surfaces.</h1>
+          <h1>Write a typed OCaml function once. Expose it across many protocols.</h1>
           <p class="hero-lead">
-            Write a typed OCaml function once. Ship <strong>CLI</strong>, <strong>HTTP</strong>, <strong>SSE</strong>, <strong>MCP</strong>, <strong>gRPC</strong>, and <strong>Webhooks</strong> &mdash; with zero-Postgres bitemporal storage built in.
+            Write a typed OCaml function once. Serve <strong>CLI</strong>, <strong>HTTP</strong>, <strong>SSE</strong>, <strong>MCP</strong>, <strong>gRPC</strong>, and <strong>Webhooks</strong> &mdash; with built-in bitemporal state.
           </p>
 
           <div class="install-pill" role="region" aria-label="Quick install command">
@@ -139,19 +139,19 @@
           </div>
 
           <div class="hero-actions">
-            <a class="btn btn-primary" href="#surfaces">Explore the 7 Surfaces</a>
-            <a class="btn btn-secondary" href="#stateful">Zero-Postgres State</a>
+            <a class="btn btn-primary" href="#surfaces">Explore Protocols</a>
+            <a class="btn btn-secondary" href="#stateful">Built-In Bitemporal State</a>
             <a class="btn btn-secondary" href="https://github.com/Percolation-Labs/uf/blob/main/docs/usage.md" target="_blank" rel="noopener noreferrer">Full CLI Guide &rarr;</a>
           </div>
 
           <div class="hero-stats">
             <div class="stat-item">
-              <span class="stat-value">1 &rarr; 7</span>
+              <span class="stat-value">1 &rarr; Many</span>
               <span class="stat-label">OCaml, CLI, HTTP, SSE, MCP, gRPC, Webhooks</span>
             </div>
             <div class="stat-item">
-              <span class="stat-value">0 Postgres</span>
-              <span class="stat-label">Auto-managed <code>.ufs/</code> bitemporal logs</span>
+              <span class="stat-value">Bitemporal</span>
+              <span class="stat-label">Built-in <code>.ufs/</code> durable logs &amp; graphs</span>
             </div>
             <div class="stat-item">
               <span class="stat-value">OpenAPI 3.1</span>
@@ -165,10 +165,10 @@
         </div>
       </section>
 
-      <!-- 2. Interactive "One Function, Seven Surfaces" Switcher -->
+      <!-- 2. Interactive "One Function, Many Protocols" Switcher -->
       <section id="surfaces" class="doc-section">
-        <p class="section-kicker">01 &middot; Universal Surface Generation</p>
-        <h2>One Function, Seven Surfaces</h2>
+        <p class="section-kicker">01 &middot; Universal Protocol Generation</p>
+        <h2>One Function, Many Protocols</h2>
         <p class="section-intro">
           Annotate a typed OCaml function with <code>let%universal</code>. Its input record defines CLI flags, JSON schema, OpenAPI 3.1 docs, MCP tool parameters, and protobuf messages. Its result type models both success and domain errors, while <code>[@@scope ...]</code>, <code>[@@execution Stream]</code>, and <code>[@@webhook ...]</code> govern auth and transport behavior.
         </p>
@@ -189,7 +189,7 @@
         </div>
 
         <div class="tabs-card" data-tabs>
-          <div class="tablist" role="tablist" aria-label="Seven surfaces for calling a UF function">
+          <div class="tablist" role="tablist" aria-label="Protocols for calling a UF function">
             <button id="tab-ocaml" class="tab-btn" role="tab" aria-selected="true" aria-controls="panel-ocaml" tabindex="0">OCaml</button>
             <button id="tab-cli" class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-cli" tabindex="-1">CLI</button>
             <button id="tab-http" class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-http" tabindex="-1">HTTP</button>
@@ -353,12 +353,12 @@ curl <span class="tok-flag">-sS</span> <span class="tok-flag">-X</span> POST htt
         </div>
       </section>
 
-      <!-- 3. Zero-Postgres Stateful Apps -->
+      <!-- 3. Built-In Bitemporal State -->
       <section id="stateful" class="doc-section">
         <p class="section-kicker">02 &middot; Built-In Bitemporal State</p>
-        <h2>Zero-Postgres Stateful Apps (<code>"recollect": "local"</code>)</h2>
+        <h2>Stateful Apps with Built-In Bitemporal Storage (<code>"recollect": "local"</code>)</h2>
         <p class="section-intro">
-          Most services should not require Docker Compose and PostgreSQL just to persist conversations, notes, or audit trails. Setting <code>"recollect": "local"</code> in <code>uf.json</code> embeds a project-local <a href="https://percolation-labs.github.io/ufs/">Recollect (UFS)</a> daemon under <code>.ufs/</code> with typed append-only logs, optimistic concurrency, and entity graphs.
+          Setting <code>"recollect": "local"</code> in <code>uf.json</code> embeds a project-local <a href="https://percolation-labs.github.io/ufs/">Recollect (UFS)</a> daemon under <code>.ufs/</code>, giving every UF function built-in bitemporal append-only logs, optimistic concurrency, and entity graphs out of the box.
         </p>
 
         <div class="callout">
@@ -367,7 +367,7 @@ curl <span class="tok-flag">-sS</span> <span class="tok-flag">-X</span> POST htt
         </div>
 
         <div class="tabs-card" data-tabs>
-          <div class="tablist" role="tablist" aria-label="Zero-Postgres stateful app workflow">
+          <div class="tablist" role="tablist" aria-label="Built-in bitemporal state workflow">
             <button id="tab-st-scaffold" class="tab-btn" role="tab" aria-selected="true" aria-controls="panel-st-scaffold" tabindex="0">1. Scaffold &amp; Config</button>
             <button id="tab-st-log" class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-st-log" tabindex="-1">2. Recollect.Log API</button>
             <button id="tab-st-exec" class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-st-exec" tabindex="-1">3. uf exec &amp; CLI</button>
@@ -390,7 +390,7 @@ uf doctor   <span class="tok-cm"># verifies opam, Dune, protobuf, and recollectd
               <div class="code-header">
                 <span class="code-label"><span>uf.json (local vs. remote)</span><span class="code-lang">json</span></span>
               </div>
-<pre><code><span class="tok-cm">// Local zero-Postgres mode (.ufs/data, git-ignored automatically):</span>
+<pre><code><span class="tok-cm">// Local embedded bitemporal store (.ufs/data, git-ignored automatically):</span>
 { <span class="tok-str">"recollect"</span>: <span class="tok-str">"local"</span> }
 
 <span class="tok-cm">// Production shared server (credentials supplied via UF_RECOLLECT_TOKEN env var):</span>
