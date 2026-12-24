@@ -261,6 +261,22 @@ uf key &amp;&amp; uf build</code></pre>
 
         <div class="code-block">
           <div class="code-header">
+            <span class="code-label"><span>entities.json</span><span class="code-lang">json</span></span>
+          </div>
+<pre><code>{
+  <span class="tok-str">"atomic"</span>: <span class="tok-kw">true</span>,
+  <span class="tok-str">"events"</span>: [
+    { <span class="tok-str">"schema"</span>: <span class="tok-str">"room@1"</span>, <span class="tok-str">"author"</span>: <span class="tok-str">"cli"</span>, <span class="tok-str">"entity_type"</span>: <span class="tok-str">"room"</span>, <span class="tok-str">"key"</span>: <span class="tok-str">"general"</span>, <span class="tok-str">"payload"</span>: { <span class="tok-str">"topic"</span>: <span class="tok-str">"launch"</span> } },
+    {
+      <span class="tok-str">"schema"</span>: <span class="tok-str">"note@1"</span>, <span class="tok-str">"author"</span>: <span class="tok-str">"cli"</span>, <span class="tok-str">"entity_type"</span>: <span class="tok-str">"note"</span>, <span class="tok-str">"key"</span>: <span class="tok-str">"n1"</span>, <span class="tok-str">"payload"</span>: { <span class="tok-str">"text"</span>: <span class="tok-str">"hi"</span> },
+      <span class="tok-str">"refs"</span>: [{ <span class="tok-str">"edge_kind"</span>: <span class="tok-str">"in_room"</span>, <span class="tok-str">"target_type"</span>: <span class="tok-str">"room"</span>, <span class="tok-str">"target_key"</span>: <span class="tok-str">"general"</span>, <span class="tok-str">"pin_latest"</span>: <span class="tok-kw">true</span> }]
+    }
+  ]
+}</code></pre>
+        </div>
+
+        <div class="code-block">
+          <div class="code-header">
             <span class="code-label"><span>Apply ontology JSON and query relationships</span><span class="code-lang">sh</span></span>
           </div>
 <pre><code>uf recollect apply entities.json
