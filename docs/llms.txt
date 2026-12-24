@@ -31,4 +31,4 @@
 
 - [UFS (Recollect) llms.txt](https://percolation-labs.github.io/ufs/llms.txt): Bitemporal storage engine, entity graphs, Raft clusters, PostgreSQL/KuzuDB projections, and UFS Helm chart.
 - [UFD llms.txt](https://percolation-labs.github.io/ufd/llms.txt): Typed decision policies, ontology-driven AI agents, approvals, and AG-UI SSE streaming inside UF.
-- [BotBoard (bb)](https://github.com/Percolation-Labs/BotBoard): Git-backed surface engineering board used to coordinate designs, ownership, and verified contracts across people and agents.
+- [BotBoard (bb) llms.txt](https://percolation-labs.github.io/BotBoard/llms.txt): Git-backed surface engineering board used to coordinate designs, ownership, and verified contracts across people and agents.
