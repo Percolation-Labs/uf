@@ -1,0 +1,242 @@
+{
+  "schema": "botboard.schematic.v1",
+  "project": "uf",
+  "title": "Universal Functions (UF) — Surface Schematic",
+  "source": ".botboard/project.json",
+  "finish_policy": "verified",
+  "tracked_files": 192,
+  "nodes": [
+    {
+      "id": "cli",
+      "label": "cli",
+      "subtitle": "Build, Codegen & CLI Driver",
+      "kind": "internal",
+      "x": 36,
+      "y": 32,
+      "w": 176,
+      "h": 78,
+      "fileCount": 16,
+      "contract": "uf init · uf build · uf run/call · uf serve · uf diff · uf check · uf exec",
+      "keyFiles": [
+        "cli/main.ml",
+        "cli/build.ml",
+        "cli/config.ml",
+        "cli/grpc.ml",
+        "cli/desktop.ml",
+        "cli/proto_lock.ml"
+      ],
+      "responsibilities": "Parses uf.json (including \"recollect\" and \"libraries\"), compiles functions.ml with Dune, generates .uf/uf.proto, .uf/desktop.mcpb, and OpenAPI 3.1 docs, and runs local commands."
+    },
+    {
+      "id": "runtime",
+      "label": "runtime",
+      "subtitle": "PPX, Transports, Auth & Jobs",
+      "kind": "internal",
+      "x": 286,
+      "y": 32,
+      "w": 216,
+      "h": 78,
+      "fileCount": 36,
+      "contract": "let%universal · let%workflow · let%stream · Policy.protocols · Bearer/OIDC",
+      "keyFiles": [
+        "runtime/ppx_uf.ml",
+        "runtime/main.ml",
+        "runtime/invoke.ml",
+        "runtime/auth.ml",
+        "runtime/policy.ml",
+        "runtime/grpc_server.ml"
+      ],
+      "responsibilities": "Expands typed OCaml declarations into HTTP/MCP/gRPC/CLI handlers, enforces scopes, grants, CORS (UF_CORS_ORIGINS), UF_HOST binding, GET /health, OTel spans, and durable workflow execution."
+    },
+    {
+      "id": "streaming",
+      "label": "streaming",
+      "subtitle": "Async SSE & NDJSON",
+      "kind": "surface",
+      "x": 576,
+      "y": 32,
+      "w": 196,
+      "h": 78,
+      "fileCount": 4,
+      "contract": "[@@execution Stream] · 'a Lwt_stream.t / 'a Seq.t · Accept: text/event-stream",
+      "keyFiles": [
+        "runtime/ppx_uf.ml",
+        "runtime/operation.ml",
+        "runtime/invoke.ml",
+        "runtime/main.ml"
+      ],
+      "responsibilities": "Negotiates Server-Sent Events (text/event-stream with data: frames and Cache-Control: no-store) or NDJSON streaming directly from Lwt_stream.t and Seq.t handlers."
+    },
+    {
+      "id": "webhooks",
+      "label": "webhooks",
+      "subtitle": "HMAC-SHA256 & CAS Dedup",
+      "kind": "surface",
+      "x": 576,
+      "y": 158,
+      "w": 196,
+      "h": 78,
+      "fileCount": 5,
+      "contract": "[@@webhook (header, secret_env)] · webhook:<op> actor · expected_rev:0L",
+      "keyFiles": [
+        "runtime/main.ml",
+        "runtime/policy.ml",
+        "examples/webhooks/functions.ml",
+        "test/webhooks.ml"
+      ],
+      "responsibilities": "Verifies constant-time HMAC-SHA256 over raw HTTP bodies without Bearer tokens, synthesizes least-privilege webhook actors, and deduplicates deliveries via Recollect CAS."
+    },
+    {
+      "id": "recollect",
+      "label": "recollect",
+      "subtitle": "Typed Logs & Topic Sinks",
+      "kind": "surface",
+      "x": 286,
+      "y": 158,
+      "w": 216,
+      "h": 78,
+      "fileCount": 7,
+      "contract": "Recollect.Log · Recollect.record · .ufs/lifeline · uf recollect apply/graph",
+      "keyFiles": [
+        "cli/recollect_store.ml",
+        "runtime/recollect.ml",
+        "runtime/recollect.mli",
+        "runtime/topic_delivery.ml",
+        "examples/conversations/functions.ml"
+      ],
+      "responsibilities": "Manages project-local .ufs/ lifecycle via Unix lifeline sockets, exposes typed append/batch/after/before/keys/graph APIs, and forwards durable topic deliveries."
+    },
+    {
+      "id": "test",
+      "label": "test & examples",
+      "subtitle": "Contracts & Parity Suites",
+      "kind": "internal",
+      "x": 36,
+      "y": 158,
+      "w": 176,
+      "h": 78,
+      "fileCount": 27,
+      "contract": "./test/run local · ./test/run integration · uf check · checks.json",
+      "keyFiles": [
+        "test/contracts.ml",
+        "test/execution.ml",
+        "test/recollect_local.ml",
+        "test/webhooks.ml",
+        "test/workflows.ml",
+        "examples/conversations/functions.ml"
+      ],
+      "responsibilities": "Verifies wire compatibility, cross-transport parity (CLI/HTTP/MCP/gRPC), local Recollect lifelines, HMAC webhooks, CORS/health checks, and durable workflow recovery."
+    },
+    {
+      "id": "ufs",
+      "label": "ufs (Recollect)",
+      "subtitle": "External Storage Daemon",
+      "kind": "external",
+      "x": 156,
+      "y": 292,
+      "w": 224,
+      "h": 76,
+      "fileCount": 0,
+      "contract": "recollectd HTTP API · /v1/append · /v1/history · /v1/graph · /v1/reconstruct",
+      "keyFiles": [
+        "https://percolation-labs.github.io/ufs/"
+      ],
+      "responsibilities": "External bitemporal append-only store and entity graph engine. Auto-started under .ufs/ for local mode or connected via URL + UF_RECOLLECT_TOKEN in production."
+    },
+    {
+      "id": "ufd",
+      "label": "ufd & app consumers",
+      "subtitle": "External Linked Libraries",
+      "kind": "external",
+      "x": 442,
+      "y": 292,
+      "w": 244,
+      "h": 76,
+      "fileCount": 0,
+      "contract": "uf.json \"libraries\": [\"ufd\", \"ufd.chat\", \"ufd.providers\"] · AG-UI SSE",
+      "keyFiles": [
+        "https://percolation-labs.github.io/ufd/"
+      ],
+      "responsibilities": "Domain libraries (agents, decision models, LLM providers, custom OCaml services) compiled into a single UF process without adding domain code to UF itself."
+    }
+  ],
+  "edges": [
+    {
+      "from": "cli",
+      "to": "runtime",
+      "label": "dune build + .uf/ codegen",
+      "surface": "Build & Contract Surface",
+      "style": "solid"
+    },
+    {
+      "from": "cli",
+      "to": "recollect",
+      "label": "uf exec / .ufs/lifeline",
+      "surface": "Lifecycle Surface",
+      "style": "solid"
+    },
+    {
+      "from": "runtime",
+      "to": "streaming",
+      "label": "Lwt_stream.t -> SSE/NDJSON",
+      "surface": "Streaming Surface",
+      "style": "solid"
+    },
+    {
+      "from": "runtime",
+      "to": "webhooks",
+      "label": "HMAC verify -> actor",
+      "surface": "Webhook Auth Surface",
+      "style": "solid"
+    },
+    {
+      "from": "runtime",
+      "to": "recollect",
+      "label": "Recollect.Log / .record",
+      "surface": "State Surface",
+      "style": "solid"
+    },
+    {
+      "from": "webhooks",
+      "to": "recollect",
+      "label": "append ~expected_rev:0L",
+      "surface": "CAS Dedup Surface",
+      "style": "solid"
+    },
+    {
+      "from": "recollect",
+      "to": "ufs",
+      "label": "HTTP /v1/* + lifeline",
+      "surface": "UFS Wire Contract",
+      "style": "dashed"
+    },
+    {
+      "from": "ufd",
+      "to": "runtime",
+      "label": "libraries -> let%universal",
+      "surface": "Library Link Surface",
+      "style": "dashed"
+    },
+    {
+      "from": "ufd",
+      "to": "streaming",
+      "label": "AG-UI SSE streams",
+      "surface": "Streaming Surface",
+      "style": "dashed"
+    },
+    {
+      "from": "test",
+      "to": "cli",
+      "label": "uf build / check / serve",
+      "surface": "Verification Surface",
+      "style": "solid"
+    },
+    {
+      "from": "test",
+      "to": "recollect",
+      "label": "local & graph tests",
+      "surface": "Verification Surface",
+      "style": "solid"
+    }
+  ]
+}

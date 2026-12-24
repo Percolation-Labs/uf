@@ -1,0 +1,907 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Universal Functions (UF) — Percolation Labs</title>
+  <meta name="description" content="Write a typed OCaml function once. Ship CLI, HTTP, SSE, MCP, gRPC, and Webhooks — with zero-Postgres bitemporal storage built in.">
+  <link rel="icon" type="image/svg+xml" href="logo.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;450;500;600;700;750&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script>
+    (function () {
+      try {
+        if (localStorage.getItem('percolation-labs-theme') === 'dark') {
+          document.documentElement.setAttribute('data-theme', 'dark');
+        }
+      } catch (_) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="site.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <!-- Sticky Top Header -->
+  <header class="site-header">
+    <div class="header-inner">
+      <div class="header-left">
+        <button
+          id="mobile-menu-btn"
+          class="icon-btn mobile-menu-btn"
+          type="button"
+          aria-label="Toggle table of contents"
+          aria-expanded="false"
+          aria-controls="sidebar-toc"
+        >
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+            <path d="M3.5 5.5h13M3.5 10h13M3.5 14.5h13" stroke-linecap="round"/>
+          </svg>
+        </button>
+
+        <a class="brand" href="#overview">
+          <img class="brand-logo" src="logo.svg" alt="Percolation Labs logo" width="28" height="28">
+          <span class="brand-name">
+            <span class="brand-text-full">Universal Functions</span>
+            <span class="brand-tag">UF</span>
+          </span>
+        </a>
+
+        <nav class="suite-nav" aria-label="Percolation Labs product suite">
+          <a class="suite-pill is-active" href="https://percolation-labs.github.io/uf/" aria-current="page">UF</a>
+          <a class="suite-pill" href="https://percolation-labs.github.io/ufs/">UFS</a>
+          <a class="suite-pill" href="https://percolation-labs.github.io/ufd/">UFD</a>
+        </nav>
+      </div>
+
+      <div class="header-right">
+        <a
+          class="icon-btn"
+          href="https://github.com/Percolation-Labs/uf"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="Universal Functions on GitHub"
+        >
+          <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+            <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/>
+          </svg>
+          <span class="github-label">GitHub</span>
+        </a>
+
+        <button
+          id="theme-toggle"
+          class="icon-btn theme-toggle"
+          type="button"
+          aria-label="Switch to dark theme"
+          aria-pressed="false"
+        >
+          <svg class="icon-moon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+            <path d="M16.5 12.2A6.8 6.8 0 0 1 7.8 3.5a6.8 6.8 0 1 0 8.7 8.7Z" stroke-linejoin="round"/>
+          </svg>
+          <svg class="icon-sun" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+            <circle cx="10" cy="10" r="3.5"/>
+            <path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M15.3 4.7l-1.4 1.4M6.1 13.9l-1.4 1.4" stroke-linecap="round"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div class="page-shell">
+    <!-- Sticky Left Sidebar TOC -->
+    <aside id="sidebar-toc" class="sidebar" aria-label="On this page">
+      <p class="toc-heading">On This Page</p>
+      <ul class="toc-list">
+        <li><a class="toc-link" href="#overview">Overview &amp; Install</a></li>
+        <li><a class="toc-link" href="#surfaces">One Function, Seven Surfaces</a></li>
+        <li><a class="toc-link" href="#stateful">Zero-Postgres Stateful Apps</a></li>
+        <li><a class="toc-link" href="#streaming-webhooks">Async Streaming &amp; Webhooks</a></li>
+        <li><a class="toc-link" href="#libraries">Wrap Any OCaml Library</a></li>
+        <li><a class="toc-link" href="#architecture">3-Layer Architecture</a></li>
+        <li><a class="toc-link" href="#botboard">BotBoard &amp; Surface Schematic</a></li>
+        <li><a class="toc-link" href="#guides">Contracts, Workflows &amp; Guides</a></li>
+      </ul>
+
+      <div class="sidebar-meta">
+        <p class="sidebar-meta-title">Percolation Suite</p>
+        <ul class="sidebar-meta-links">
+          <li><a href="https://percolation-labs.github.io/uf/">UF &mdash; Universal Functions</a></li>
+          <li><a href="https://percolation-labs.github.io/ufs/">UFS &mdash; Recollect Storage</a></li>
+          <li><a href="https://percolation-labs.github.io/ufd/">UFD &mdash; Decisions &amp; Agents</a></li>
+        </ul>
+      </div>
+    </aside>
+
+    <!-- Main Documentation Column -->
+    <main id="main" class="main-content">
+      <!-- 1. Hero -->
+      <section id="overview" class="hero">
+        <div class="hero-inner">
+          <span class="hero-kicker">
+            <span class="hero-kicker-dot" aria-hidden="true"></span>
+            Percolation Labs &middot; Protocol &amp; Execution Layer
+          </span>
+          <h1>Write a typed OCaml function once. Ship seven surfaces.</h1>
+          <p class="hero-lead">
+            Write a typed OCaml function once. Ship <strong>CLI</strong>, <strong>HTTP</strong>, <strong>SSE</strong>, <strong>MCP</strong>, <strong>gRPC</strong>, and <strong>Webhooks</strong> &mdash; with zero-Postgres bitemporal storage built in.
+          </p>
+
+          <div class="install-pill" role="region" aria-label="Quick install command">
+            <div class="install-pill-code">
+              <span class="install-prompt" aria-hidden="true">$</span>
+              <span id="quick-install-cmd">brew tap percolation-labs/uf https://github.com/Percolation-Labs/uf.git &amp;&amp; brew install percolation-labs/uf/uf &amp;&amp; uf setup</span>
+            </div>
+            <button
+              class="copy-btn"
+              type="button"
+              data-copy-target="quick-install-cmd"
+              aria-label="Copy install command"
+            ></button>
+          </div>
+
+          <div class="hero-actions">
+            <a class="btn btn-primary" href="#surfaces">Explore the 7 Surfaces</a>
+            <a class="btn btn-secondary" href="#stateful">Zero-Postgres State</a>
+            <a class="btn btn-secondary" href="https://github.com/Percolation-Labs/uf/blob/main/docs/usage.md" target="_blank" rel="noopener noreferrer">Full CLI Guide &rarr;</a>
+          </div>
+
+          <div class="hero-stats">
+            <div class="stat-item">
+              <span class="stat-value">1 &rarr; 7</span>
+              <span class="stat-label">OCaml, CLI, HTTP, SSE, MCP, gRPC, Webhooks</span>
+            </div>
+            <div class="stat-item">
+              <span class="stat-value">0 Postgres</span>
+              <span class="stat-label">Auto-managed <code>.ufs/</code> bitemporal logs</span>
+            </div>
+            <div class="stat-item">
+              <span class="stat-value">OpenAPI 3.1</span>
+              <span class="stat-label">Plus <code>.uf/uf.proto</code> &amp; <code>.uf/desktop.mcpb</code></span>
+            </div>
+            <div class="stat-item">
+              <span class="stat-value">Typed Contracts</span>
+              <span class="stat-label"><code>uf diff</code> &amp; <code>uf check</code> across interfaces</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. Interactive "One Function, Seven Surfaces" Switcher -->
+      <section id="surfaces" class="doc-section">
+        <p class="section-kicker">01 &middot; Universal Surface Generation</p>
+        <h2>One Function, Seven Surfaces</h2>
+        <p class="section-intro">
+          Annotate a typed OCaml function with <code>let%universal</code>. Its input record defines CLI flags, JSON schema, OpenAPI 3.1 docs, MCP tool parameters, and protobuf messages. Its result type models both success and domain errors, while <code>[@@scope ...]</code>, <code>[@@execution Stream]</code>, and <code>[@@webhook ...]</code> govern auth and transport behavior.
+        </p>
+
+        <div class="code-block">
+          <div class="code-header">
+            <span class="code-label"><span>functions.ml</span><span class="code-lang">OCaml</span></span>
+          </div>
+<pre><code><span class="tok-kw">type</span> <span class="tok-ty">request</span> = { total : <span class="tok-ty">int</span>; people : <span class="tok-ty">int</span> }
+<span class="tok-kw">type</span> <span class="tok-ty">receipt</span> = { each : <span class="tok-ty">int</span>; remainder : <span class="tok-ty">int</span> }
+
+<span class="tok-kw">let%universal</span> <span class="tok-fn">split</span> : <span class="tok-ty">request</span> -&gt; (<span class="tok-ty">receipt</span>, <span class="tok-ty">string</span>) <span class="tok-ty">result</span> =
+ <span class="tok-kw">fun</span> q -&gt;
+  <span class="tok-kw">if</span> q.total &lt; <span class="tok-num">0</span> || q.people &lt;= <span class="tok-num">0</span> <span class="tok-kw">then</span> Error <span class="tok-str">"Invalid group or total"</span>
+  <span class="tok-kw">else</span> Ok { each = q.total / q.people; remainder = q.total <span class="tok-kw">mod</span> q.people }
+<span class="tok-attr">[@@description</span> <span class="tok-str">"Split whole credits evenly and report the remainder."</span><span class="tok-attr">]</span>
+<span class="tok-attr">[@@scope</span> <span class="tok-str">"quote:read"</span><span class="tok-attr">]</span></code></pre>
+        </div>
+
+        <div class="tabs-card" data-tabs>
+          <div class="tablist" role="tablist" aria-label="Seven surfaces for calling a UF function">
+            <button id="tab-ocaml" class="tab-btn" role="tab" aria-selected="true" aria-controls="panel-ocaml" tabindex="0">OCaml</button>
+            <button id="tab-cli" class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-cli" tabindex="-1">CLI</button>
+            <button id="tab-http" class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-http" tabindex="-1">HTTP</button>
+            <button id="tab-sse" class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-sse" tabindex="-1">SSE</button>
+            <button id="tab-mcp" class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-mcp" tabindex="-1">MCP</button>
+            <button id="tab-grpc" class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-grpc" tabindex="-1">gRPC</button>
+            <button id="tab-webhook" class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-webhook" tabindex="-1">HMAC Webhook</button>
+          </div>
+
+          <!-- OCaml -->
+          <div id="panel-ocaml" class="tab-panel" role="tabpanel" aria-labelledby="tab-ocaml">
+            <div class="tab-panel-head">
+              <h3 class="tab-panel-title">Direct typed OCaml call</h3>
+              <span class="tab-panel-badge">Trusted in-process</span>
+            </div>
+            <p class="tab-panel-desc">
+              <code>let%universal</code> preserves the ordinary OCaml binding so unit tests and internal callers invoke it directly with zero serialization overhead.
+            </p>
+            <div class="code-block">
+              <div class="code-header">
+                <span class="code-label"><span>Direct call</span><span class="code-lang">OCaml</span></span>
+              </div>
+<pre><code><span class="tok-kw">let</span> res = split { total = <span class="tok-num">100</span>; people = <span class="tok-num">3</span> }
+<span class="tok-cm">(* Ok { each = 33; remainder = 1 } *)</span></code></pre>
+            </div>
+          </div>
+
+          <!-- CLI -->
+          <div id="panel-cli" class="tab-panel" role="tabpanel" aria-labelledby="tab-cli" hidden>
+            <div class="tab-panel-head">
+              <h3 class="tab-panel-title">Typed CLI command without starting a server</h3>
+              <span class="tab-panel-badge">uf run &amp; uf call</span>
+            </div>
+            <p class="tab-panel-desc">
+              Record fields become typed flags automatically. Runs the compiled native binary locally while enforcing your token and <code>quote:read</code> scope.
+            </p>
+            <div class="code-block">
+              <div class="code-header">
+                <span class="code-label"><span>Terminal</span><span class="code-lang">sh</span></span>
+              </div>
+<pre><code><span class="tok-kw">export</span> UF_TOKEN=<span class="tok-str">"$(uf token sam)"</span>
+uf run split <span class="tok-flag">--total</span> <span class="tok-num">100</span> <span class="tok-flag">--people</span> <span class="tok-num">3</span>
+<span class="tok-cm"># {"each":33,"remainder":1}</span>
+
+<span class="tok-cm"># Or pipe JSON on stdin for scripts and sensitive inputs:</span>
+printf <span class="tok-str">'{"total":100,"people":3}\n'</span> | uf call split</code></pre>
+            </div>
+          </div>
+
+          <!-- HTTP -->
+          <div id="panel-http" class="tab-panel" role="tabpanel" aria-labelledby="tab-http" hidden>
+            <div class="tab-panel-head">
+              <h3 class="tab-panel-title">JSON HTTP endpoint + OpenAPI 3.1 playground</h3>
+              <span class="tab-panel-badge">POST /split &middot; :8787</span>
+            </div>
+            <p class="tab-panel-desc">
+              <code>uf serve</code> exposes every operation at <code>POST /&lt;operation_id&gt;</code>, serves interactive docs at <code>GET /docs</code>, and publishes caller-filtered OpenAPI 3.1 at <code>GET /openapi.json</code>.
+            </p>
+            <div class="code-block">
+              <div class="code-header">
+                <span class="code-label"><span>HTTP Request</span><span class="code-lang">sh</span></span>
+              </div>
+<pre><code>curl <span class="tok-flag">-sS</span> http://127.0.0.1:8787/split \
+  <span class="tok-flag">-H</span> <span class="tok-str">"Authorization: Bearer $UF_TOKEN"</span> \
+  <span class="tok-flag">-H</span> <span class="tok-str">"Content-Type: application/json"</span> \
+  <span class="tok-flag">-d</span> <span class="tok-str">'{"total":100,"people":3}'</span>
+<span class="tok-cm"># {"each":33,"remainder":1}</span></code></pre>
+            </div>
+          </div>
+
+          <!-- SSE -->
+          <div id="panel-sse" class="tab-panel" role="tabpanel" aria-labelledby="tab-sse" hidden>
+            <div class="tab-panel-head">
+              <h3 class="tab-panel-title">Server-Sent Events via content negotiation</h3>
+              <span class="tab-panel-badge">Accept: text/event-stream</span>
+            </div>
+            <p class="tab-panel-desc">
+              Mark a function <code>[@@execution Stream]</code> returning <code>'a Lwt_stream.t</code> (or <code>'a Seq.t</code>). Send <code>Accept: text/event-stream</code> for standard SSE frames, or omit it for <code>application/x-ndjson</code>.
+            </p>
+            <div class="code-block">
+              <div class="code-header">
+                <span class="code-label"><span>SSE Stream</span><span class="code-lang">sh</span></span>
+              </div>
+<pre><code>curl <span class="tok-flag">-sN</span> http://127.0.0.1:8787/installments \
+  <span class="tok-flag">-H</span> <span class="tok-str">"Authorization: Bearer $UF_TOKEN"</span> \
+  <span class="tok-flag">-H</span> <span class="tok-str">"Content-Type: application/json"</span> \
+  <span class="tok-flag">-H</span> <span class="tok-str">"Accept: text/event-stream"</span> \
+  <span class="tok-flag">-d</span> <span class="tok-str">'{"units":3,"price":4}'</span>
+<span class="tok-cm"># HTTP/1.1 200 OK | Content-Type: text/event-stream | Cache-Control: no-store</span>
+<span class="tok-cm"># data: {"index":1,"amount":4}</span>
+<span class="tok-cm">#</span>
+<span class="tok-cm"># data: {"index":2,"amount":4}</span></code></pre>
+            </div>
+          </div>
+
+          <!-- MCP -->
+          <div id="panel-mcp" class="tab-panel" role="tabpanel" aria-labelledby="tab-mcp" hidden>
+            <div class="tab-panel-head">
+              <h3 class="tab-panel-title">MCP Streamable HTTP &amp; Claude Desktop extension</h3>
+              <span class="tab-panel-badge">POST /mcp &middot; .uf/desktop.mcpb</span>
+            </div>
+            <p class="tab-panel-desc">
+              Agent clients connect to <code>http://127.0.0.1:8787/mcp</code> with the same scoped Bearer token. Tool listings and invocations honor scopes, live grants, and protocol profiles. Every <code>uf build</code> also writes <code>.uf/desktop.mcpb</code>.
+            </p>
+            <div class="code-block">
+              <div class="code-header">
+                <span class="code-label"><span>MCP tools/call</span><span class="code-lang">sh</span></span>
+              </div>
+<pre><code>curl <span class="tok-flag">-sS</span> http://127.0.0.1:8787/mcp \
+  <span class="tok-flag">-H</span> <span class="tok-str">"Authorization: Bearer $UF_TOKEN"</span> \
+  <span class="tok-flag">-H</span> <span class="tok-str">"Content-Type: application/json"</span> \
+  <span class="tok-flag">-H</span> <span class="tok-str">"Accept: application/json, text/event-stream"</span> \
+  <span class="tok-flag">-d</span> <span class="tok-str">'{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"split","arguments":{"total":100,"people":3}}}'</span>
+<span class="tok-cm"># structuredContent: {"each":33,"remainder":1}</span></code></pre>
+            </div>
+          </div>
+
+          <!-- gRPC -->
+          <div id="panel-grpc" class="tab-panel" role="tabpanel" aria-labelledby="tab-grpc" hidden>
+            <div class="tab-panel-head">
+              <h3 class="tab-panel-title">Generated protobuf contract &amp; typed gRPC RPC</h3>
+              <span class="tab-panel-badge">.uf/uf.proto &middot; :8788</span>
+            </div>
+            <p class="tab-panel-desc">
+              <code>uf serve --port P</code> binds gRPC on <code>P+1</code> (default <code>127.0.0.1:8788</code>) using the compiled <code>.uf/uf.proto</code> messages, typed error <code>oneof</code> outcomes, and Bearer token metadata.
+            </p>
+            <div class="code-block">
+              <div class="code-header">
+                <span class="code-label"><span>gRPC Unary Call</span><span class="code-lang">sh</span></span>
+              </div>
+<pre><code>grpcurl <span class="tok-flag">-plaintext</span> <span class="tok-flag">-proto</span> .uf/uf.proto \
+  <span class="tok-flag">-H</span> <span class="tok-str">"authorization: Bearer $UF_TOKEN"</span> \
+  <span class="tok-flag">-d</span> <span class="tok-str">'{"total":100,"people":3}'</span> \
+  127.0.0.1:8788 uf.v1.Functions/Split</code></pre>
+            </div>
+          </div>
+
+          <!-- HMAC Webhook -->
+          <div id="panel-webhook" class="tab-panel" role="tabpanel" aria-labelledby="tab-webhook" hidden>
+            <div class="tab-panel-head">
+              <h3 class="tab-panel-title">Constant-time HMAC-SHA256 inbound webhook</h3>
+              <span class="tab-panel-badge">[@@webhook (header, env)]</span>
+            </div>
+            <p class="tab-panel-desc">
+              Annotate an inbound handler with <code>[@@webhook ("X-Hub-Signature-256", "WEBHOOK_SECRET")]</code>. UF verifies the signature over the raw request body without a Bearer token and synthesizes a least-privilege actor (<code>webhook:receive_webhook</code>).
+            </p>
+            <div class="code-block">
+              <div class="code-header">
+                <span class="code-label"><span>Signed Webhook Delivery</span><span class="code-lang">sh</span></span>
+              </div>
+<pre><code>BODY=<span class="tok-str">'{"event_id":"evt-1","event_type":"push","source":"github","summary":"main updated"}'</span>
+SIG=<span class="tok-str">"sha256=$(printf '%s' "$BODY" | openssl dgst -sha256 -hmac "$WEBHOOK_SECRET" -hex | awk '{print $NF}')"</span>
+
+curl <span class="tok-flag">-sS</span> <span class="tok-flag">-X</span> POST http://127.0.0.1:8787/receive_webhook \
+  <span class="tok-flag">-H</span> <span class="tok-str">"Content-Type: application/json"</span> \
+  <span class="tok-flag">-H</span> <span class="tok-str">"X-Hub-Signature-256: $SIG"</span> \
+  <span class="tok-flag">-d</span> <span class="tok-str">"$BODY"</span>
+<span class="tok-cm"># {"event_id":"evt-1","status":"accepted","received_by":"webhook:receive_webhook"}</span></code></pre>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. Zero-Postgres Stateful Apps -->
+      <section id="stateful" class="doc-section">
+        <p class="section-kicker">02 &middot; Built-In Bitemporal State</p>
+        <h2>Zero-Postgres Stateful Apps (<code>"recollect": "local"</code>)</h2>
+        <p class="section-intro">
+          Most services should not require Docker Compose and PostgreSQL just to persist conversations, notes, or audit trails. Setting <code>"recollect": "local"</code> in <code>uf.json</code> embeds a project-local <a href="https://percolation-labs.github.io/ufs/">Recollect (UFS)</a> daemon under <code>.ufs/</code> with typed append-only logs, optimistic concurrency, and entity graphs.
+        </p>
+
+        <div class="callout">
+          <div class="callout-title">Automatic lifecycle via Unix socket lifeline</div>
+          When any UF command or server starts in a project with <code>"recollect": "local"</code>, UF spawns or attaches to <code>recollectd</code> storing data in <code>.ufs/data</code> and holds an open connection to <code>.ufs/lifeline</code>. When the last attached process exits (or crashes), the kernel closes the socket and <code>recollectd</code> flushes and shuts down cleanly &mdash; zero orphaned background processes.
+        </div>
+
+        <div class="tabs-card" data-tabs>
+          <div class="tablist" role="tablist" aria-label="Zero-Postgres stateful app workflow">
+            <button id="tab-st-scaffold" class="tab-btn" role="tab" aria-selected="true" aria-controls="panel-st-scaffold" tabindex="0">1. Scaffold &amp; Config</button>
+            <button id="tab-st-log" class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-st-log" tabindex="-1">2. Recollect.Log API</button>
+            <button id="tab-st-exec" class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-st-exec" tabindex="-1">3. uf exec &amp; CLI</button>
+          </div>
+
+          <div id="panel-st-scaffold" class="tab-panel" role="tabpanel" aria-labelledby="tab-st-scaffold">
+            <p class="tab-panel-desc">
+              Scaffold a working stateful chat and notes app with <code>uf init --conversations</code>. Point the exact same OCaml code at a shared remote Recollect cluster later by swapping one field in <code>uf.json</code> (and setting <code>UF_RECOLLECT_TOKEN</code> in the environment).
+            </p>
+            <div class="code-block">
+              <div class="code-header">
+                <span class="code-label"><span>Scaffold &amp; build</span><span class="code-lang">sh</span></span>
+              </div>
+<pre><code>uf init <span class="tok-flag">--conversations</span> chat
+cd chat
+uf build
+uf doctor   <span class="tok-cm"># verifies opam, Dune, protobuf, and recollectd resolution</span></code></pre>
+            </div>
+            <div class="code-block">
+              <div class="code-header">
+                <span class="code-label"><span>uf.json (local vs. remote)</span><span class="code-lang">json</span></span>
+              </div>
+<pre><code><span class="tok-cm">// Local zero-Postgres mode (.ufs/data, git-ignored automatically):</span>
+{ <span class="tok-str">"recollect"</span>: <span class="tok-str">"local"</span> }
+
+<span class="tok-cm">// Production shared server (credentials supplied via UF_RECOLLECT_TOKEN env var):</span>
+{
+  <span class="tok-str">"recollect"</span>: {
+    <span class="tok-str">"url"</span>: <span class="tok-str">"https://recollect.example.com"</span>,
+    <span class="tok-str">"namespace"</span>: <span class="tok-str">"chat-prod"</span>
+  }
+}</code></pre>
+            </div>
+          </div>
+
+          <div id="panel-st-log" class="tab-panel" role="tabpanel" aria-labelledby="tab-st-log" hidden>
+            <p class="tab-panel-desc">
+              Define typed logs directly in <code>functions.ml</code> with <code>Recollect.Log.define</code>, then read and write with <code>append</code>, <code>append_batch ~atomic:true</code>, <code>latest</code>, <code>after</code>, <code>before</code>, <code>keys</code>, and <code>graph</code>.
+            </p>
+            <div class="code-block">
+              <div class="code-header">
+                <span class="code-label"><span>examples/conversations/functions.ml</span><span class="code-lang">OCaml</span></span>
+              </div>
+<pre><code><span class="tok-kw">open</span> Lwt.Syntax
+
+<span class="tok-kw">type</span> <span class="tok-ty">message_payload</span> = { body : <span class="tok-ty">string</span> } <span class="tok-attr">[@@deriving yojson]</span>
+
+<span class="tok-kw">let</span> message_log =
+  Recollect.Log.define <span class="tok-flag">~name</span>:<span class="tok-str">"messages"</span> <span class="tok-flag">~version</span>:<span class="tok-num">1</span>
+    <span class="tok-flag">~encode</span>:message_payload_to_yojson
+    <span class="tok-flag">~decode</span>:message_payload_of_yojson ()
+
+<span class="tok-kw">let%universal</span> <span class="tok-fn">post_message</span> : <span class="tok-ty">post_message_input</span> -&gt; (<span class="tok-ty">posted_message</span>, <span class="tok-ty">string</span>) <span class="tok-ty">result</span> <span class="tok-ty">Lwt.t</span> =
+ <span class="tok-kw">fun</span> q -&gt;
+  <span class="tok-kw">let+</span> res = Recollect.Log.append message_log <span class="tok-flag">~key</span>:q.room { body = q.body } <span class="tok-kw">in</span>
+  <span class="tok-kw">match</span> res <span class="tok-kw">with</span>
+  | Ok r -&gt;
+      <span class="tok-kw">let</span> author = Option.value (Auth.subject ()) <span class="tok-flag">~default</span>:<span class="tok-str">"local"</span> <span class="tok-kw">in</span>
+      Ok { room = q.room; position = Int64.to_int r.rev; rev = Int64.to_int r.rev; author; body = q.body }
+  | Error (Recollect.Log.Conflict msg) -&gt; Error (<span class="tok-str">"conflict: "</span> ^ msg)
+  | Error (Recollect.Log.Failed msg) -&gt; Error msg
+<span class="tok-attr">[@@description</span> <span class="tok-str">"Post a message to a conversation room."</span><span class="tok-attr">]</span>
+<span class="tok-attr">[@@scope</span> <span class="tok-str">"conversations:write"</span><span class="tok-attr">]</span>
+
+<span class="tok-kw">let%universal</span> <span class="tok-fn">list_messages</span> : <span class="tok-ty">list_messages_input</span> -&gt; (<span class="tok-ty">messages_response</span>, <span class="tok-ty">string</span>) <span class="tok-ty">result</span> <span class="tok-ty">Lwt.t</span> =
+ <span class="tok-kw">fun</span> q -&gt;
+  <span class="tok-kw">let</span> position = Option.value q.after <span class="tok-flag">~default</span>:<span class="tok-num">0</span>
+  <span class="tok-kw">and</span> limit = Option.value q.limit <span class="tok-flag">~default</span>:<span class="tok-num">50</span> <span class="tok-kw">in</span>
+  <span class="tok-kw">let+</span> res = Recollect.Log.after message_log <span class="tok-flag">~key</span>:q.room <span class="tok-flag">~position</span> <span class="tok-flag">~limit</span> <span class="tok-kw">in</span>
+  Result.map (format_entries q.room) res
+<span class="tok-attr">[@@scope</span> <span class="tok-str">"conversations:read"</span><span class="tok-attr">]</span></code></pre>
+            </div>
+          </div>
+
+          <div id="panel-st-exec" class="tab-panel" role="tabpanel" aria-labelledby="tab-st-exec" hidden>
+            <p class="tab-panel-desc">
+              Run scripts or smoke tests against a managed local Recollect and UF server with <code>uf exec --serve</code>, seed bitemporal events with <code>uf recollect apply</code>, and inspect entity relationships with <code>uf recollect graph</code>.
+            </p>
+            <div class="code-block">
+              <div class="code-header">
+                <span class="code-label"><span>Managed subprocesses &amp; Recollect CLI</span><span class="code-lang">sh</span></span>
+              </div>
+<pre><code><span class="tok-cm"># Auto-start .ufs/ + uf serve, inject UF_URL, UF_TOKEN, UF_RECOLLECT_*, then tear down cleanly:</span>
+uf exec <span class="tok-flag">--serve</span> -- ./scripts/smoke.sh
+
+<span class="tok-cm"># Apply JSON events (single object, array, or {"events":[...]}) from a file or stdin:</span>
+uf recollect apply events.json
+cat events.json | uf recollect apply -
+
+<span class="tok-cm"># Traverse bitemporal entity graphs directly from the CLI:</span>
+uf recollect graph sensor.temp machine-4 <span class="tok-flag">--direction</span> both <span class="tok-flag">--depth</span> <span class="tok-num">2</span>
+<span class="tok-cm"># Optional bitemporal coordinates: --valid-at MS --known-at LSN</span></code></pre>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. Async Streaming, Webhooks & Production Ops -->
+      <section id="streaming-webhooks" class="doc-section">
+        <p class="section-kicker">03 &middot; Real-Time Streams, Webhooks &amp; Ops</p>
+        <h2>Async Streaming, HMAC Webhooks &amp; Production Ops</h2>
+        <p class="section-intro">
+          Stream incremental tokens or events natively over SSE, verify external webhook providers without Bearer tokens, and deploy straight behind a load balancer or browser app with built-in health probes and CORS allowlists.
+        </p>
+
+        <div class="tabs-card" data-tabs>
+          <div class="tablist" role="tablist" aria-label="Streaming and webhooks patterns">
+            <button id="tab-sw-stream" class="tab-btn" role="tab" aria-selected="true" aria-controls="panel-sw-stream" tabindex="0">Async SSE Streams</button>
+            <button id="tab-sw-hook" class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-sw-hook" tabindex="-1">HMAC Webhooks &amp; CAS Dedup</button>
+          </div>
+
+          <div id="panel-sw-stream" class="tab-panel" role="tabpanel" aria-labelledby="tab-sw-stream">
+            <div class="tab-panel-head">
+              <h3 class="tab-panel-title"><code>[@@execution Stream]</code> with <code>Lwt_stream.t</code></h3>
+              <span class="tab-panel-badge">SSE or NDJSON</span>
+            </div>
+            <p class="tab-panel-desc">
+              Return an <code>'a Lwt_stream.t</code> (or synchronous <code>'a Seq.t</code>) from an async handler. UF flushes each item as it arrives: <code>data: &lt;json&gt;\n\n</code> with <code>Content-Type: text/event-stream</code> when the client sends <code>Accept: text/event-stream</code>, or <code>application/x-ndjson</code> by default.
+            </p>
+            <div class="code-block">
+              <div class="code-header">
+                <span class="code-label"><span>Async Lwt_stream handler</span><span class="code-lang">OCaml</span></span>
+              </div>
+<pre><code><span class="tok-kw">type</span> <span class="tok-ty">chat_request</span> = { prompt : <span class="tok-ty">string</span> }
+<span class="tok-kw">type</span> <span class="tok-ty">chat_chunk</span> = { kind : <span class="tok-ty">string</span>; delta : <span class="tok-ty">string</span> }
+
+<span class="tok-kw">let%universal</span> <span class="tok-fn">stream_reply</span> : <span class="tok-ty">chat_request</span> -&gt; (<span class="tok-ty">chat_chunk</span> <span class="tok-ty">Lwt_stream.t</span>, <span class="tok-ty">string</span>) <span class="tok-ty">result</span> <span class="tok-ty">Lwt.t</span> =
+ <span class="tok-kw">fun</span> q -&gt;
+  <span class="tok-kw">let</span> stream, push = Lwt_stream.create () <span class="tok-kw">in</span>
+  Lwt.async (<span class="tok-kw">fun</span> () -&gt;
+      <span class="tok-kw">let</span>* () = emit_tokens q.prompt push <span class="tok-kw">in</span>
+      push None;
+      Lwt.return_unit);
+  Lwt.return (Ok stream)
+<span class="tok-attr">[@@description</span> <span class="tok-str">"Stream incremental response chunks over SSE or NDJSON."</span><span class="tok-attr">]</span>
+<span class="tok-attr">[@@scope</span> <span class="tok-str">"chat:stream"</span><span class="tok-attr">]</span>
+<span class="tok-attr">[@@execution</span> Stream<span class="tok-attr">]</span></code></pre>
+            </div>
+          </div>
+
+          <div id="panel-sw-hook" class="tab-panel" role="tabpanel" aria-labelledby="tab-sw-hook" hidden>
+            <div class="tab-panel-head">
+              <h3 class="tab-panel-title">Inbound &amp; outbound webhooks with idempotent CAS</h3>
+              <span class="tab-panel-badge">uf init --webhooks hooks</span>
+            </div>
+            <p class="tab-panel-desc">
+              <code>[@@webhook ("X-Hub-Signature-256", "WEBHOOK_SECRET")]</code> authenticates raw HTTP payloads in constant time and injects a scoped actor (<code>webhook:receive_webhook</code>). Pairing it with <code>Recollect.Log.append ~expected_rev:0L</code> deduplicates provider retries atomically.
+            </p>
+            <div class="code-block">
+              <div class="code-header">
+                <span class="code-label"><span>examples/webhooks/functions.ml</span><span class="code-lang">OCaml</span></span>
+              </div>
+<pre><code><span class="tok-kw">let%universal</span> <span class="tok-fn">receive_webhook</span> : <span class="tok-ty">inbound_event</span> -&gt; (<span class="tok-ty">inbound_ack</span>, <span class="tok-ty">string</span>) <span class="tok-ty">result</span> <span class="tok-ty">Lwt.t</span> =
+ <span class="tok-kw">fun</span> q -&gt;
+  <span class="tok-kw">let</span> actor = Option.value (Auth.subject ()) <span class="tok-flag">~default</span>:<span class="tok-str">"local"</span> <span class="tok-kw">in</span>
+  <span class="tok-kw">let+</span> res =
+    Recollect.Log.append inbound_log <span class="tok-flag">~key</span>:q.event_id <span class="tok-flag">~expected_rev</span>:<span class="tok-num">0L</span>
+      { event_type = q.event_type; source = q.source; summary = q.summary }
+  <span class="tok-kw">in</span>
+  <span class="tok-kw">match</span> res <span class="tok-kw">with</span>
+  | Ok _ -&gt; Ok { event_id = q.event_id; status = <span class="tok-str">"accepted"</span>; received_by = actor }
+  | Error (Recollect.Log.Conflict _) -&gt;
+      Ok { event_id = q.event_id; status = <span class="tok-str">"duplicate"</span>; received_by = actor }
+  | Error (Recollect.Log.Failed msg) -&gt; Error msg
+<span class="tok-attr">[@@description</span> <span class="tok-str">"Receive an HMAC-SHA256 signed inbound webhook and deduplicate via Recollect CAS."</span><span class="tok-attr">]</span>
+<span class="tok-attr">[@@scope</span> <span class="tok-str">"webhooks:receive"</span><span class="tok-attr">]</span>
+<span class="tok-attr">[@@webhook</span> (<span class="tok-str">"X-Hub-Signature-256"</span>, <span class="tok-str">"WEBHOOK_SECRET"</span>)<span class="tok-attr">]</span></code></pre>
+            </div>
+          </div>
+        </div>
+
+        <h3>Built-in Production Ops Controls</h3>
+        <div class="card-grid cols-3">
+          <div class="card">
+            <span class="card-tag">Liveness Probe</span>
+            <h4><code>GET /health</code></h4>
+            <p>Unauthenticated probe on every UF server returning <code>200 OK</code> with <code>{"status":"ok","build":"..."}</code> for containers, Kubernetes, and local readiness checks.</p>
+          </div>
+          <div class="card">
+            <span class="card-tag">Network Binding</span>
+            <h4><code>UF_HOST</code></h4>
+            <p>Defaults safely to <code>127.0.0.1</code> for local development. Set <code>UF_HOST=0.0.0.0</code> to bind beyond loopback in containers or private networks.</p>
+          </div>
+          <div class="card">
+            <span class="card-tag">Browser Security</span>
+            <h4><code>UF_CORS_ORIGINS</code></h4>
+            <p>Comma-separated list of trusted browser origins allowed alongside loopback. Handles <code>OPTIONS</code> preflight (<code>204</code>) and rejects unknown origins with <code>403</code>.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. Wrap Any OCaml Library -->
+      <section id="libraries" class="doc-section">
+        <p class="section-kicker">04 &middot; Domain-Agnostic Extensibility</p>
+        <h2>Wrap Any OCaml Library (<code>"libraries"</code> in <code>uf.json</code>)</h2>
+        <p class="section-intro">
+          UF stays 100% domain-agnostic &mdash; it owns transport, schemas, auth, execution, and Recollect wiring, never domain logic. List any installed opam or Dune libraries under <code>"libraries"</code> in <code>uf.json</code> to wrap them directly from <code>functions.ml</code>.
+        </p>
+
+        <div class="code-block">
+          <div class="code-header">
+            <span class="code-label"><span>uf.json &mdash; Linking UFD into one UF process</span><span class="code-lang">json</span></span>
+          </div>
+<pre><code>{
+  <span class="tok-str">"recollect"</span>: <span class="tok-str">"local"</span>,
+  <span class="tok-str">"libraries"</span>: [<span class="tok-str">"ufd"</span>, <span class="tok-str">"ufd.chat"</span>, <span class="tok-str">"ufd.providers"</span>]
+}</code></pre>
+        </div>
+
+        <p class="section-intro">
+          With those three libraries linked, a single UF binary can expose <a href="https://percolation-labs.github.io/ufd/">UFD (Universal Function Decisions)</a> agents, structured decision models, and AG-UI SSE streams alongside your own typed functions &mdash; sharing the same Bearer/OIDC auth, <code>.ufs/</code> bitemporal memory, OpenAPI playground, and MCP endpoint.
+        </p>
+
+        <div class="callout">
+          <div class="callout-title">Explore UFD for Agents &amp; Decision Models</div>
+          Need typed LLM providers, multi-turn chat orchestration, tool-calling loops, or AG-UI Server-Sent Events on top of UF? Head over to the <a href="https://percolation-labs.github.io/ufd/">UFD documentation &rarr;</a>
+        </div>
+      </section>
+
+      <!-- 6. Architecture SVG Diagram -->
+      <section id="architecture" class="doc-section">
+        <p class="section-kicker">05 &middot; System Boundary</p>
+        <h2>Three-Layer Stack Architecture</h2>
+        <p class="section-intro">
+          Each layer in the Percolation Labs stack has a sharp, composable responsibility boundary. UF owns protocols, auth, contracts, and execution; UFS owns bitemporal storage and entity graphs; UFD and your OCaml libraries own domain logic.
+        </p>
+
+        <div class="diagram-card">
+          <svg class="arch-svg" viewBox="0 0 820 440" role="img" aria-labelledby="arch-title arch-desc">
+            <title id="arch-title">Percolation Labs 3-Layer Stack Architecture</title>
+            <desc id="arch-desc">Layer 1: UF Universal Functions handling CLI, HTTP, SSE, MCP, gRPC, Webhooks, Auth, and Execution. Layer 2: UFS Recollect bitemporal storage and entity graphs. Layer 3: UFD, custom OCaml libraries, and optional Postgres or Kuzu projections.</desc>
+
+            <defs>
+              <marker id="arrow-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="var(--accent)"/>
+              </marker>
+              <marker id="arrow-muted" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="var(--muted)"/>
+              </marker>
+            </defs>
+
+            <!-- Callers Row -->
+            <g>
+              <rect x="24" y="14" width="118" height="36" rx="7" fill="var(--surface-2)" stroke="var(--border)"/>
+              <text x="83" y="36" text-anchor="middle" fill="var(--ink)" font-size="12" font-weight="600" class="svg-mono">CLI / OCaml</text>
+
+              <rect x="156" y="14" width="118" height="36" rx="7" fill="var(--surface-2)" stroke="var(--border)"/>
+              <text x="215" y="36" text-anchor="middle" fill="var(--ink)" font-size="12" font-weight="600" class="svg-mono">HTTP / SSE</text>
+
+              <rect x="288" y="14" width="118" height="36" rx="7" fill="var(--surface-2)" stroke="var(--border)"/>
+              <text x="347" y="36" text-anchor="middle" fill="var(--ink)" font-size="12" font-weight="600" class="svg-mono">MCP Agents</text>
+
+              <rect x="420" y="14" width="118" height="36" rx="7" fill="var(--surface-2)" stroke="var(--border)"/>
+              <text x="479" y="36" text-anchor="middle" fill="var(--ink)" font-size="12" font-weight="600" class="svg-mono">gRPC Clients</text>
+
+              <rect x="552" y="14" width="124" height="36" rx="7" fill="var(--surface-2)" stroke="var(--border)"/>
+              <text x="614" y="36" text-anchor="middle" fill="var(--ink)" font-size="12" font-weight="600" class="svg-mono">Webhooks</text>
+
+              <rect x="690" y="14" width="106" height="36" rx="7" fill="var(--surface-2)" stroke="var(--border)"/>
+              <text x="743" y="36" text-anchor="middle" fill="var(--ink)" font-size="12" font-weight="600" class="svg-mono">/health</text>
+            </g>
+
+            <!-- Connectors: Callers -> UF -->
+            <g stroke="var(--accent)" stroke-width="1.5" fill="none" marker-end="url(#arrow-blue)">
+              <line x1="83" y1="50" x2="83" y2="76"/>
+              <line x1="215" y1="50" x2="215" y2="76"/>
+              <line x1="347" y1="50" x2="347" y2="76"/>
+              <line x1="479" y1="50" x2="479" y2="76"/>
+              <line x1="614" y1="50" x2="614" y2="76"/>
+              <line x1="743" y1="50" x2="743" y2="76"/>
+            </g>
+
+            <!-- LAYER 1: UF (Highlighted Boundary) -->
+            <g>
+              <rect x="24" y="82" width="772" height="126" rx="12" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="2"/>
+              <rect x="40" y="96" width="196" height="22" rx="11" fill="var(--accent)"/>
+              <text x="138" y="111" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="700" class="svg-mono">LAYER 1 &middot; UF (THIS REPO)</text>
+              <text x="780" y="111" text-anchor="end" fill="var(--accent-ink)" font-size="11.5" font-weight="600">Domain-Agnostic Runtime &amp; Surface Compiler</text>
+
+              <!-- 3 inner UF pillars -->
+              <rect x="40" y="130" width="234" height="62" rx="8" fill="var(--surface)" stroke="var(--border)"/>
+              <text x="54" y="151" fill="var(--ink)" font-size="13" font-weight="700">Protocols &amp; Contracts</text>
+              <text x="54" y="169" fill="var(--muted)" font-size="11.5">OpenAPI 3.1, uf.proto, MCPB,</text>
+              <text x="54" y="183" fill="var(--muted)" font-size="11.5">SSE/NDJSON, uf diff &amp; uf check</text>
+
+              <rect x="292" y="130" width="234" height="62" rx="8" fill="var(--surface)" stroke="var(--border)"/>
+              <text x="306" y="151" fill="var(--ink)" font-size="13" font-weight="700">Auth, Policy &amp; Ops</text>
+              <text x="306" y="169" fill="var(--muted)" font-size="11.5">Bearer / OIDC, scopes &amp; grants,</text>
+              <text x="306" y="183" fill="var(--muted)" font-size="11.5">HMAC-SHA256, CORS, OTEL</text>
+
+              <rect x="544" y="130" width="236" height="62" rx="8" fill="var(--surface)" stroke="var(--border)"/>
+              <text x="558" y="151" fill="var(--ink)" font-size="13" font-weight="700">Execution &amp; Workflows</text>
+              <text x="558" y="169" fill="var(--muted)" font-size="11.5">Sync, Lwt.t, Lwt_stream.t,</text>
+              <text x="558" y="183" fill="var(--muted)" font-size="11.5">Durable jobs, let%workflow, topics</text>
+            </g>
+
+            <!-- Connectors: UF -> Layer 2 & Layer 3 -->
+            <g stroke="var(--muted)" stroke-width="1.5" fill="none">
+              <line x1="250" y1="208" x2="250" y2="246" marker-end="url(#arrow-muted)"/>
+              <text x="260" y="232" fill="var(--muted)" font-size="11" class="svg-mono">Recollect.Log / .record / .ufs/lifeline</text>
+
+              <line x1="600" y1="208" x2="600" y2="246" marker-end="url(#arrow-muted)"/>
+              <text x="610" y="232" fill="var(--muted)" font-size="11" class="svg-mono">uf.json "libraries"</text>
+            </g>
+
+            <!-- LAYER 2: UFS (Left) + LAYER 3: UFD / Apps (Right) -->
+            <g>
+              <!-- UFS Box -->
+              <rect x="24" y="252" width="376" height="92" rx="11" fill="var(--ufs-soft)" stroke="var(--ufs-accent)" stroke-width="1.6"/>
+              <text x="42" y="275" fill="var(--ufs-accent)" font-size="11" font-weight="700" class="svg-mono">LAYER 2 &middot; UFS (RECOLLECT STORAGE)</text>
+              <text x="42" y="297" fill="var(--ink)" font-size="13" font-weight="700">Bitemporal Logs, CAS &amp; Entity Graphs</text>
+              <text x="42" y="316" fill="var(--muted)" font-size="11.5">Append-only history, expected_rev concurrency,</text>
+              <text x="42" y="331" fill="var(--muted)" font-size="11.5">/v1/reconstruct, /v1/graph &mdash; local .ufs/ or remote</text>
+
+              <!-- UFD / Apps Box -->
+              <rect x="420" y="252" width="376" height="92" rx="11" fill="var(--ufd-soft)" stroke="var(--ufd-accent)" stroke-width="1.6"/>
+              <text x="438" y="275" fill="var(--ufd-accent)" font-size="11" font-weight="700" class="svg-mono">LAYER 3 &middot; UFD &amp; DOMAIN LIBRARIES</text>
+              <text x="438" y="297" fill="var(--ink)" font-size="13" font-weight="700">Agents, Decisions &amp; Your OCaml Code</text>
+              <text x="438" y="316" fill="var(--muted)" font-size="11.5">ufd, ufd.chat, ufd.providers, AG-UI SSE streams,</text>
+              <text x="438" y="331" fill="var(--muted)" font-size="11.5">business rules &mdash; linked directly in one UF binary</text>
+            </g>
+
+            <!-- Optional Projections Strip -->
+            <g stroke="var(--muted)" stroke-width="1.2" stroke-dasharray="4 3" fill="none">
+              <line x1="212" y1="344" x2="212" y2="372" marker-end="url(#arrow-muted)"/>
+              <line x1="608" y1="344" x2="608" y2="372" marker-end="url(#arrow-muted)"/>
+            </g>
+
+            <g>
+              <rect x="24" y="378" width="772" height="46" rx="9" fill="var(--surface-2)" stroke="var(--border)" stroke-dasharray="5 4"/>
+              <text x="42" y="405" fill="var(--muted)" font-size="11.5" font-weight="600" class="svg-mono">OPTIONAL PROJECTIONS &amp; BACKENDS:</text>
+              <text x="308" y="405" fill="var(--ink)" font-size="12">PostgreSQL (durable queues, live grants, PostgREST) &nbsp;&middot;&nbsp; Kuzu Graph Projections &nbsp;&middot;&nbsp; OIDC / OTLP</text>
+            </g>
+          </svg>
+          <p class="diagram-caption">
+            UF stays strictly at Layer 1: transport surfaces, auth policies, and execution guarantees. Storage lives in <a href="https://percolation-labs.github.io/ufs/">UFS</a>; agent and domain logic live in <a href="https://percolation-labs.github.io/ufd/">UFD</a> or your own OCaml libraries.
+          </p>
+        </div>
+      </section>
+
+      <!-- 7. BotBoard & Surface Schematic -->
+      <section id="botboard" class="doc-section">
+        <p class="section-kicker">06 &middot; BotBoard Artifacts</p>
+        <h2>BotBoard &amp; Surface Schematic</h2>
+        <p class="section-intro">
+          UF is built with <strong>surface engineering</strong> coordinated on <a href="https://github.com/Percolation-Labs/BotBoard" target="_blank" rel="noopener noreferrer">BotBoard</a>. Public architectural schematics and optional board snapshots live under <code>docs/botboard/</code> and render directly here &mdash; while private board messages stay strictly off the public site.
+        </p>
+
+        <div class="tabs-card" data-tabs>
+          <div class="tablist" role="tablist" aria-label="BotBoard artifact viewer">
+            <button id="tab-bb-schematic" class="tab-btn" role="tab" aria-selected="true" aria-controls="panel-bb-schematic" tabindex="0">Surface Schematic</button>
+            <button id="tab-bb-snapshot" class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-bb-snapshot" tabindex="-1">Board Snapshot Slot</button>
+          </div>
+
+          <!-- Tab 1: Surface Schematic -->
+          <div id="panel-bb-schematic" class="tab-panel" role="tabpanel" aria-labelledby="tab-bb-schematic">
+            <div class="bb-toolbar">
+              <div class="bb-toolbar-meta">
+                <span id="bb-schematic-source" class="bb-pill is-accent">docs/botboard/schematic.json</span>
+                <span id="bb-schematic-stats" class="bb-pill">Derived from .botboard/project.json</span>
+              </div>
+              <button id="bb-reset-selection" class="bb-reset-btn" type="button" hidden>Reset selection</button>
+            </div>
+
+            <div id="bb-schematic-canvas" class="bb-canvas" aria-live="polite">
+              <p class="tab-panel-desc" style="margin:0;">Loading surface schematic&hellip;</p>
+            </div>
+
+            <div id="bb-schematic-legend" class="bb-legend">
+              <span class="bb-legend-item"><span class="bb-swatch"></span>Core UF module</span>
+              <span class="bb-legend-item"><span class="bb-swatch is-surface"></span>UF surface boundary</span>
+              <span class="bb-legend-item"><span class="bb-swatch is-external"></span>Ecosystem neighbor (UFS / UFD)</span>
+              <span class="bb-legend-item">Click any module to inspect its contract &amp; crossings</span>
+            </div>
+
+            <div id="bb-inspector" class="bb-inspector" aria-live="polite">
+              <div class="bb-inspector-head">
+                <h3 class="bb-inspector-title">Select a module above to inspect its surface boundary</h3>
+                <span class="bb-pill">finish_policy: verified</span>
+              </div>
+              <p class="bb-inspector-desc" style="margin-bottom:0;">
+                Clicking a node highlights its directed surface crossings, key files from <code>.botboard/project.json</code>, and public contract. Drop a custom <code>docs/botboard/schematic.svg</code> into the repo at any time to replace the generated diagram automatically.
+              </p>
+            </div>
+          </div>
+
+          <!-- Tab 2: Board Snapshot Slot -->
+          <div id="panel-bb-snapshot" class="tab-panel" role="tabpanel" aria-labelledby="tab-bb-snapshot" hidden>
+            <div id="bb-snapshot-slot" aria-live="polite">
+              <div class="bb-drop-card">
+                <h4>Ready for a public BotBoard snapshot (<code>docs/botboard/board.html</code>)</h4>
+                <p>
+                  No static board export is committed yet (private <code>bb</code> messages are intentionally excluded). Export a sanitized snapshot to <code>docs/botboard/board.html</code> and this slot will automatically render it in a sandboxed viewer with a full-screen link.
+                </p>
+                <div class="code-block">
+                  <div class="code-header">
+                    <span class="code-label"><span>Inspect or export a BotBoard snapshot</span><span class="code-lang">sh</span></span>
+                  </div>
+<pre><code>git fetch origin botboard:refs/heads/botboard
+bb board status
+bb board export docs/botboard/board.html</code></pre>
+                </div>
+                <div class="bb-drop-actions">
+                  <a class="btn btn-secondary" href="https://github.com/Percolation-Labs/BotBoard" target="_blank" rel="noopener noreferrer">Learn about BotBoard &rarr;</a>
+                  <a class="btn btn-secondary" href="https://github.com/Percolation-Labs/uf/blob/main/AGENTS.md" target="_blank" rel="noopener noreferrer">UF AGENTS.md Workflow</a>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 8. Contracts, Durable Workflows & Guides -->
+      <section id="guides" class="doc-section">
+        <p class="section-kicker">07 &middot; Deep-Dive Documentation</p>
+        <h2>Contracts, Durable Workflows &amp; Guides</h2>
+        <p class="section-intro">
+          UF supports <strong>surface engineering</strong>: agree on inputs, typed errors, access rules, and execution semantics before building callers. Use <code>uf diff</code> to inspect contract changes, <code>uf check</code> to replay shared examples across transports, <code>let%workflow</code> to compose durable parallel graphs, and <code>let%stream</code> for pure topic pipelines.
+        </p>
+
+        <div class="table-wrap">
+          <table class="doc-table">
+            <thead>
+              <tr>
+                <th>Declaration</th>
+                <th>Behavior &amp; Surface Contract</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>let%universal</code></td>
+                <td>Sync or <code>Lwt.t</code> operation published across CLI, HTTP, MCP, and gRPC.</td>
+              </tr>
+              <tr>
+                <td><code>[@@execution Stream]</code></td>
+                <td><code>Seq.t</code> or <code>Lwt_stream.t</code> streamed over HTTP SSE (<code>Accept: text/event-stream</code>) or NDJSON.</td>
+              </tr>
+              <tr>
+                <td><code>[@@execution Durable]</code></td>
+                <td>Persisted worker execution with idempotency keys, retries, HTTP <code>202</code> + <code>Location</code> resume, and typed MCP outcomes.</td>
+              </tr>
+              <tr>
+                <td><code>let%workflow</code></td>
+                <td>Typed OCaml workflow DAG (<code>let* ... and* ...</code>, <code>Workflow.map</code>, <code>Workflow.recover</code>) with durable checkpoints.</td>
+              </tr>
+              <tr>
+                <td><code>let%stream</code></td>
+                <td>Pure typed <code>Event_stream</code> topic pipelines previewable locally via <code>uf preview</code>.</td>
+              </tr>
+              <tr>
+                <td><code>Policy.protocols</code></td>
+                <td>Restrict operations to explicit protocol profiles (e.g., <code>[Http; Grpc]</code> vs. <code>[Http; Mcp; Grpc]</code>).</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="card-grid">
+          <a class="card card-link" href="https://github.com/Percolation-Labs/uf/blob/main/docs/usage.md" target="_blank" rel="noopener noreferrer">
+            <span class="card-tag">docs/usage.md</span>
+            <h4>CLI, Serving &amp; Claude Desktop</h4>
+            <p>Install via Homebrew or source, run <code>uf doctor</code>, serve HTTP/MCP/gRPC, and install <code>.uf/desktop.mcpb</code>.</p>
+            <span class="card-arrow">Read guide &rarr;</span>
+          </a>
+
+          <a class="card card-link" href="https://github.com/Percolation-Labs/uf/blob/main/docs/contracts.md" target="_blank" rel="noopener noreferrer">
+            <span class="card-tag">docs/contracts.md</span>
+            <h4>Contracts &amp; Surface Engineering</h4>
+            <p>Model typed domain errors, detect wire breaks with <code>uf diff</code>, and verify parity with <code>uf check</code>.</p>
+            <span class="card-arrow">Read guide &rarr;</span>
+          </a>
+
+          <a class="card card-link" href="https://github.com/Percolation-Labs/uf/blob/main/docs/access.md" target="_blank" rel="noopener noreferrer">
+            <span class="card-tag">docs/access.md</span>
+            <h4>Access, Protocol Profiles &amp; OIDC</h4>
+            <p>Configure scopes, live grants, resource limits, anonymous discovery, and external OIDC issuers.</p>
+            <span class="card-arrow">Read guide &rarr;</span>
+          </a>
+
+          <a class="card card-link" href="https://github.com/Percolation-Labs/uf/blob/main/docs/execution.md" target="_blank" rel="noopener noreferrer">
+            <span class="card-tag">docs/execution.md</span>
+            <h4>Durable Jobs &amp; Workflows</h4>
+            <p>Submit once across transports, approve runs, recover crashed workers, and compose <code>let%workflow</code> DAGs.</p>
+            <span class="card-arrow">Read guide &rarr;</span>
+          </a>
+
+          <a class="card card-link" href="https://github.com/Percolation-Labs/uf/blob/main/docs/events.md" target="_blank" rel="noopener noreferrer">
+            <span class="card-tag">docs/events.md</span>
+            <h4>Typed Topics &amp; Pure Pipelines</h4>
+            <p>Publish to versioned topics, run server consumer pools, and build atomic <code>let%stream</code> pipelines.</p>
+            <span class="card-arrow">Read guide &rarr;</span>
+          </a>
+
+          <a class="card card-link" href="https://github.com/Percolation-Labs/uf/blob/main/docs/recollect.md" target="_blank" rel="noopener noreferrer">
+            <span class="card-tag">docs/recollect.md</span>
+            <h4>Recollect Logs &amp; Topic Deliveries</h4>
+            <p>Use local <code>.ufs/</code> logs, <code>uf exec</code>, <code>uf recollect graph</code>, and durable <code>Recollect.record</code> sinks.</p>
+            <span class="card-arrow">Read guide &rarr;</span>
+          </a>
+
+          <a class="card card-link" href="https://github.com/Percolation-Labs/uf/blob/main/docs/postgrest.md" target="_blank" rel="noopener noreferrer">
+            <span class="card-tag">docs/postgrest.md</span>
+            <h4>PostgreSQL via PostgREST</h4>
+            <p>Mount existing PostgreSQL RPCs alongside OCaml functions with unified auth, OpenAPI, and MCP exposure.</p>
+            <span class="card-arrow">Read guide &rarr;</span>
+          </a>
+
+          <a class="card card-link" href="https://github.com/Percolation-Labs/uf/blob/main/docs/telemetry.md" target="_blank" rel="noopener noreferrer">
+            <span class="card-tag">docs/telemetry.md</span>
+            <h4>OpenTelemetry &amp; Worker Queues</h4>
+            <p>Propagate W3C <code>traceparent</code> across HTTP/MCP/gRPC and route durable jobs with <code>[@@queue "..."]</code>.</p>
+            <span class="card-arrow">Read guide &rarr;</span>
+          </a>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Footer -->
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <span>Percolation Labs &middot; Universal Functions (UF) &middot; MIT License</span>
+      <div class="footer-links">
+        <a href="https://percolation-labs.github.io/uf/">UF</a>
+        <a href="https://percolation-labs.github.io/ufs/">UFS (Recollect)</a>
+        <a href="https://percolation-labs.github.io/ufd/">UFD</a>
+        <a href="https://github.com/Percolation-Labs/uf" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a href="https://github.com/Percolation-Labs/BotBoard" target="_blank" rel="noopener noreferrer">BotBoard</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="site.js" defer></script>
+</body>
+</html>
