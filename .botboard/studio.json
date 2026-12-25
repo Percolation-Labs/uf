@@ -1,0 +1,342 @@
+{
+  "format": 1,
+  "checks": {
+    "contracts": {
+      "argv": ["./test/run", "contracts"],
+      "clock": "push",
+      "kind": "contract",
+      "timeout_seconds": 240,
+      "summary": "Cold build, CLI collisions, protobuf compatibility/tombstones, permissions & diagnostics"
+    },
+    "policies": {
+      "argv": ["./test/run", "policies"],
+      "clock": "push",
+      "kind": "contract",
+      "timeout_seconds": 240,
+      "summary": "Cumulative scopes, shared pools, stream/timeout slots, invalid overrides & policy drift"
+    },
+    "oidc": {
+      "argv": ["./test/run", "oidc"],
+      "clock": "push",
+      "kind": "contract",
+      "timeout_seconds": 240,
+      "summary": "Real signed OIDC access tokens, claim validation, key rotation & trusted metadata"
+    },
+    "limits": {
+      "argv": ["./test/run", "limits"],
+      "clock": "push",
+      "kind": "contract",
+      "timeout_seconds": 240,
+      "summary": "Malformed input, fixed/chunked body bounds, redaction, admission, timeout & recovery"
+    },
+    "grpc": {
+      "argv": ["./test/run", "grpc"],
+      "clock": "push",
+      "kind": "contract",
+      "timeout_seconds": 240,
+      "summary": "Encoded/decoded gRPC wire limits, shared pool, request admission & recovery"
+    },
+    "webhooks": {
+      "argv": ["./test/run", "webhooks"],
+      "clock": "push",
+      "kind": "contract",
+      "timeout_seconds": 240,
+      "summary": "Constant-time HMAC-SHA256 verification, actor synthesis, /health & CORS"
+    },
+    "local-libs": {
+      "argv": ["./test/run", "local_libs"],
+      "clock": "push",
+      "kind": "contract",
+      "timeout_seconds": 240,
+      "summary": "Multi-file UF projects and local_libraries Dune linking"
+    },
+    "recollect-local": {
+      "argv": ["./test/run", "recollect_local"],
+      "clock": "trunk",
+      "auto": false,
+      "kind": "integration",
+      "timeout_seconds": 240,
+      "summary": "Local .ufs/ lifeline lifecycle, Recollect.Log CAS/bitemporal API & uf exec (requires recollectd)"
+    },
+    "recollect-graph": {
+      "argv": ["./test/run", "recollect_graph"],
+      "clock": "trunk",
+      "auto": false,
+      "kind": "integration",
+      "timeout_seconds": 240,
+      "summary": "Entity apply/graph traversal & ref edges via uf recollect (requires recollectd)"
+    },
+    "execution": {
+      "argv": ["./test/run", "execution"],
+      "clock": "full",
+      "auto": false,
+      "kind": "integration",
+      "timeout_seconds": 300,
+      "summary": "Compiled OCaml consumer, CLI/HTTP/MCP/gRPC parity, idempotency race & durable leases (Docker)"
+    },
+    "visibility": {
+      "argv": ["./test/run", "visibility"],
+      "clock": "full",
+      "auto": false,
+      "kind": "integration",
+      "timeout_seconds": 300,
+      "summary": "Protocol profiles, per-user Postgres grants, anonymous discovery & revocation (Docker)"
+    },
+    "workflows": {
+      "argv": ["./test/run", "workflows"],
+      "clock": "full",
+      "auto": false,
+      "kind": "integration",
+      "timeout_seconds": 300,
+      "summary": "Typed DAG composition, ordered fan-in, bounded maps & distributed workers (Docker)"
+    },
+    "events": {
+      "argv": ["./test/run", "events"],
+      "clock": "full",
+      "auto": false,
+      "kind": "integration",
+      "timeout_seconds": 300,
+      "summary": "Topic publication deduplication, schema reapply, fan-out & competing pools (Docker)"
+    },
+    "pipelines": {
+      "argv": ["./test/run", "pipelines"],
+      "clock": "full",
+      "auto": false,
+      "kind": "integration",
+      "timeout_seconds": 300,
+      "summary": "Pure let%stream pipelines, bounded preview & transactional output batches (Docker)"
+    },
+    "queues": {
+      "argv": ["./test/run", "queues"],
+      "clock": "full",
+      "auto": false,
+      "kind": "integration",
+      "timeout_seconds": 300,
+      "summary": "Worker queue placement, KEDA metrics, eligibility & lost-worker recovery (Docker)"
+    },
+    "telemetry": {
+      "argv": ["./test/run", "telemetry"],
+      "clock": "full",
+      "auto": false,
+      "kind": "integration",
+      "timeout_seconds": 300,
+      "summary": "W3C trace context across transports, DAG joins, topics & retries (Docker)"
+    },
+    "recollect-sink": {
+      "argv": ["./test/run", "recollect"],
+      "clock": "full",
+      "auto": false,
+      "kind": "integration",
+      "timeout_seconds": 300,
+      "summary": "Real UF topic-to-Recollect HTTP sink delivery & retry boundaries (Docker + recollectd)"
+    },
+    "keycloak": {
+      "argv": ["./test/run", "keycloak"],
+      "clock": "full",
+      "auto": false,
+      "kind": "integration",
+      "timeout_seconds": 300,
+      "summary": "Real Keycloak OIDC issuer integration (Docker)"
+    }
+  },
+  "nodes": [
+    {
+      "id": "cli",
+      "name": "CLI & Codegen",
+      "summary": "Project init, Dune build driver, protobuf/OpenAPI/MCPB codegen, uf check/diff/exec",
+      "checks": ["contracts", "local-libs"]
+    },
+    {
+      "id": "runtime",
+      "name": "UF Runtime",
+      "summary": "PPX expansion, HTTP/MCP/gRPC/SSE transports, auth/policies, durable jobs & workflows",
+      "interfaces": [
+        "runtime/workflow.mli",
+        "runtime/topic.mli",
+        "runtime/event_stream.mli"
+      ]
+    },
+    {
+      "id": "runtime/ppx",
+      "module": "runtime",
+      "parent": "runtime",
+      "name": "PPX Syntax",
+      "summary": "Compiles let%universal, let%workflow, and let%stream declarations into typed descriptors",
+      "files": [
+        "runtime/ppx_uf.ml",
+        "runtime/ppx_types.ml",
+        "runtime/ppx_topics.ml",
+        "runtime/ppx_workflow.ml"
+      ],
+      "checks": ["contracts"]
+    },
+    {
+      "id": "runtime/transports",
+      "module": "runtime",
+      "parent": "runtime",
+      "name": "Transports & Streaming",
+      "summary": "HTTP, MCP, gRPC, SSE/NDJSON streaming, HMAC webhooks, CORS, /health & request limits",
+      "files": [
+        "runtime/main.ml",
+        "runtime/invoke.ml",
+        "runtime/operation.ml",
+        "runtime/grpc_server.ml",
+        "runtime/grpc_dispatch.ml",
+        "runtime/limits.ml",
+        "runtime/local.ml",
+        "runtime/remote.ml",
+        "runtime/adapter.ml",
+        "runtime/agent.ml",
+        "runtime/contract.ml",
+        "runtime/registry.ml",
+        "runtime/reference.ml",
+        "runtime/discovery.proto",
+        "runtime/docs.html",
+        "runtime/client.ts",
+        "runtime/desktop.cjs"
+      ],
+      "checks": ["limits", "grpc", "webhooks"]
+    },
+    {
+      "id": "runtime/access",
+      "module": "runtime",
+      "parent": "runtime",
+      "name": "Access & Telemetry",
+      "summary": "Bearer/OIDC verification, protocol profiles, cumulative scopes, grants & W3C tracing",
+      "files": [
+        "runtime/auth.ml",
+        "runtime/oidc.ml",
+        "runtime/policy.ml",
+        "runtime/security.ml",
+        "runtime/budget.ml",
+        "runtime/trace.ml",
+        "runtime/domain.ml"
+      ],
+      "checks": ["policies", "oidc", "visibility", "keycloak"]
+    },
+    {
+      "id": "runtime/durable",
+      "module": "runtime",
+      "parent": "runtime",
+      "name": "Durable Jobs & Topics",
+      "summary": "Postgres-backed durable jobs, DAG workflows, queues, topics & pure event streams",
+      "files": [
+        "runtime/jobs.ml",
+        "runtime/workflow.ml",
+        "runtime/workflow.mli",
+        "runtime/graph.ml",
+        "runtime/poll.ml",
+        "runtime/pool.ml",
+        "runtime/subscriptions.ml",
+        "runtime/topic.ml",
+        "runtime/topic.mli",
+        "runtime/event_registry.ml",
+        "runtime/event_stream.ml",
+        "runtime/event_stream.mli"
+      ],
+      "interfaces": [
+        "runtime/workflow.mli",
+        "runtime/topic.mli",
+        "runtime/event_stream.mli"
+      ],
+      "checks": ["execution", "workflows", "events", "pipelines", "queues", "telemetry"]
+    },
+    {
+      "id": "recollect",
+      "name": "Recollect & State",
+      "summary": "Local .ufs/ lifeline lifecycle, Recollect.Log typed bitemporal API & topic delivery sink",
+      "interfaces": [
+        "runtime/recollect.mli",
+        "runtime/topic_delivery.mli"
+      ],
+      "checks": ["recollect-local", "recollect-graph", "recollect-sink"]
+    },
+    {
+      "id": "test",
+      "name": "Contract & Parity Tests",
+      "summary": "OCaml contract, wire, policy, OIDC, webhook, Recollect & Docker integration test suites",
+      "checks": ["contracts"]
+    },
+    {
+      "id": "examples",
+      "name": "Runnable Examples",
+      "summary": "Starter apps (orders, bank, workflows, events, pipelines, profiles, webhooks, TS & desktop)"
+    },
+    {
+      "id": "docs",
+      "name": "Developer Docs",
+      "summary": "GitBook documentation site, guides, llms.txt & published Helm chart index"
+    },
+    {
+      "id": "project",
+      "name": "Project & Packaging",
+      "summary": "BotBoard config, Homebrew formula, Kubernetes Helm chart, CI workflows & bootstrapper"
+    }
+  ],
+  "edges": [
+    {
+      "id": "cli-to-runtime",
+      "from": "cli",
+      "to": "runtime",
+      "name": "Build & Codegen",
+      "summary": "Compiles functions.ml with Dune, links local libraries, and generates OpenAPI/proto/MCPB",
+      "checks": ["contracts", "local-libs", "execution"]
+    },
+    {
+      "id": "cli-to-recollect",
+      "from": "cli",
+      "to": "recollect",
+      "name": "Lifeline & CLI Store",
+      "summary": "Auto-starts .ufs/ recollectd via lifeline socket, injects env in uf exec, runs uf recollect",
+      "checks": ["recollect-local", "recollect-graph"]
+    },
+    {
+      "id": "ppx-to-transports",
+      "from": "runtime/ppx",
+      "to": "runtime/transports",
+      "name": "Typed Dispatch",
+      "summary": "Expanded let%universal descriptors wire into HTTP, MCP, gRPC, SSE & webhook handlers",
+      "checks": ["contracts", "grpc", "limits", "webhooks"]
+    },
+    {
+      "id": "transports-to-access",
+      "from": "runtime/transports",
+      "to": "runtime/access",
+      "name": "Auth & Policy Gate",
+      "summary": "Enforces Bearer/OIDC tokens, cumulative scopes, protocol profiles & HMAC webhook actors",
+      "checks": ["policies", "oidc", "webhooks", "visibility", "keycloak"]
+    },
+    {
+      "id": "transports-to-durable",
+      "from": "runtime/transports",
+      "to": "runtime/durable",
+      "name": "Durable Execution",
+      "summary": "Submits durable jobs, DAG workflows, queues & topic events with W3C trace propagation",
+      "checks": ["execution", "workflows", "events", "pipelines", "queues", "telemetry"]
+    },
+    {
+      "id": "runtime-to-recollect",
+      "from": "runtime",
+      "to": "recollect",
+      "name": "Bitemporal State & Sinks",
+      "summary": "Typed Recollect.Log appends/graphs and bounded durable topic-to-Recollect HTTP delivery",
+      "checks": ["recollect-local", "recollect-sink"]
+    },
+    {
+      "id": "examples-to-runtime",
+      "from": "examples",
+      "to": "runtime",
+      "name": "Reference Consumers",
+      "summary": "Starter apps exercising universal functions, policies, webhooks, workflows & streams",
+      "checks": ["contracts", "webhooks"]
+    },
+    {
+      "id": "test-to-cli",
+      "from": "test",
+      "to": "cli",
+      "name": "CLI Verification",
+      "summary": "Exercises uf build, check, diff, serve & local library linking against disposable projects",
+      "checks": ["contracts", "local-libs"]
+    }
+  ]
+}
