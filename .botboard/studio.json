@@ -280,7 +280,8 @@
       "to": "runtime",
       "name": "Build & Codegen",
       "summary": "Compiles functions.ml with Dune, links local libraries, and generates OpenAPI/proto/MCPB",
-      "checks": ["contracts", "local-libs", "execution"]
+      "checks": ["contracts", "local-libs", "execution"],
+      "risks": ["Protobuf field-number drift breaks existing gRPC consumers", "Generated CLI flags collide with built-in flags"]
     },
     {
       "id": "cli-to-recollect",
@@ -288,7 +289,8 @@
       "to": "recollect",
       "name": "Lifeline & CLI Store",
       "summary": "Auto-starts .ufs/ recollectd via lifeline socket, injects env in uf exec, runs uf recollect",
-      "checks": ["recollect-local", "recollect-graph"]
+      "checks": ["recollect-local", "recollect-graph"],
+      "risks": ["Orphaned recollectd process if lifeline socket disconnects ungracefully"]
     },
     {
       "id": "ppx-to-transports",
@@ -304,7 +306,8 @@
       "to": "runtime/access",
       "name": "Auth & Policy Gate",
       "summary": "Enforces Bearer/OIDC tokens, cumulative scopes, protocol profiles & HMAC webhook actors",
-      "checks": ["policies", "oidc", "webhooks", "visibility", "keycloak"]
+      "checks": ["policies", "oidc", "webhooks", "visibility", "keycloak"],
+      "risks": ["Timing leak on webhook HMAC comparison", "Protocol profile leaks internal backend op into MCP discovery"]
     },
     {
       "id": "transports-to-durable",
@@ -320,7 +323,8 @@
       "to": "recollect",
       "name": "Bitemporal State & Sinks",
       "summary": "Typed Recollect.Log appends/graphs and bounded durable topic-to-Recollect HTTP delivery",
-      "checks": ["recollect-local", "recollect-sink"]
+      "checks": ["recollect-local", "recollect-sink"],
+      "risks": ["Commit-before-response drop causes duplicate delivery without CAS expected_rev"]
     },
     {
       "id": "examples-to-runtime",
